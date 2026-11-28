@@ -40,10 +40,6 @@ class TeamSortNotifier extends Notifier<TeamSort> {
 
   void setSort(TeamSortOptions sort, bool isAscending) =>
       state = TeamSort(sort, isAscending);
-
-  TeamSortOptions getSort() => state.sort;
-
-  bool getIsAscending() => state.isAscending;
 }
 
 final teamSortProvider = NotifierProvider<TeamSortNotifier, TeamSort>(

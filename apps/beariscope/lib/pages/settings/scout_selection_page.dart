@@ -18,13 +18,6 @@ import 'package:services/providers/grove_provider.dart';
 import 'package:services/providers/permissions_provider.dart';
 import 'package:ui/widgets/bearings_spinner.dart';
 
-class CurrentScout extends Notifier<String> {
-  @override
-  String build() => 'None';
-
-  void newScout(String scout) => state = scout;
-}
-
 class ScoutSelectionPage extends ConsumerStatefulWidget {
   const ScoutSelectionPage({super.key});
 

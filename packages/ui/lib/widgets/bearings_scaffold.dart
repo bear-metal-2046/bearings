@@ -30,7 +30,7 @@ class BearingsScaffold extends StatelessWidget {
   /// Persistent toolbar actions, shared by every page in this scaffold.
   final List<Widget> actions;
   final double? titleSpacing;
-  
+
   @override
   Widget build(BuildContext context) => switch (content) {
     BearingsPage page => _buildLayout(
@@ -69,8 +69,8 @@ class BearingsScaffold extends StatelessWidget {
     }());
     final isMobile =
         !kIsWeb &&
-            (defaultTargetPlatform == TargetPlatform.android ||
-                defaultTargetPlatform == TargetPlatform.iOS);
+        (defaultTargetPlatform == TargetPlatform.android ||
+            defaultTargetPlatform == TargetPlatform.iOS);
     final direction = Directionality.of(context);
     final safeArea = MediaQuery.paddingOf(context);
     final appBarTheme = AppBarTheme.of(context);

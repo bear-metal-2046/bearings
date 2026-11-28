@@ -60,8 +60,7 @@ class BearingsCapsuleBar<T extends Object> extends StatelessWidget {
           BearingsCapsuleSegment(
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
-                              child: _DestinationLabel(destination: destination),
-              
+              child: _DestinationLabel(destination: destination),
             ),
             expanded: destination.expanded,
           ),

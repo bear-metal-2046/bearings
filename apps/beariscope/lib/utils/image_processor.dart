@@ -13,11 +13,6 @@ const _qualityStep = 5;
 class ImageProcessor {
   ImageProcessor._();
 
-  static bool validateImageSize(int sizeBytes, {int? maxSize}) {
-    final limit = maxSize ?? kMaxFileSizeBytes;
-    return sizeBytes <= limit;
-  }
-
   static Future<Uint8List?> processProfileImage(Uint8List bytes) async {
     return compute(_processImageIsolate, bytes);
   }

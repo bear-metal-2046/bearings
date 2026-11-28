@@ -1,8 +1,7 @@
 import 'package:beariscope/pages/gamepacks/team_card_content.dart';
 import 'package:beariscope/pages/team_lookup/team_model.dart';
 import 'package:beariscope/providers/current_event_provider.dart';
-import 'package:core/core.dart'
-    show GamePackTeamCardKind;
+import 'package:core/core.dart' show GamePackTeamCardKind;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
@@ -35,7 +34,9 @@ class PicklistTeamQuickViewSheet extends ConsumerWidget {
               team: team.key,
               kind: GamePackTeamCardKind.details,
               scrollable: true,
-              fallback: const Center(child: Text('No team details configured.')),
+              fallback: const Center(
+                child: Text('No team details configured.'),
+              ),
             )
           : const Text('GamePack observation access is required.'),
     );

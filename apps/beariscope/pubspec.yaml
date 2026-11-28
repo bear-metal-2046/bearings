@@ -20,12 +20,9 @@ dependencies:
   cupertino_icons: ^2.0.0
   file_picker: ^13.3.3
   syncfusion_flutter_charts: ^35.1.46
-  syncfusion_flutter_core: ^35.1.46
-  syncfusion_flutter_sliders: ^35.1.46
   flutter:
     sdk: flutter
   flutter_riverpod: ^3.5.0
-  flutter_speed_dial: ^7.0.0
   flutter_svg: ^2.3.0
   flutter_web_plugins:
     sdk: flutter
@@ -34,18 +31,15 @@ dependencies:
   qr_flutter: ^4.1.0
   mobile_scanner: ^7.4.0
   zxing2: ^0.2.4
-  logger: ^2.7.0
   lucide_icons_flutter: ^4.0.3
   motor: ^1.1.0
   package_info_plus: ^10.2.1
-  provider: ^6.1.5+1
   riverpod_annotation: ^4.0.8
   services:
     path: ../../packages/services
   shared_preferences: ^2.5.5
   share_plus: ^13.3.0
   http: ^1.6.0
-  simple_icons: ^16.23.0
   ui:
     path: ../../packages/ui
   url_launcher: ^6.3.2
@@ -53,7 +47,6 @@ dependencies:
   hive_ce_flutter: ^2.3.4
   image: ^4.3.0
   google_fonts: ^9.0.0
-  animations: ^3.0.0
   dots_indicator: ^5.0.0
   intl: ^0.20.3
   mime: ^2.1.0

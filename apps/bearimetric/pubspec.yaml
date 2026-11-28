@@ -16,20 +16,16 @@ dependencies:
   riverpod_annotation: ^4.0.8
   http: ^1.6.0
   uuid: ^4.6.0
-  meta: ^1.19.0
   flutter:
     sdk: flutter
   cupertino_icons: ^2.0.0
   hive_ce: ^2.19.3
   hive_ce_flutter: ^2.3.4
   shared_preferences: ^2.5.5
-  syncfusion_flutter_sliders: ^35.1.46
-  pressable_flutter: ^1.0.4
   mobile_scanner: ^7.4.0
   flutter_secure_storage: ^11.2.0
   flutter_secure_storage_windows: ^4.2.2
   lucide_icons_flutter: ^4.0.3
-  auto_size_text: ^3.0.0
   flutter_animate: ^4.5.2
   google_fonts: ^9.0.0
   services:
@@ -40,7 +36,6 @@ dependencies:
     path: ../../packages/core
   grove:
     path: ../../packages/grove
-  animate_do: ^5.1.0
   package_info_plus: ^10.2.1
   material_ui: ^1.1.0
 

@@ -293,11 +293,6 @@ GamePackCardRange? _range(
   return low == null ? null : (min: low, max: high!);
 }
 
-GamePackCardRange? gamePackCardChartRange(
-  GamePackCardChart chart,
-  Iterable<GamePackValue> rows,
-) => _range(rows.expand((row) => _points(row, chart)), chart);
-
 class _TrendChart extends StatelessWidget {
   const _TrendChart({
     required this.chart,
