@@ -10,6 +10,7 @@ import 'package:bearimetric/data/match_json_gen.dart';
 import 'package:bearimetric/providers/app_provider.dart';
 import 'package:bearimetric/providers/scouting_flow_provider.dart';
 import 'package:bearimetric/providers/scouting_providers.dart';
+import 'package:bearimetric/providers/resume_session_controller.dart';
 
 class ScoutingShell extends ConsumerStatefulWidget {
   final Widget child;
@@ -26,6 +27,8 @@ class _ScoutingShellState extends ConsumerState<ScoutingShell> {
   @override
   Widget build(BuildContext context) {
     final session = ref.watch(scoutingSessionProvider);
+    final phasePath = GoRouterState.of(context).uri.path;
+    ref.read(resumeSessionControllerProvider).capture(session, phasePath);
     final notifier = ref.read(scoutingSessionProvider.notifier);
     final matchNumber = session.matchNumber ?? 0;
     final position = session.position;
@@ -102,7 +105,7 @@ class _ScoutingShellState extends ConsumerState<ScoutingShell> {
               ),
             );
             if (shouldExit ?? false) {
-              notifier.exitToScoutSelect();
+              await notifier.exitToScoutSelect();
               if (context.mounted) {
                 context.go('/scout');
               }
@@ -131,6 +134,12 @@ class _ScoutingShellState extends ConsumerState<ScoutingShell> {
                     flow.markCurrentMatchForUpload();
                     flow.markCurrentStratForUpload();
                     notifier.setMatchNumber(selectedMatch);
+                    ref
+                        .read(resumeSessionControllerProvider)
+                        .capture(
+                          ref.read(scoutingSessionProvider),
+                          '/match/auto',
+                        );
                     context.go('/match/auto');
                   },
             items: upcomingMatchOptions

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:bearimetric/data/upload_queue.dart';
 import 'package:bearimetric/models/scouting_session.dart';
+import 'package:bearimetric/providers/resume_session_controller.dart';
 import 'package:bearimetric/services/scout_upload_service.dart';
 import 'package:bearimetric/store/strat_state.dart';
 
@@ -37,6 +38,15 @@ class ScoutingFlowController {
     if (data == null) return false;
 
     _ref.read(uploadQueueProvider.notifier).enqueue(data.id);
+    unawaited(
+      _ref
+          .read(resumeSessionControllerProvider)
+          .clearSubmittedMatch(
+            eventKey: eventKey,
+            matchNumber: matchNumber,
+            positionIndex: pos,
+          ),
+    );
     return true;
   }
 
@@ -65,6 +75,7 @@ class ScoutingFlowController {
       unawaited(_ref.read(scoutUploadServiceProvider).drainIfOnline());
     }
     _ref.read(scoutingSessionProvider.notifier).nextMatch();
+    _captureNextMatchForResume();
     return true;
   }
 
@@ -80,7 +91,25 @@ class ScoutingFlowController {
       unawaited(_ref.read(scoutUploadServiceProvider).drainIfOnline());
     }
     _ref.read(scoutingSessionProvider.notifier).previousMatch();
+    _captureNextMatchForResume();
     return true;
+  }
+
+  void _captureNextMatchForResume() {
+    final session = _ref.read(scoutingSessionProvider);
+    if (session.position?.isStrategy ?? true) return;
+    final eventKey = session.event?.key;
+    final matchNumber = session.matchNumber;
+    if (eventKey == null || matchNumber == null) return;
+
+    final scheduledMatches = _ref.read(matchesProvider(eventKey)).asData?.value;
+    if (scheduledMatches == null ||
+        !scheduledMatches.any((match) => match.matchNumber == matchNumber)) {
+      unawaited(_ref.read(resumeSessionControllerProvider).clear());
+      return;
+    }
+
+    _ref.read(resumeSessionControllerProvider).capture(session, '/match/auto');
   }
 }
 

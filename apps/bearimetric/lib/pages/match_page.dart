@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:bearimetric/providers/match_config_provider.dart';
+import 'package:bearimetric/providers/resume_session_controller.dart';
 import 'package:bearimetric/providers/scouting_flow_provider.dart';
 import 'package:bearimetric/providers/scouting_providers.dart';
 import 'package:ui/widgets/forms/match_form_renderer.dart';
@@ -66,6 +67,7 @@ class MatchPage extends ConsumerWidget {
           onChanged: (next) {
             final toSave = next.copyWith(scoutedBy: scoutName);
             store.save(toSave);
+            ref.read(resumeSessionControllerProvider).touch();
           },
           onNextPressed: () {
             ref.read(scoutingFlowControllerProvider).nextMatch();

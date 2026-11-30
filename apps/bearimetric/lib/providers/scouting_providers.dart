@@ -1,10 +1,12 @@
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart' show Provider;
-import 'package:bearimetric/data/local_data.dart';
 import 'package:bearimetric/data/match_form_store.dart';
 import 'package:bearimetric/data/match_json_gen.dart';
 import 'package:bearimetric/models/scouting_session.dart';
+import 'package:bearimetric/models/resume_scouting_session.dart';
+import 'package:bearimetric/providers/local_preferences_provider.dart';
+import 'package:bearimetric/providers/resume_session_controller.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:services/providers/api_provider.dart';
 
@@ -144,17 +146,18 @@ class ScoutingSessionNotifier extends _$ScoutingSessionNotifier {
 
   @override
   ScoutingSession build() {
+    final preferences = ref.read(sharedPreferencesProvider);
     ScoutingEvent? savedEvent;
     ScoutPosition? savedPosition;
 
-    final savedEventJson = prefs.getString(_eventKey);
+    final savedEventJson = preferences.getString(_eventKey);
     if (savedEventJson != null) {
       try {
         savedEvent = ScoutingEvent.fromJson(jsonDecode(savedEventJson));
       } catch (_) {}
     }
 
-    final savedPositionString = prefs.getString(_positionKey);
+    final savedPositionString = preferences.getString(_positionKey);
     if (savedPositionString != null) {
       try {
         savedPosition = ScoutPosition.values.firstWhere(
@@ -184,12 +187,14 @@ class ScoutingSessionNotifier extends _$ScoutingSessionNotifier {
 
   void setEvent(ScoutingEvent event) {
     state = state.copyWith(event: event);
-    prefs.setString(_eventKey, jsonEncode(event.toJson()));
+    ref
+        .read(sharedPreferencesProvider)
+        .setString(_eventKey, jsonEncode(event.toJson()));
   }
 
   void setPosition(ScoutPosition position) {
     state = state.copyWith(position: position);
-    prefs.setString(_positionKey, position.name);
+    ref.read(sharedPreferencesProvider).setString(_positionKey, position.name);
   }
 
   void setScout(Scout scout) {
@@ -212,16 +217,30 @@ class ScoutingSessionNotifier extends _$ScoutingSessionNotifier {
     return null;
   }
 
-  void exitToScoutSelect() {
+  Future<void> exitToScoutSelect() async {
     state = ScoutingSession(
       event: state.event,
       position: state.position,
       matchNumber: state.matchNumber,
     );
+    await ref.read(resumeSessionControllerProvider).clear();
   }
 
-  void clear() {
+  Future<void> restore(ResumeScoutingSession snapshot) async {
+    state = ScoutingSession(
+      event: snapshot.event,
+      position: snapshot.position,
+      scout: snapshot.scout,
+      matchNumber: snapshot.matchNumber,
+    );
+    final preferences = ref.read(sharedPreferencesProvider);
+    await preferences.setString(_eventKey, jsonEncode(snapshot.event.toJson()));
+    await preferences.setString(_positionKey, snapshot.position.name);
+  }
+
+  Future<void> clear() async {
     state = const ScoutingSession();
+    await ref.read(resumeSessionControllerProvider).clear();
   }
 }
 

@@ -11,11 +11,13 @@ import 'package:bearimetric/pages/flow/scout_page.dart';
 import 'package:bearimetric/pages/flow/scouting_shell.dart';
 import 'package:bearimetric/pages/flow/settings_page.dart';
 import 'package:bearimetric/pages/flow/strat_shell.dart';
+import 'package:bearimetric/pages/flow/resume_session_page.dart';
 import 'package:bearimetric/pages/match_page.dart';
 import 'package:bearimetric/pages/provisioning_page.dart';
 import 'package:bearimetric/pages/splash_screen.dart';
 import 'package:bearimetric/pages/strat.dart';
 import 'package:bearimetric/providers/app_provider.dart';
+import 'package:bearimetric/providers/resume_session_controller.dart';
 import 'package:bearimetric/services/device_auth_service.dart';
 import 'package:bearimetric/services/scout_upload_service.dart';
 import 'package:services/providers/api_provider.dart';
@@ -53,6 +55,7 @@ final routerProvider = Provider<GoRouter>((ref) {
     initialLocation: '/splash',
     refreshListenable: authStatus,
     routes: [
+      GoRoute(path: '/', builder: (context, state) => const SplashScreen()),
       GoRoute(
         path: '/splash',
         builder: (context, state) => const SplashScreen(),
@@ -72,6 +75,10 @@ final routerProvider = Provider<GoRouter>((ref) {
                 const NoTransitionPage(child: SettingsPage()),
           ),
         ],
+      ),
+      GoRoute(
+        path: '/resume-check',
+        builder: (context, state) => const ResumeSessionPage(),
       ),
       GoRoute(
         path: '/scout',
@@ -139,8 +146,10 @@ final routerProvider = Provider<GoRouter>((ref) {
 
       // if on provision/splash and authed then go to config
       if (auth == AuthStatus.authenticated) {
-        if (location == '/provision' || location == '/splash') {
-          return '/config';
+        if (location == '/' ||
+            location == '/provision' ||
+            location == '/splash') {
+          return '/resume-check';
         }
       }
 
@@ -156,13 +165,15 @@ class MyApp extends ConsumerStatefulWidget {
   ConsumerState<MyApp> createState() => _MyAppState();
 }
 
-class _MyAppState extends ConsumerState<MyApp> {
+class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
   ProviderSubscription<AsyncValue<bool>>? _connectivitySubscription;
   bool? _wasOnline;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    ref.read(authStatusProvider.notifier).setStatus(AuthStatus.authenticating);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final service = await ref.read(deviceAuthServiceProvider.future);
       await service.initialize();
@@ -182,7 +193,16 @@ class _MyAppState extends ConsumerState<MyApp> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused) {
+      unawaited(ref.read(resumeSessionControllerProvider).saveNow());
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _connectivitySubscription?.close();
     super.dispose();
   }

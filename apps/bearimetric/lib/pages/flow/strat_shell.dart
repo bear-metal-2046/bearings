@@ -44,7 +44,7 @@ class StratShell extends ConsumerWidget {
               ),
             );
             if (shouldExit ?? false) {
-              notifier.exitToScoutSelect();
+              await notifier.exitToScoutSelect();
               if (context.mounted) {
                 context.go('/scout');
               }
