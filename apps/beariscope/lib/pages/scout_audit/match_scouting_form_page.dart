@@ -39,6 +39,7 @@ class _MatchScoutingFormPageState extends ConsumerState<MatchScoutingFormPage> {
   MatchFormData? _data;
   int _pageIndex = 0;
   bool _saving = false;
+  // A variable that controls how big Widgets are in the UI
   double _scale = 1;
 
   @override
@@ -148,16 +149,20 @@ class _MatchScoutingFormPageState extends ConsumerState<MatchScoutingFormPage> {
                 : const Icon(LucideIcons.save),
             tooltip: 'Save',
           ),
+          // Zoom in button
           IconButton(
             onPressed: () => setState(() {
+              // If the widgets are at max size, do not increase their scale factor
               if (_scale <= 2) {
                 _scale += 0.1;
               }
             }),
             icon: Icon(LucideIcons.zoomIn),
           ),
+          // Zoom out button
           IconButton(
             onPressed: () => setState(() {
+              // If the widgets at at minimum size, do not decrease their scale factor
               if (_scale >= 0.3) {
                 _scale -= 0.1;
               }
@@ -187,6 +192,7 @@ class _MatchScoutingFormPageState extends ConsumerState<MatchScoutingFormPage> {
                 onNextPressed: _pageIndex < config.pages.length - 1
                     ? () => setState(() => _pageIndex++)
                     : null,
+                // Enters _scale into MatchFormRenderer as a parameter for use later
                 scale: _scale,
               ),
             ),
