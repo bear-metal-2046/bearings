@@ -9,6 +9,7 @@ import 'package:sqlite3/sqlite3.dart';
 EntityService? _service;
 TbaImporter? _tbaImporter;
 Auth0DirectorySync? _auth0Directory;
+FrcColorsClient? _frcColors;
 
 /// Start the upstream imports even if no Grove clients are connected.
 void startUpstreamImports() {
@@ -18,13 +19,19 @@ void startUpstreamImports() {
   final store = service?.store;
   final key = Platform.environment['TBA_API_KEY'];
   if (store == null || key == null || key.isEmpty) return;
-  (_tbaImporter ??= TbaImporter(store: store, apiKey: key)).start();
+  (_tbaImporter ??= TbaImporter(
+    store: store,
+    apiKey: key,
+    frcColors: _frcColors,
+  )).start();
 }
 
 /// Stop upstream pollers, disconnect clients, and close the SQLite store.
 Future<void> stopUpstreamImports() async {
   await _tbaImporter?.close();
   _tbaImporter = null;
+  _frcColors?.close();
+  _frcColors = null;
   await _auth0Directory?.close();
   _auth0Directory = null;
   await _service?.nexus?.close();
@@ -71,6 +78,7 @@ EntityService? honeycombService() {
       store: store,
       tbaKey: Platform.environment['TBA_API_KEY'],
       nexusKey: Platform.environment['NEXUS_API_KEY'],
+      frcColors: _frcColors ??= FrcColorsClient(),
     ),
     accounts: AccountService(
       store: store,

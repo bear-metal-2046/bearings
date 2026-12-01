@@ -27,6 +27,19 @@ class CompetitionLocation {
   final double? longitude;
 }
 
+@GroveValue()
+class CompetitionTeamColors {
+  const CompetitionTeamColors({
+    required this.primaryHex,
+    this.secondaryHex,
+    this.verified = false,
+  });
+
+  final String primaryHex;
+  final String? secondaryHex;
+  final bool verified;
+}
+
 @GroveEntity('team', version: 1, serverManaged: true)
 class CompetitionTeam {
   const CompetitionTeam({
@@ -39,6 +52,7 @@ class CompetitionTeam {
     this.website,
     this.rookieYear,
     this.motto,
+    this.colors,
   });
 
   final String id;
@@ -50,6 +64,7 @@ class CompetitionTeam {
   final String? website;
   final int? rookieYear;
   final String? motto;
+  final CompetitionTeamColors? colors;
 }
 
 @GroveEntity('team_season', version: 1, serverManaged: true)

@@ -50,6 +50,12 @@ class Team {
     number: team.number,
     name: team.nickname ?? team.name ?? 'Unknown Team',
     website: _cleanString(team.website),
+    colors: team.colors == null
+        ? null
+        : TeamColors.fromJson({
+            'primaryHex': team.colors!.primaryHex,
+            'secondaryHex': team.colors!.secondaryHex,
+          }),
   );
 
   static String? _cleanString(Object? value) {

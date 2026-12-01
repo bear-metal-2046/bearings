@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:core/core.dart';
 import 'package:grove/grove.dart';
 import 'package:honeycomb/src/entity_store.dart';
+import 'package:honeycomb/src/frc_colors.dart';
 import 'package:http/http.dart' as http;
 
 /// Serves Nexus, historical TBA lookups and the legacy competition RPC.
@@ -12,12 +13,14 @@ class CompetitionSources {
     required this.store,
     this.tbaKey,
     this.nexusKey,
+    this.frcColors,
     http.Client? client,
   }) : _client = client ?? http.Client();
 
   final EntityStore store;
   final String? tbaKey;
   final String? nexusKey;
+  final FrcColorsClient? frcColors;
   final http.Client _client;
   final _cache = <Uri, ({DateTime expires, Object? data})>{};
   final _pending = <Uri, Future<Object?>>{};
@@ -138,13 +141,62 @@ class CompetitionSources {
       : _tba('/event/$event/matches');
 
   Future<Object?> _teams(String event) async {
-    if (!isMirroredTbaKey(event)) return _tba('/event/$event/teams');
+    if (!isMirroredTbaKey(event)) {
+      final raw = await _tba('/event/$event/teams');
+      final colorsClient = frcColors;
+      if (colorsClient == null || raw is! List) return raw;
+      final numbers = <int>[];
+      for (final item in raw) {
+        if (item is! Map) continue;
+        final number = item['team_number'];
+        if (number is int) {
+          numbers.add(number);
+        } else if (item['key'] case final String key) {
+          final match = RegExp(r'\d+').firstMatch(key);
+          if (match != null) numbers.add(int.parse(match.group(0)!));
+        }
+      }
+      final colors = await colorsClient.fetchTeams(numbers);
+      if (colors.isEmpty) return raw;
+      return [
+        for (final item in raw)
+          if (item is Map)
+            _withTeamColors(Map<String, dynamic>.from(item), colors)
+          else
+            item,
+      ];
+    }
     return [
       for (final row in _rows<EventTeam>([
         QueryFilter('event', FilterOperator.equal, event),
       ]))
         TbaApi.teamJson(row.profile),
     ];
+  }
+
+  Json _withTeamColors(
+    Json item,
+    Map<int, CompetitionTeamColors> colorsByTeam,
+  ) {
+    final number =
+        item['team_number'] as int? ??
+        switch (item['key']) {
+          final String key => int.tryParse(
+            RegExp(r'\d+').firstMatch(key)?.group(0) ?? '',
+          ),
+          _ => null,
+        };
+    final colors = number == null ? null : colorsByTeam[number];
+    if (colors == null) return item;
+    return {
+      ...item,
+      'colors': {
+        'primaryHex': colors.primaryHex,
+        if (colors.secondaryHex case final secondary?)
+          'secondaryHex': secondary,
+        'verified': colors.verified,
+      },
+    };
   }
 
   Future<Object?> _tba(String path) => _get(

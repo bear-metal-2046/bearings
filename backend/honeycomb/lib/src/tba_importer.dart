@@ -6,6 +6,7 @@ import 'dart:math';
 import 'package:core/core.dart';
 import 'package:grove/grove.dart';
 import 'package:honeycomb/src/entity_store.dart';
+import 'package:honeycomb/src/frc_colors.dart';
 import 'package:http/http.dart' as http;
 import 'package:sqlite3/sqlite3.dart';
 
@@ -17,8 +18,10 @@ class TbaImporter {
     required this._store,
     required this._apiKey,
     http.Client? client,
+    FrcColorsClient? frcColors,
     DateTime Function()? now,
   }) : _client = client ?? http.Client(),
+       _frcColors = frcColors,
        _now = now ?? DateTime.now {
     _db
       ..execute('''
@@ -43,6 +46,7 @@ class TbaImporter {
         )
       ''');
     _prepareMatchArchive();
+    _prepareTeamColors();
     _enqueue(const _TbaJob('/status', priority: 0), _now());
     _enqueue(const _TbaJob('/media/tags', priority: 0), _now());
   }
@@ -71,9 +75,35 @@ class TbaImporter {
     }
   }
 
+  void _prepareTeamColors() {
+    if (_frcColors == null) return;
+    _db.execute('BEGIN IMMEDIATE');
+    try {
+      _db.execute(
+        'CREATE TABLE IF NOT EXISTS tba_sync_metadata (name TEXT PRIMARY KEY)',
+      );
+      _db.execute(
+        "INSERT OR IGNORE INTO tba_sync_metadata (name) VALUES ('team_colors')",
+      );
+      if (_db.updatedRows > 0) {
+        _db.execute('''
+          UPDATE tba_sync_jobs SET etag = NULL
+          WHERE path GLOB '/teams/*/*'
+             OR path GLOB '/event/*/teams'
+             OR path GLOB '/district/*/teams'
+        ''');
+      }
+      _db.execute('COMMIT');
+    } catch (_) {
+      if (!_db.autocommit) _db.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+
   final EntityStore _store;
   final String _apiKey;
   final http.Client _client;
+  final FrcColorsClient? _frcColors;
   final DateTime Function() _now;
   Database get _db => _store.database;
   Timer? _timer;
@@ -205,10 +235,13 @@ SELECT * FROM tba_sync_jobs
         return true;
       }
       final data = jsonDecode(utf8.decode(response.bodyBytes));
+      final teamColors = await _fetchColorsForJob(job, data);
+      if (_closed) return false;
       final (records, discovered, matchSamples) = _import(
         job,
         data,
         receivedAt,
+        teamColors: teamColors,
       );
       _store.replaceExternalDataset(
         job.path,
@@ -337,11 +370,57 @@ SELECT * FROM tba_sync_jobs
     _nextErrorLog = now.add(const Duration(minutes: 1));
   }
 
+  Future<Map<int, CompetitionTeamColors>> _fetchColorsForJob(
+    _TbaJob job,
+    Object? body,
+  ) async {
+    final frcColors = _frcColors;
+    if (frcColors == null) return const {};
+    final segments = job.path.split('/').skip(1).toList();
+    final isTeamList = switch (segments) {
+      ['teams', _, _] ||
+      ['event', _, 'teams'] ||
+      ['district', _, 'teams'] => true,
+      _ => false,
+    };
+    if (!isTeamList || body is! List) return const {};
+    final numbers = <int>[];
+    for (final item in body) {
+      if (item is! Map) continue;
+      final number = item['team_number'];
+      if (number is int) {
+        numbers.add(number);
+      } else if (item['key'] case final String key) {
+        final match = RegExp(r'\d+').firstMatch(key);
+        if (match != null) numbers.add(int.parse(match.group(0)!));
+      }
+    }
+    if (numbers.isEmpty) return const {};
+    return frcColors.fetchTeams(numbers);
+  }
+
+  CompetitionTeam _teamWithColors(
+    Json item,
+    Map<int, CompetitionTeamColors> teamColors,
+  ) {
+    final parsed = TbaApi.team(item);
+    final colors = teamColors[parsed.number] ?? _existingTeamColors(parsed.id);
+    if (colors == null) return parsed;
+    return TbaApi.team(item, colors: colors);
+  }
+
+  CompetitionTeamColors? _existingTeamColors(String id) {
+    final existing = _store.get(competitionTeamEntity.type, id);
+    if (existing == null) return null;
+    return competitionTeamEntity.read(existing).colors;
+  }
+
   (List<EntityRecord>, List<_TbaJob>, List<TbaMatchSample>) _import(
     _TbaJob job,
     Object? body,
-    DateTime receivedAt,
-  ) {
+    DateTime receivedAt, {
+    Map<int, CompetitionTeamColors> teamColors = const {},
+  }) {
     final path = job.path;
     final segments = path.split('/').skip(1).toList();
     final season = job.season;
@@ -451,7 +530,7 @@ SELECT * FROM tba_sync_jobs
       case ['teams', _, _]:
         for (final item in _objects(body)) {
           final key = _key(item['key']);
-          record(TbaApi.team(item));
+          record(_teamWithColors(item, teamColors));
           record(
             TeamSeason(
               id: '$season:$key',
@@ -464,7 +543,7 @@ SELECT * FROM tba_sync_jobs
       case ['event', final event, 'teams']:
         for (final item in _objects(body)) {
           final key = _key(item['key']);
-          final team = TbaApi.team(item);
+          final team = _teamWithColors(item, teamColors);
           record(team);
           record(
             EventTeam(
@@ -480,7 +559,7 @@ SELECT * FROM tba_sync_jobs
       case ['district', final district, 'teams']:
         for (final item in _objects(body)) {
           final key = _key(item['key']);
-          record(TbaApi.team(item));
+          record(_teamWithColors(item, teamColors));
           record(
             DistrictTeam(
               id: '$district:$key',

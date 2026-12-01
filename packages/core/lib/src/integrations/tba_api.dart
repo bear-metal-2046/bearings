@@ -13,7 +13,7 @@ bool isMirroredTbaKey(String key) =>
 
 /// Converts public TBA v3 response fields at the API boundary.
 abstract final class TbaApi {
-  static CompetitionTeam team(Json data) {
+  static CompetitionTeam team(Json data, {CompetitionTeamColors? colors}) {
     final key = data['key'] as String;
     return CompetitionTeam(
       id: key,
@@ -27,6 +27,21 @@ abstract final class TbaApi {
       website: data['website'] as String?,
       rookieYear: data['rookie_year'] as int?,
       motto: data['motto'] as String?,
+      colors: colors ?? _teamColors(data['colors']),
+    );
+  }
+
+  static CompetitionTeamColors? _teamColors(Object? raw) {
+    if (raw is! Map) return null;
+    final primary = raw['primaryHex'];
+    if (primary is! String || primary.trim().isEmpty) return null;
+    final secondary = raw['secondaryHex'];
+    return CompetitionTeamColors(
+      primaryHex: primary.trim(),
+      secondaryHex: secondary is String && secondary.trim().isNotEmpty
+          ? secondary.trim()
+          : null,
+      verified: raw['verified'] == true,
     );
   }
 
@@ -538,6 +553,13 @@ abstract final class TbaApi {
     'rookie_year': team.rookieYear,
     'website': team.website,
     'motto': team.motto,
+    if (team.colors case final colors?)
+      'colors': {
+        'primaryHex': colors.primaryHex,
+        if (colors.secondaryHex case final secondary?)
+          'secondaryHex': secondary,
+        'verified': colors.verified,
+      },
   };
 
   static Json _locationJson(CompetitionLocation location) => {

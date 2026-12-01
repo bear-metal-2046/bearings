@@ -16,6 +16,9 @@ Json _CompetitionTeamToGroveJson(CompetitionTeam value) => {
   "website": value.website,
   "rookieYear": value.rookieYear,
   "motto": value.motto,
+  "colors": value.colors == null
+      ? null
+      : _CompetitionTeamColorsToGroveJson(value.colors!),
 };
 CompetitionTeam _CompetitionTeamFromGroveJson(Json json) => CompetitionTeam(
   id: json["id"] as String,
@@ -27,6 +30,9 @@ CompetitionTeam _CompetitionTeamFromGroveJson(Json json) => CompetitionTeam(
   website: json["website"] as String?,
   rookieYear: json["rookieYear"] as int?,
   motto: json["motto"] as String?,
+  colors: json["colors"] == null
+      ? null
+      : _CompetitionTeamColorsFromGroveJson(json["colors"] as Json),
 );
 
 final competitionTeamEntity = EntityDescriptor<CompetitionTeam>(
@@ -1214,6 +1220,18 @@ CompetitionLocation _CompetitionLocationFromGroveJson(Json json) =>
       mapsUrl: json["mapsUrl"] as String?,
       latitude: (json["latitude"] as num?)?.toDouble(),
       longitude: (json["longitude"] as num?)?.toDouble(),
+    );
+
+Json _CompetitionTeamColorsToGroveJson(CompetitionTeamColors value) => {
+  "primaryHex": value.primaryHex,
+  "secondaryHex": value.secondaryHex,
+  "verified": value.verified,
+};
+CompetitionTeamColors _CompetitionTeamColorsFromGroveJson(Json json) =>
+    CompetitionTeamColors(
+      primaryHex: json["primaryHex"] as String,
+      secondaryHex: json["secondaryHex"] as String?,
+      verified: json["verified"] as bool,
     );
 
 Json _EventWebcastToGroveJson(EventWebcast value) => {
