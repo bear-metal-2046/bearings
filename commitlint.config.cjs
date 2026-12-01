@@ -4,6 +4,7 @@ const scopes = [
   'core',
   'gamepack',
   'grove',
+  'grove_generator',
   'services',
   'ui',
   'honeycomb',
