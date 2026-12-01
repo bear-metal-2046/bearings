@@ -124,12 +124,12 @@ class _MatchFormRendererState extends State<MatchFormRenderer> {
   Widget build(BuildContext context) {
     final page = widget.page;
     // Gets widget.scale in a more accessible form
-    final double _scale = widget.scale;
+    final double scale = widget.scale;
 
     // MediaQuery allows the page's attributes to be scaled
     return MediaQuery(
       data: MediaQuery.of(context)
-          .copyWith(textScaler: TextScaler.linear(_scale)),
+          .copyWith(textScaler: TextScaler.linear(scale)),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final hStep = constraints.maxWidth / page.width;
