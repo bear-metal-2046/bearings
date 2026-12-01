@@ -12,6 +12,7 @@ class CustomSlider extends StatefulWidget {
     required this.title,
     required this.width,
     required this.height,
+    // The default scale factor is 1
     this.scale = 1,
     this.segmentLength,
     required this.minValue,
@@ -114,8 +115,10 @@ class _CustomSliderState extends State<CustomSlider> {
               );
             }
 
+            // SfSlider (the slider) is wrapped in SfSliderTheme in order for the widget sizes to change size with scale
             return SfSliderTheme(
               data: SfSliderThemeData(
+                // These parameters change normally unscalable Widgets that are part of SfSlider so they fit on smaller screens
                 activeTrackHeight: 7.5 * widget.scale,
                 inactiveTrackHeight: 6.5 * widget.scale,
                 thumbRadius: 10 * widget.scale,
@@ -162,6 +165,7 @@ class _CustomSliderState extends State<CustomSlider> {
                           color: theme.colorScheme.onSurface,
                         ),
                       ),
+                      // The space in between the slider label and its value changes based on zoom
                       SizedBox(height: 4.5 * widget.scale),
                       Align(
                         alignment: Alignment.centerLeft,
@@ -174,9 +178,11 @@ class _CustomSliderState extends State<CustomSlider> {
                       ),
                     ],
                   ),
+                  // The space in between the side slider label and the slider proper changes based on zoom
                   SizedBox(width: FormWidgetStyle.controlGap * widget.scale),
                   Expanded(
                     child: Padding(
+                      // The padding around the slider changes based on zoom
                       padding: EdgeInsets.symmetric(vertical: 2 * widget.scale),
                       child: buildSlider(vertical: widget.isVertical),
                     ),
