@@ -20,6 +20,7 @@ class MatchFormRenderer extends StatefulWidget {
     required this.initialData,
     required this.onChanged,
     this.onNextPressed,
+    // The default scale factor is 1
     this.scale = 1,
   });
 
@@ -122,11 +123,13 @@ class _MatchFormRendererState extends State<MatchFormRenderer> {
   @override
   Widget build(BuildContext context) {
     final page = widget.page;
-    final double scale = widget.scale;
+    // Gets widget.scale in a more accessible form
+    final double _scale = widget.scale;
 
+    // MediaQuery allows the page's attributes to be scaled
     return MediaQuery(
       data: MediaQuery.of(context)
-          .copyWith(textScaler: TextScaler.linear(scale)),
+          .copyWith(textScaler: TextScaler.linear(_scale)),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final hStep = constraints.maxWidth / page.width;
