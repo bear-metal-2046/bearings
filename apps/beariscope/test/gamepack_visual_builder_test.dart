@@ -750,7 +750,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Match 1 · Red 1 · Team 2046'), findsOneWidget);
       await answerDocked('4');
-      await tester.tap(find.text('Submit report').hitTestable());
+      await tester.tap(find.text('Save report').hitTestable());
       await tester.pumpAndSettle();
       expect((await scoutingStore.records()).single.answers, {
         'robots_docked': 4,
