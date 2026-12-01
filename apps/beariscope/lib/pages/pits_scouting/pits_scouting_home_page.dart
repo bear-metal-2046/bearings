@@ -2,7 +2,8 @@ import 'package:core/core.dart'
     show
         PitLayout,
         GamePackFormKind,
-        GamePackObservation,
+        GamePackReport,
+        Scout,
         gamePackReadPermission,
         gamePackSubmitPermission,
         gamePackCorrectPermission;
@@ -11,9 +12,10 @@ import 'package:beariscope/widgets/grove_load_message.dart';
 import 'package:services/providers/competition_provider.dart';
 import 'package:services/providers/gamepack_analysis_provider.dart';
 import 'package:services/providers/gamepack_provider.dart';
+import 'package:services/providers/grove_provider.dart';
 import 'package:services/providers/permissions_provider.dart';
 import 'package:beariscope/models/pits_scouting_models.dart';
-import 'package:beariscope/pages/gamepacks/observation_page.dart';
+import 'package:beariscope/pages/gamepacks/report_page.dart';
 import 'package:beariscope/pages/main_view.dart';
 import 'package:beariscope/pages/pits_scouting/pits_map_view.dart';
 import 'package:beariscope/pages/pits_scouting/pits_scouting_assets.dart';
@@ -73,42 +75,55 @@ class PitsScoutingHomePageState extends ConsumerState<PitsScoutingHomePage> {
     final pitForm = release?.definition.formFor(GamePackFormKind.pit);
     final history =
         release != null && permission?.canReadGamePackAnalysis == true
-        ? ref.watch(activeGamePackObservationsProvider(event)).value
+        ? ref.watch(activeGamePackReportsProvider(event)).value
         : null;
-    final observations = <int, GamePackObservation>{};
-    for (final row in history ?? const <GamePackObservation>[]) {
+    final reports = <int, GamePackReport>{};
+    for (final row in history ?? const <GamePackReport>[]) {
       if (row.formId != pitForm?.id || row.gamePack.id != release!.id) continue;
       final team = int.tryParse(row.team?.id.replaceFirst('frc', '') ?? '');
-      if (team != null) observations.putIfAbsent(team, () => row);
+      if (team == null) continue;
+      final existing = reports[team];
+      if (existing == null || row.capturedAt.isAfter(existing.capturedAt)) {
+        reports[team] = row;
+      }
     }
-    final scoutedNums = history == null ? null : observations.keys.toSet();
+    final scouts = ref.watch(scoutRosterProvider).value ?? const <Scout>[];
+    final scoutNames = {for (final scout in scouts) scout.uuid: scout.name};
+    final scoutedNums = history == null ? null : reports.keys.toSet();
     final maySubmit =
         permission?.hasPermission(gamePackSubmitPermission) == true;
     final mayCorrect =
         permission?.hasPermission(gamePackCorrectPermission) == true;
+    final canEditPit = maySubmit || mayCorrect;
     final canOpen = pitForm != null && (maySubmit || history != null);
 
     Future<void> openTeam(int number, String name) async {
-      final previous = observations[number];
+      final previous = reports[number];
       if (release == null || (previous == null && !maySubmit)) return;
       final saved = await Navigator.of(context, rootNavigator: true).push<bool>(
         MaterialPageRoute(
-          builder: (_) => GamePackObservationPage(
+          builder: (_) => GamePackReportPage(
             title: 'Scouting $number: $name',
             event: event,
             release: release,
             kind: GamePackFormKind.pit,
             team: 'frc$number',
             previous: previous,
-            writable: previous == null ? maySubmit : mayCorrect,
+            writable: canEditPit,
           ),
         ),
       );
       if (saved == true && context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Pit observation saved')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Pit report saved')));
       }
+    }
+
+    Future<void> refreshData() async {
+      final container = ProviderScope.containerOf(context, listen: false);
+      retryCompetitionTeams(container, event);
+      ref.invalidate(gamePackReportHistoryProvider(event));
+      ref.invalidate(pitsMapProvider);
     }
 
     final pitLayout = ref.watch(pitsMapProvider);
@@ -192,20 +207,30 @@ class PitsScoutingHomePageState extends ConsumerState<PitsScoutingHomePage> {
                 focusNode: searchFocusNode,
                 hintText: 'Team name or number',
               ),
-              bodyBuilder: (context, layout) => withTeams(
-                (teams) => _buildTeamList(
-                  context,
-                  filterPitsTeams(
-                    teams: teams,
-                    query: searchController.text,
-                    scoutedTeamNumbers: scoutedNums ?? const {},
-                    statusFilter: scoutedNums == null
-                        ? PitsScoutingFilter.allTeams
-                        : _statusFilter,
+              bodyBuilder: (context, layout) => RefreshIndicator(
+                onRefresh: refreshData,
+                child: withTeams(
+                  (teams) => _buildTeamList(
+                    context,
+                    filterPitsTeams(
+                      teams: teams,
+                      query: searchController.text,
+                      scoutedTeamNumbers: scoutedNums ?? const {},
+                      statusFilter: scoutedNums == null
+                          ? PitsScoutingFilter.allTeams
+                          : _statusFilter,
+                    ),
+                    scoutedNums,
+                    reports,
+                    scoutNames,
+                    unavailableMessage: release == null
+                        ? 'No GamePack is assigned to this event yet.'
+                        : pitForm == null
+                        ? 'The assigned GamePack does not include a pit scouting form.'
+                        : null,
+                    openTeam: canOpen ? openTeam : null,
+                    padding: layout.scrollPadding,
                   ),
-                  scoutedNums,
-                  openTeam: canOpen ? openTeam : null,
-                  padding: layout.scrollPadding,
                 ),
               ),
             ),
@@ -267,7 +292,10 @@ class PitsScoutingHomePageState extends ConsumerState<PitsScoutingHomePage> {
   Widget _buildTeamList(
     BuildContext context,
     List<Team> filteredTeams,
-    Set<int>? scoutedNums, {
+    Set<int>? scoutedNums,
+    Map<int, GamePackReport> reports,
+    Map<String, String> scoutNames, {
+    String? unavailableMessage,
     required void Function(int, String)? openTeam,
     EdgeInsetsGeometry? padding,
   }) {
@@ -281,6 +309,16 @@ class PitsScoutingHomePageState extends ConsumerState<PitsScoutingHomePage> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: padding,
         children: [
+          if (unavailableMessage != null) ...[
+            Card.outlined(
+              child: ListTile(
+                leading: const Icon(LucideIcons.info),
+                title: const Text('Pit form unavailable'),
+                subtitle: Text(unavailableMessage),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
           SizedBox(
             height: 320,
             child: BearingsStatusView(
@@ -297,19 +335,30 @@ class PitsScoutingHomePageState extends ConsumerState<PitsScoutingHomePage> {
 
     return BearingsCardList(
       padding: padding,
-      children: filteredTeams
-          .map(
-            (team) => PitsScoutingTeamCard(
-              teamName: team.name,
-              teamNumber: team.number,
-              scouted: scoutedNums?.contains(team.number) == true,
-              statusKnown: scoutedNums != null,
-              onTap: openTeam == null
-                  ? null
-                  : () => openTeam(team.number, team.name),
+      children: [
+        if (unavailableMessage != null)
+          Card.outlined(
+            child: ListTile(
+              leading: const Icon(LucideIcons.info),
+              title: const Text('Pit form unavailable'),
+              subtitle: Text(unavailableMessage),
             ),
-          )
-          .toList(),
+          ),
+        for (final team in filteredTeams)
+          PitsScoutingTeamCard(
+            teamName: team.name,
+            teamNumber: team.number,
+            scouted: scoutedNums?.contains(team.number) == true,
+            statusKnown: scoutedNums != null,
+            scouterName: switch (reports[team.number]?.scout?.id) {
+              final id? => scoutNames[id],
+              null => null,
+            },
+            onTap: openTeam == null
+                ? null
+                : () => openTeam(team.number, team.name),
+          ),
+      ],
     );
   }
 }

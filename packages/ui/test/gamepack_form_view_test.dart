@@ -2,7 +2,6 @@ import 'package:core/core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ui/ui.dart';
-import 'package:ui/widgets/forms/gamepack_form_view.dart';
 
 void main() {
   testWidgets(
@@ -139,9 +138,7 @@ void main() {
       final dropdown = cell('choice');
       await tester.tapAt(dropdown.bottomRight - const Offset(8, 8));
       await tester.pumpAndSettle();
-      await tester.tap(
-        find.widgetWithText(PopupMenuItem<String>, options.first),
-      );
+      await tester.tap(find.widgetWithText(BearingsMenuItem, options.first));
       await tester.pumpAndSettle();
       expect(answers['choice'], options.first);
 
@@ -307,6 +304,95 @@ void main() {
       expect(answers.containsKey('list_auto'), false);
       expect(answers.containsKey('list_tile'), false);
 
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'handles empty pages, empty choices, and Form.validate on all controls',
+    (tester) async {
+      final emptyForm = GamePackForm(
+        id: 'empty',
+        label: 'Empty notes',
+        kind: GamePackFormKind.notes,
+        pages: const [],
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: GamePackFormView(
+              fields: const {},
+              form: emptyForm,
+              answers: const {},
+              onChanged: (_) {},
+            ),
+          ),
+        ),
+      );
+      expect(
+        find.text('This form has no questions configured yet.'),
+        findsOneWidget,
+      );
+
+      final formKey = GlobalKey<FormState>();
+      const fields = {
+        'toggle': GamePackField(
+          'toggle',
+          'Required Toggle',
+          type: GamePackType.boolean,
+        ),
+        'choice': GamePackField(
+          'choice',
+          'Empty Choice',
+          type: GamePackType.text,
+        ),
+      };
+      final form = GamePackForm(
+        id: 'notes',
+        label: 'Field notes',
+        kind: GamePackFormKind.notes,
+        pages: [
+          GamePackFormPage.scrolling(
+            id: 'p1',
+            label: 'Notes',
+            sections: [
+              GamePackSection.controls(
+                id: 's1',
+                label: 'General',
+                controls: const [
+                  GamePackControl(
+                    field: 'toggle',
+                    type: GamePackControlType.toggle,
+                  ),
+                  GamePackControl(
+                    field: 'choice',
+                    type: GamePackControlType.choice,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Form(
+              key: formKey,
+              child: GamePackFormView(
+                fields: fields,
+                form: form,
+                answers: const {},
+                onChanged: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(find.text('No options available'), findsOneWidget);
+      expect(formKey.currentState!.validate(), isFalse);
+      await tester.pump();
+      expect(find.text('Required'), findsNWidgets(2));
       expect(tester.takeException(), isNull);
     },
   );

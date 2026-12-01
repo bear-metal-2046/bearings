@@ -41,25 +41,36 @@ class BearingsSelect<T> extends StatelessWidget {
             child: item.child,
           ),
       ],
-      triggerBuilder: (context, controller, focusNode) => InkWell(
-        focusNode: focusNode,
-        borderRadius: BorderRadius.circular(8),
-        onTap: enabled
-            ? () => controller.isOpen ? controller.close() : controller.open()
-            : null,
-        child: InputDecorator(
-          decoration: decoration.copyWith(enabled: enabled),
-          isEmpty: selected == null && hint == null,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 24),
-            child: Row(
-              children: [
-                Expanded(
-                  child: selected?.child ?? hint ?? const SizedBox.shrink(),
+      triggerBuilder: (context, controller, focusNode) => Semantics(
+        container: true,
+        button: true,
+        enabled: enabled,
+        label: decoration.labelText ?? decoration.hintText,
+        child: ListenableBuilder(
+          listenable: focusNode,
+          builder: (context, _) => InkWell(
+            focusNode: focusNode,
+            borderRadius: BorderRadius.circular(8),
+            onTap: enabled
+                ? () =>
+                      controller.isOpen ? controller.close() : controller.open()
+                : null,
+            child: InputDecorator(
+              decoration: decoration.copyWith(enabled: enabled),
+              isFocused: focusNode.hasFocus || controller.isOpen,
+              isEmpty: selected == null && hint == null,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 24),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: selected?.child ?? hint ?? const SizedBox.shrink(),
+                    ),
+                    const SizedBox(width: 8),
+                    const Icon(LucideIcons.chevronDown, size: 16),
+                  ],
                 ),
-                const SizedBox(width: 8),
-                const Icon(LucideIcons.chevronDown, size: 16),
-              ],
+              ),
             ),
           ),
         ),

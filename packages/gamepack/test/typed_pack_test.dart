@@ -45,7 +45,7 @@ void main() {
       () => reopened.validateAnswers({'attempted': false, 'climb': 'high'}),
       throwsFormatException,
     );
-    expect(reopened.results.sorts.single.output, gamePackFieldRef('average'));
+    expect(reopened.outputs.sorts.single.output, gamePackFieldRef('average'));
   });
 
   test('rejects invalid control types and mismatched view outputs during validation', () {
@@ -148,7 +148,7 @@ GamePackDefinition _pack({
       comparisonValue: 1,
     ),
   ],
-  results: GamePackResults(
+  outputs: GamePackOutputs(
     sorts: [
       GamePackTeamSort(
         id: 'climb_average',

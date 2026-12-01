@@ -22,21 +22,22 @@ final scoutingStoreProvider = Provider<ScoutingStore>((ref) {
   return store;
 });
 
-final scoutingRecordsProvider = StreamProvider.autoDispose<List<Json>>((ref) {
-  final store = ref.watch(scoutingStoreProvider);
-  return Stream<void>.multi((controller) {
-    final subscription = store.changes.listen(
-      controller.add,
-      onError: controller.addError,
-      onDone: controller.close,
-    );
-    controller.onCancel = subscription.cancel;
-    controller.add(null);
-  }).asyncMap((_) => store.records());
-});
+final scoutingRecordsProvider =
+    StreamProvider.autoDispose<List<ScoutingRecord>>((ref) {
+      final store = ref.watch(scoutingStoreProvider);
+      return Stream<void>.multi((controller) {
+        final subscription = store.changes.listen(
+          controller.add,
+          onError: controller.addError,
+          onDone: controller.close,
+        );
+        controller.onCancel = subscription.cancel;
+        controller.add(null);
+      }).asyncMap((_) => store.records());
+    });
 
 String scoutingRecordKey({
-  required bool training,
+  required bool practice,
   required String pack,
   required String form,
   required String match,
@@ -44,7 +45,217 @@ String scoutingRecordKey({
   required String? team,
   required String? scout,
 }) =>
-    'gamepack:draft:${canonicalJson([if (training) 'training', pack, form, match, station, team, ?scout])}';
+    'gamepack:draft:${canonicalJson([if (practice) 'practice', pack, form, match, station, team, ?scout])}';
+
+class ScoutingSubject {
+  const ScoutingSubject({
+    required this.event,
+    required this.match,
+    required this.gamePack,
+    required this.station,
+    required this.form,
+    this.team,
+    this.scout,
+  });
+
+  factory ScoutingSubject.fromJson(Json json) => ScoutingSubject(
+    event: json['event'] as String,
+    match: json['match'] as String,
+    gamePack: json['gamePack'] as String,
+    station: (json['station'] as num).toInt(),
+    form: json['form'] as String,
+    team: json['team'] as String?,
+    scout: json['scout'] as String?,
+  );
+
+  final String event;
+  final String match;
+  final String gamePack;
+  final int station;
+  final String form;
+  final String? team;
+  final String? scout;
+
+  Json toJson() => {
+    'event': event,
+    'match': match,
+    'gamePack': gamePack,
+    'station': station,
+    'form': form,
+    if (team != null) 'team': team,
+    if (scout != null) 'scout': scout,
+  };
+}
+
+class ScoutingRecord {
+  const ScoutingRecord({
+    required this.key,
+    required this.subject,
+    required this.answers,
+    required this.working,
+    required this.defaults,
+    required this.practice,
+    this.approved,
+    this.approvedAt,
+    this.ready,
+    this.confirmedAnswers,
+    this.head,
+    this.flight,
+    this.error,
+    this.rejectedAnswers,
+    this.rejectedIds = const [],
+  });
+
+  factory ScoutingRecord.fromJson(Json json) => ScoutingRecord(
+    key: json['key'] as String,
+    subject: ScoutingSubject.fromJson(
+      Map<String, dynamic>.from(json['subject'] as Map),
+    ),
+    answers: Map<String, dynamic>.from(json['answers'] as Map? ?? const {}),
+    working: Map<String, dynamic>.from(json['working'] as Map? ?? const {}),
+    defaults: Map<String, dynamic>.from(json['defaults'] as Map? ?? const {}),
+    practice: json['practice'] == true,
+    approved: json['approved'] is Map
+        ? Map<String, dynamic>.from(json['approved'] as Map)
+        : null,
+    approvedAt: json['approvedAt'] as String?,
+    ready: json['ready'] is Map
+        ? Map<String, dynamic>.from(json['ready'] as Map)
+        : null,
+    confirmedAnswers: json['confirmedAnswers'] is Map
+        ? Map<String, dynamic>.from(json['confirmedAnswers'] as Map)
+        : null,
+    head: json['head'] as String?,
+    flight: json['flight'] is Map
+        ? Map<String, dynamic>.from(json['flight'] as Map)
+        : null,
+    error: json['error'] as String?,
+    rejectedAnswers: json['rejectedAnswers'] is Map
+        ? Map<String, dynamic>.from(json['rejectedAnswers'] as Map)
+        : null,
+    rejectedIds: (json['rejectedIds'] as List? ?? const [])
+        .whereType<String>()
+        .toList(),
+  );
+
+  final String key;
+  final ScoutingSubject subject;
+  final Json answers;
+  final Json working;
+  final Json defaults;
+  final bool practice;
+  final Json? approved;
+  final String? approvedAt;
+  final Json? ready;
+  final Json? confirmedAnswers;
+  final String? head;
+  final Json? flight;
+  final String? error;
+  final Json? rejectedAnswers;
+  final List<String> rejectedIds;
+
+  bool get isDraft =>
+      ready == null &&
+      canonicalJson(working) !=
+          canonicalJson(approved ?? confirmedAnswers ?? defaults);
+
+  bool get hasPendingWork {
+    final nextReady = ready;
+    if (nextReady == null) return false;
+    if (rejectedAnswers != null &&
+        canonicalJson(nextReady) == canonicalJson(rejectedAnswers)) {
+      return false;
+    }
+    if (confirmedAnswers != null) {
+      return canonicalJson(nextReady) != canonicalJson(confirmedAnswers);
+    }
+    return true;
+  }
+
+  bool get isSynced =>
+      !practice &&
+      error == null &&
+      flight == null &&
+      head != null &&
+      confirmedAnswers != null &&
+      ready != null &&
+      canonicalJson(ready) == canonicalJson(confirmedAnswers);
+
+  String get statusLabel {
+    if (error != null) return 'Needs attention';
+    if (practice) return isDraft ? 'Draft' : 'On device';
+    if (isDraft) return 'Draft';
+    if (flight != null || hasPendingWork) return 'Queued';
+    return head != null ? 'Synced' : 'On device';
+  }
+
+  ScoutingUploadTarget toTarget() => ScoutingUploadTarget(
+    event: subject.event,
+    match: subject.match,
+    station: subject.station,
+    scout: subject.scout,
+    gamePackId: subject.gamePack,
+    formId: subject.form,
+  );
+
+  ScoutingRecord copyWith({
+    ScoutingSubject? subject,
+    Json? answers,
+    Json? working,
+    Json? defaults,
+    bool? practice,
+    Json? approved,
+    bool clearApproved = false,
+    String? approvedAt,
+    Json? ready,
+    bool clearReady = false,
+    Json? confirmedAnswers,
+    String? head,
+    Json? flight,
+    bool clearFlight = false,
+    String? error,
+    bool clearError = false,
+    Json? rejectedAnswers,
+    bool clearRejectedAnswers = false,
+    List<String>? rejectedIds,
+  }) => ScoutingRecord(
+    key: key,
+    subject: subject ?? this.subject,
+    answers: answers ?? this.answers,
+    working: working ?? this.working,
+    defaults: defaults ?? this.defaults,
+    practice: practice ?? this.practice,
+    approved: clearApproved ? null : (approved ?? this.approved),
+    approvedAt: approvedAt ?? this.approvedAt,
+    ready: clearReady ? null : (ready ?? this.ready),
+    confirmedAnswers: confirmedAnswers ?? this.confirmedAnswers,
+    head: head ?? this.head,
+    flight: clearFlight ? null : (flight ?? this.flight),
+    error: clearError ? null : (error ?? this.error),
+    rejectedAnswers: clearRejectedAnswers
+        ? null
+        : (rejectedAnswers ?? this.rejectedAnswers),
+    rejectedIds: rejectedIds ?? this.rejectedIds,
+  );
+
+  Json toJson() => {
+    'key': key,
+    'subject': subject.toJson(),
+    'answers': answers,
+    'working': working,
+    'defaults': defaults,
+    'practice': practice,
+    if (approved != null) 'approved': approved,
+    if (approvedAt != null) 'approvedAt': approvedAt,
+    if (ready != null) 'ready': ready,
+    if (confirmedAnswers != null) 'confirmedAnswers': confirmedAnswers,
+    if (head != null) 'head': head,
+    if (flight != null) 'flight': flight,
+    if (error != null) 'error': error,
+    if (rejectedAnswers != null) 'rejectedAnswers': rejectedAnswers,
+    if (rejectedIds.isNotEmpty) 'rejectedIds': rejectedIds,
+  };
+}
 
 /// Bearimetric owns working answers. Only immutable, eligible uploads enter Grove.
 class ScoutingStore {
@@ -54,7 +265,6 @@ class ScoutingStore {
     required String endpoint,
     required Future<String?> subject,
   }) {
-    _subjectId = subject;
     _scope = subject.then((id) {
       if (id == null) throw StateError('Tablet identity is unavailable');
       return '${const Uuid().v5(Namespace.url.value, jsonEncode([endpoint, id]))}:';
@@ -74,7 +284,6 @@ class ScoutingStore {
   final Box<String>? box;
   final _memory = <String, String>{};
   late final Future<String> _scope;
-  late final Future<String?> _subjectId;
   final _changes = StreamController<void>.broadcast();
   Stream<void> get changes => _changes.stream;
   StreamSubscription<GroveConnectionState>? _connection;
@@ -93,88 +302,167 @@ class ScoutingStore {
   Future<String> _storageKey(String key) async =>
       '${await _scope}${const Uuid().v5(Namespace.url.value, key)}';
 
-  Future<Json?> read(String key) async {
-    final scoped = await _storageKey(key);
-    final value = box?.get(scoped) ?? _memory[scoped];
-    return value == null ? null : jsonDecode(value) as Json;
+  ScoutingRecord? _tryDecode(String raw) {
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return null;
+      return ScoutingRecord.fromJson(Map<String, dynamic>.from(decoded));
+    } catch (_) {
+      return null;
+    }
   }
 
-  Future<List<Json>> records() async {
+  Future<ScoutingRecord?> read(String key) async {
+    final scoped = await _storageKey(key);
+    final value = box?.get(scoped) ?? _memory[scoped];
+    return value == null ? null : _tryDecode(value);
+  }
+
+  Future<List<ScoutingRecord>> records() async {
     final scope = await _scope;
     final keys = (box?.keys ?? _memory.keys)
         .whereType<String>()
         .where((key) => key.startsWith(scope))
         .toList();
-    return [
-      for (final key in keys)
-        if ((box?.get(key) ?? _memory[key]) case final value?)
-          jsonDecode(value) as Json,
-    ];
+    final items = <ScoutingRecord>[];
+    for (final key in keys) {
+      final raw = box?.get(key) ?? _memory[key];
+      if (raw == null) continue;
+      final parsed = _tryDecode(raw);
+      if (parsed != null) items.add(parsed);
+    }
+    return items;
   }
 
-  Future<void> update(String key, Json Function(Json?) change) {
+  Future<void> _writeSerialized(Future<void> Function() action) {
     if (_closed) {
       return Future.error(StateError('The tablet storage session ended'));
     }
     final result = _writes.then((_) async {
-      final scoped = await _storageKey(key);
-      final next = jsonEncode(change(await read(key)));
-      if (box case final target?) {
-        await target.put(scoped, next);
-      } else {
-        _memory[scoped] = next;
-      }
+      await action();
       if (!_closed) _changes.add(null);
     });
     _writes = result.then<void>((_) {}, onError: (Object _, StackTrace _) {});
     return result;
   }
 
+  Future<void> update(
+    String key,
+    ScoutingRecord Function(ScoutingRecord?) change,
+  ) => _writeSerialized(() async {
+    final scoped = await _storageKey(key);
+    final next = jsonEncode(change(await read(key)).toJson());
+    if (box case final target?) {
+      await target.put(scoped, next);
+    } else {
+      _memory[scoped] = next;
+    }
+  });
+
+  Future<void> _updateIfPresent(
+    String key,
+    ScoutingRecord Function(ScoutingRecord) change,
+  ) => _writeSerialized(() async {
+    final existing = await read(key);
+    if (existing == null) return;
+    final scoped = await _storageKey(key);
+    final next = jsonEncode(change(existing).toJson());
+    if (box case final target?) {
+      await target.put(scoped, next);
+    } else {
+      _memory[scoped] = next;
+    }
+  });
+
   Future<void> save(
     String key, {
-    required Json subject,
+    required ScoutingSubject subject,
     required Json answers,
-    required bool training,
+    required bool practice,
     required Json working,
     required Json defaults,
     Json? ready,
-    Json? initial,
+    ScoutingRecord? initial,
+    bool forceRetry = false,
   }) async {
     await update(key, (current) {
-      final approved = ready ?? current?['approved'] ?? initial?['approved'];
-      final eligible = canonicalJson(approved) == canonicalJson(working)
+      final base = current ?? initial;
+      final approved = ready ?? base?.approved;
+      final eligible =
+          approved != null && canonicalJson(approved) == canonicalJson(working)
           ? approved
           : null;
-      return {
-        ...?initial,
-        ...?current,
-        'key': key,
-        'subject': subject,
-        'answers': answers,
-        'working': working,
-        'defaults': defaults,
-        'training': training,
-        'approved': approved,
-        if (ready != null &&
-            (current?['approvedAt'] == null ||
-                canonicalJson(ready) != canonicalJson(current?['approved'])))
-          'approvedAt': DateTime.now().toUtc().toIso8601String(),
-        'ready': eligible,
-        if (ready != null &&
-            canonicalJson(ready) != canonicalJson(current?['rejectedAnswers']))
-          'error': null,
-        if (training && ready != null) 'confirmedAnswers': ready,
-      };
+      final approvedChanged =
+          ready != null &&
+          (base?.approvedAt == null ||
+              canonicalJson(ready) != canonicalJson(base?.approved));
+      final clearError =
+          ready != null &&
+          (forceRetry ||
+              canonicalJson(ready) != canonicalJson(base?.rejectedAnswers));
+      return ScoutingRecord(
+        key: key,
+        subject: subject,
+        answers: Map.of(answers),
+        working: Map.of(working),
+        defaults: Map.of(defaults),
+        practice: practice,
+        approved: approved,
+        approvedAt: approvedChanged
+            ? DateTime.now().toUtc().toIso8601String()
+            : base?.approvedAt,
+        ready: eligible,
+        confirmedAnswers: practice && ready != null
+            ? ready
+            : base?.confirmedAnswers,
+        head: base?.head,
+        flight: base?.flight,
+        error: clearError ? null : base?.error,
+        rejectedAnswers: clearError ? null : base?.rejectedAnswers,
+        rejectedIds: base?.rejectedIds ?? const [],
+      );
     });
     if (_online) _wake();
   }
 
   Future<void> retry(String key) async {
-    await update(
-      key,
-      (current) => {...current!, 'error': null, 'rejectedAnswers': null},
-    );
+    await update(key, (current) {
+      final record = current!;
+      return record.copyWith(clearError: true, clearRejectedAnswers: true);
+    });
     _wake();
+  }
+
+  Future<void> discardRecord(String key) => _writeSerialized(() async {
+    final scoped = await _storageKey(key);
+    final existing = await read(key);
+    if (existing?.flight != null) {
+      throw StateError('An active upload is in flight.');
+    }
+    if (box case final target?) {
+      await target.delete(scoped);
+    } else {
+      _memory.remove(scoped);
+    }
+  });
+
+  Future<int> clearSyncedAndPractice() async {
+    var removed = 0;
+    await _writeSerialized(() async {
+      final items = await records();
+      for (final record in items) {
+        if (record.practice || record.isSynced) {
+          final scoped = await _storageKey(record.key);
+          if (box case final target?) {
+            await target.delete(scoped);
+          } else {
+            _memory.remove(scoped);
+          }
+          removed++;
+        }
+      }
+    });
+    return removed;
   }
 
   void _wake() {
@@ -193,16 +481,14 @@ class ScoutingStore {
         _wakeAgain = false;
         for (final row in await records()) {
           if (_closed) return;
-          if (row['training'] == true) continue;
+          if (row.practice) continue;
           try {
             await _deliver(row);
           } catch (error) {
             if (_closed) return;
-            final key = row['key'] as String;
-            await update(
-              key,
-              (current) => {...current!, 'error': error.toString()},
-            );
+            await _updateIfPresent(row.key, (latest) {
+              return latest.copyWith(error: error.toString());
+            });
           }
         }
       } while (_wakeAgain && !_closed);
@@ -213,119 +499,74 @@ class ScoutingStore {
     }
   }
 
-  Future<void> _deliver(Json row) async {
-    final key = row['key'] as String;
-    var flight = row['flight'] as Json?;
+  Future<void> _deliver(ScoutingRecord row) async {
+    var flight = row.flight;
     if (flight != null) {
-      final outcome = await grove.createDelivery<GamePackObservation>(
-        flight['id'] as String,
-      );
+      final flightId = flight['id'] as String;
+      final outcome = await grove.createDelivery<GamePackReport>(flightId);
       if (outcome.confirmed || outcome.error != null) {
-        await update(
-          key,
-          (current) => {
-            ...current!,
-            'flight': null,
-            'error': outcome.confirmed ? null : outcome.error,
-            'rejectedAnswers': outcome.confirmed ? null : flight!['answers'],
-            if (outcome.error != null && !outcome.confirmed)
-              'rejectedIds': [
-                ...?current['rejectedIds'] as List?,
-                flight!['id'],
-              ],
-            if (outcome.confirmed) ...{
-              'head': flight!['id'],
-              'confirmedAnswers': flight!['answers'],
-            },
-          },
+        final flightAnswers = Map<String, dynamic>.from(
+          flight['answers'] as Map,
         );
+        await _updateIfPresent(row.key, (latest) {
+          if (outcome.confirmed) {
+            return latest.copyWith(
+              clearFlight: true,
+              clearError: true,
+              clearRejectedAnswers: true,
+              head: flightId,
+              confirmedAnswers: flightAnswers,
+            );
+          }
+          return latest.copyWith(
+            clearFlight: true,
+            error: outcome.error,
+            rejectedAnswers: flightAnswers,
+            rejectedIds: [...latest.rejectedIds, flightId],
+          );
+        });
         _wakeAgain = true;
         return;
       }
       if (outcome.queued || !_online || _closed) return;
     } else {
-      if (!_online || _closed || !_hasWork(row)) return;
-      if (row['legacySave'] == true && row['head'] == null) {
-        if (row['error'] != null) return;
-        final previous = await _findLegacyParent(row);
-        await update(
-          key,
-          (current) => {...current!, 'head': previous, 'legacySave': false},
-        );
-        _wakeAgain = true;
-        return;
-      }
+      if (!_online || _closed || !row.hasPendingWork) return;
       // Persist the exact payload before any handoff. Re-read within the write
       // queue so an edit racing this scan cannot freeze a stale snapshot.
-      await update(key, (current) {
-        final latest = current!;
-        if (!_hasWork(latest)) return latest;
-        final parent = latest['head'] as String?;
-        if (latest['legacySave'] == true && parent == null) return latest;
+      await _updateIfPresent(row.key, (latest) {
+        if (!latest.hasPendingWork) return latest;
+        final parent = latest.head;
         flight = {
-          ...latest['subject'] as Json,
+          ...latest.subject.toJson(),
           'id': const Uuid().v4(),
           'capturedAt':
-              latest['approvedAt'] ?? DateTime.now().toUtc().toIso8601String(),
-          'answers': latest['ready'],
+              latest.approvedAt ?? DateTime.now().toUtc().toIso8601String(),
+          'answers': latest.ready,
           'supersedes': parent,
           'reason': parent == null ? null : 'Updated by the scout',
         };
-        return {...latest, 'flight': flight, 'error': null};
+        return latest.copyWith(flight: flight, clearError: true);
       });
     }
     if (flight != null && !_closed && _online) {
-      await grove.stageCreate(gamePackObservationEntity.decode(flight!));
+      try {
+        await grove.stageCreate(gamePackReportEntity.decode(flight!));
+      } catch (error) {
+        if (_closed) return;
+        final rawAnswers = flight!['answers'];
+        final flightAnswers = rawAnswers is Map
+            ? Map<String, dynamic>.from(rawAnswers)
+            : null;
+        await _updateIfPresent(
+          row.key,
+          (latest) => latest.copyWith(
+            clearFlight: true,
+            error: error.toString(),
+            rejectedAnswers: flightAnswers,
+          ),
+        );
+      }
     }
-  }
-
-  Future<String> _findLegacyParent(Json row) async {
-    final author = await _subjectId;
-    final subject = row['subject'] as Json;
-    final match = subject['match'] as String;
-    final scout = subject['scout'] as String?;
-    final team = subject['team'] as String?;
-    final rows = await grove
-        .query<GamePackObservation>()
-        .where(GamePackObservationFields.author.equals(author))
-        .where(GamePackObservationFields.match.equals(EntityRef(match)))
-        .where(
-          GamePackObservationFields.station.equals(subject['station'] as int),
-        )
-        .where(
-          GamePackObservationFields.scout.equals(
-            scout == null ? null : EntityRef(scout),
-          ),
-        )
-        .where(
-          GamePackObservationFields.team.equals(
-            team == null ? null : EntityRef(team),
-          ),
-        )
-        .where(
-          GamePackObservationFields.gamePack.equals(
-            EntityRef(subject['gamePack'] as String),
-          ),
-        )
-        .where(GamePackObservationFields.form.equals(subject['form'] as String))
-        .many();
-    final matches = activeGamePackObservations(rows)
-        .where(
-          (record) =>
-              canonicalJson(record.answers) ==
-              canonicalJson(row['confirmedAnswers']),
-        )
-        .toList();
-    if (matches.length == 1) return matches.single.id;
-    throw StateError('Could not identify the original observation.');
-  }
-
-  bool _hasWork(Json row) {
-    final ready = row['ready'];
-    return ready != null &&
-        canonicalJson(ready) !=
-            canonicalJson(row['confirmedAnswers'] ?? row['defaults']) &&
-        canonicalJson(ready) != canonicalJson(row['rejectedAnswers']);
   }
 
   void close() {
@@ -336,37 +577,20 @@ class ScoutingStore {
   }
 }
 
-bool isScoutingDraft(Json row) =>
-    row['ready'] == null &&
-    canonicalJson(row['working']) !=
-        canonicalJson(
-          row['approved'] ?? row['confirmedAnswers'] ?? row['defaults'],
-        );
-
-String scoutingUploadLabel(Json row) {
-  if (row['error'] != null) return 'Needs attention';
-  if (row['training'] == true) {
-    return isScoutingDraft(row) ? 'Draft' : 'On device';
-  }
-  if (isScoutingDraft(row)) return 'Draft';
-  if (row['flight'] != null) return 'Queued';
-  if (row['ready'] != null &&
-      canonicalJson(row['ready']) !=
-          canonicalJson(row['confirmedAnswers'] ?? row['defaults'])) {
-    return 'Queued';
-  }
-  return row['head'] != null ? 'Synced' : 'On device';
-}
-
 class ScoutingUploadTarget {
-  ScoutingUploadTarget(Json row)
-    : event = (row['subject'] as Json)['event'] as String,
-      match = (row['subject'] as Json)['match'] as String,
-      station = (row['subject'] as Json)['station'] as int,
-      scout = (row['subject'] as Json)['scout'] as String?;
+  const ScoutingUploadTarget({
+    required this.event,
+    required this.match,
+    required this.station,
+    required this.gamePackId,
+    required this.formId,
+    this.scout,
+  });
 
   final String event;
   final String match;
   final int station;
+  final String gamePackId;
+  final String formId;
   final String? scout;
 }

@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:beariscope/pages/export/gamepack_export.dart';
-import 'package:beariscope/pages/gamepacks/observation_page.dart';
+import 'package:beariscope/pages/gamepacks/report_page.dart';
 import 'package:beariscope/pages/main_view.dart';
 import 'package:beariscope/pages/picklists/picklist_team_quick_view_sheet.dart';
 import 'package:beariscope/pages/pits_scouting/pits_scouting_home_page.dart';
@@ -13,6 +13,7 @@ import 'package:beariscope/pages/team_lookup/team_sorting.dart';
 import 'package:beariscope/pages/up_next/match_preview_page.dart';
 import 'package:beariscope/providers/current_event_provider.dart';
 import 'package:beariscope/providers/match_preview_layout_provider.dart';
+import 'package:beariscope/providers/shared_preferences_provider.dart';
 import 'package:beariscope/widgets/team_card.dart';
 import 'package:core/core.dart';
 import 'package:excel/excel.dart';
@@ -24,6 +25,7 @@ import 'package:services/providers/competition_provider.dart';
 import 'package:services/providers/gamepack_analysis_provider.dart';
 import 'package:services/providers/grove_provider.dart';
 import 'package:services/providers/permissions_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:syncfusion_flutter_charts/charts.dart';
 import 'package:ui/widgets/bearings_modal.dart';
 
@@ -54,7 +56,9 @@ void main() {
       final release = GamePack(
         id: 'rebuilt-2026',
         document: jsonDecode(
-          File('../../gamepacks/2026-rebuilt.json').readAsStringSync(),
+          File(
+            '../../packages/gamepack/test/fixtures/example_rebuilt_gamepack.json',
+          ).readAsStringSync(),
         ) as Json,
       );
       const team = CompetitionTeam(
@@ -68,10 +72,14 @@ void main() {
         const EventGamePack(id: event, gamePack: EntityRef('rebuilt-2026')),
       );
 
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+
       Future<void> mount(Widget child) async {
         await tester.pumpWidget(
           ProviderScope(
             overrides: [
+              sharedPreferencesProvider.overrideWithValue(prefs),
               bearingsGroveProvider.overrideWithValue(grove),
               currentEventProvider.overrideWith(_RebuiltEvent.new),
               matchPreviewLayoutProvider.overrideWith(_PreviewLayout.new),
@@ -81,7 +89,7 @@ void main() {
                 const PermissionChecker(
                   permissions: {
                     gamePackReadPermission,
-                    gamePackObservationReadPermission,
+                    gamePackReportReadPermission,
                     gamePackSubmitPermission,
                     gamePackCorrectPermission,
                   },
@@ -120,11 +128,11 @@ void main() {
         await mount(const PitsScoutingHomePage());
         await tap('List');
         await tap('Cybercats');
-        expect(find.byType(GamePackObservationPage), findsOneWidget);
+        expect(find.byType(GamePackReportPage), findsOneWidget);
         await tester.enterText(input('Hopper Size (Max. Fuel Quantity)'), '20');
-        await submit('Save observation');
+        await submit('Save report');
         expect(find.text('Scouted'), findsOneWidget);
-        final pit = (await grove.query<GamePackObservation>().many()).single;
+        final pit = (await grove.query<GamePackReport>().many()).single;
         expect(pit.answers['pit_hopper_size'], 20);
 
         await mount(
@@ -133,24 +141,24 @@ void main() {
         expect(find.text('Details'), findsOneWidget);
         expect(find.text('Averages'), findsNothing);
         expect(find.text('Capabilities'), findsNothing);
-        await tap('Observations');
-        await tap('Add observation');
+        await tap('Notes');
+        await tap('Add note');
         await tester.enterText(input('Notes'), 'New intake is working');
-        await submit('Save observation');
-        await tap('Observations · frc2877');
+        await submit('Save report');
+        await tap('Field notes · Team 2877');
         expect(find.text('New intake is working'), findsOneWidget);
 
         await mount(const ScoutAuditPage());
-        expect(find.text('Coverage'), findsOneWidget);
+        expect(find.text('Audit'), findsWidgets);
         expect(find.text('Results'), findsNothing);
-        await tap('Observations');
-        await tap('Pit scouting · frc2877');
+        await tap('Reports');
+        await tap('Pit scouting · Team 2877');
         await tap('Correct');
         await tester.enterText(input('Hopper Size (Max. Fuel Quantity)'), '25');
-        final reason = input('Correction reason');
+        final reason = input('Correction reason (optional)');
         final scroller = find
             .descendant(
-              of: find.byType(GamePackObservationPage),
+              of: find.byType(GamePackReportPage),
               matching: find.byType(Scrollable),
             )
             .first;
@@ -162,7 +170,7 @@ void main() {
         );
         await tester.enterText(reason, 'Measured again');
         await submit('Save correction');
-        final rows = await grove.query<GamePackObservation>().many();
+        final rows = await grove.query<GamePackReport>().many();
         final correction = rows.singleWhere(
           (row) => row.supersedes?.id == pit.id,
         );
@@ -193,7 +201,7 @@ void main() {
         await grove.create(match);
         await grove.create(revision);
         await grove.create(
-          GamePackObservation(
+          GamePackReport(
             id: 'real-match-capture',
             event: const EntityRef(event),
             match: EntityRef(match.id),
@@ -214,26 +222,23 @@ void main() {
         await mount(MatchPreviewPage(matchKey: match.id));
         expect(find.byTooltip('Match analysis'), findsNothing);
         expect(find.byType(TeamCard), findsWidgets);
-        await tester.tap(find.byTooltip('Add observation'));
+        await tester.tap(find.byTooltip('Add match notes'));
         await tester.pumpAndSettle();
         await tap('Team 2877');
         await tester.enterText(input('Notes'), 'Push the far-side lane');
-        await submit('Save observation');
-        final observations = await grove.query<GamePackObservation>().many();
-        final teamObservations = observations
-            .where((row) => row.formId == 'observation')
+        await submit('Save report');
+        final reports = await grove.query<GamePackReport>().many();
+        final noteReports = reports
+            .where((row) => row.formId == 'notes')
             .toList();
-        expect(teamObservations, hasLength(2));
-        final matchObservation = teamObservations.singleWhere(
+        expect(noteReports, hasLength(2));
+        final matchNote = noteReports.singleWhere(
           (row) => row.match?.id == match.id,
         );
-        expect(matchObservation.team?.id, team.id);
-        expect(matchObservation.station, isNull);
-        expect(
-          matchObservation.answers['observation_note'],
-          'Push the far-side lane',
-        );
-        await tap('Observations · ${match.id} · frc2877');
+        expect(matchNote.team?.id, team.id);
+        expect(matchNote.station, isNull);
+        expect(matchNote.answers['field_note'], 'Push the far-side lane');
+        await tap('Field notes · Qual 1 · Team 2877');
         expect(find.text('Push the far-side lane'), findsOneWidget);
         await tester.pageBack();
         await tester.pumpAndSettle();
@@ -261,15 +266,14 @@ void main() {
         await mount(
           const TeamDetailsPage(teamName: 'Cybercats', teamNumber: 2877),
         );
-        await tap('Observations');
-        await tap('Observations · ${match.id} · frc2877');
+        await tap('Notes');
+        await tap('Field notes · Qual 1 · Team 2877');
         expect(find.text('Push the far-side lane'), findsOneWidget);
 
         final analysis = GamePackEventAnalysis(
           event: event,
-          capture: release,
-          analysis: release,
-          observations: observations,
+          gamePack: release,
+          reports: reports,
           revisions: [revision],
         );
         final picklistMetric = teamSortMetrics(
@@ -291,17 +295,15 @@ void main() {
         final workbook = Excel.decodeBytes(
           buildGamePackWorkbook(analysis: analysis, includeScout: false),
         );
-        final observationSheet = workbook.tables['Observations']!.rows;
-        final observationHeadings = observationSheet.first
+        final notesSheet = workbook.tables['Field notes']!.rows;
+        final notesHeadings = notesSheet.first
             .map((cell) => cell?.value.toString())
             .toList();
-        final matchIndex = observationHeadings.indexOf('Match');
-        expect(observationSheet, hasLength(3));
+        final matchIndex = notesHeadings.indexOf('Match');
+        expect(notesSheet, hasLength(3));
         expect(
-          observationSheet
-              .skip(1)
-              .map((row) => row[matchIndex]?.value?.toString()),
-          unorderedEquals([null, match.id]),
+          notesSheet.skip(1).map((row) => row[matchIndex]?.value?.toString()),
+          unorderedEquals([null, '1']),
         );
         final normalized = workbook.tables['Normalized Match Data']!.rows;
         final headings = normalized.first

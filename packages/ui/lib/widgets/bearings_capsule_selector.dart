@@ -183,101 +183,114 @@ class _BearingsCapsuleSelectorState extends State<BearingsCapsuleSelector>
 
   Widget _capsule({required bool dragEnabled}) {
     final colors = Theme.of(context).colorScheme;
-    return DecoratedBox(
-      decoration: ShapeDecoration(
-        color: colors.surfaceContainerHigh,
-        shape: StadiumBorder(side: BorderSide(color: colors.outlineVariant)),
-        shadows: [
-          if (widget.elevated)
-            BoxShadow(
-              color: colors.shadow.withValues(alpha: .14),
-              blurRadius: 18,
-              offset: const Offset(0, 6),
-            ),
-        ],
-      ),
-      child: ClipPath(
-        key: const ValueKey('bearings-capsule-clip'),
-        clipper: const ShapeBorderClipper(shape: StadiumBorder()),
-        child: Padding(
-          padding: EdgeInsets.all(widget.inset),
-          child: SizedBox(
-            height: widget.height,
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final step = constraints.maxWidth / widget.segments.length;
-                double logicalX(double x) =>
-                    Directionality.of(context) == TextDirection.rtl
-                    ? constraints.maxWidth - x
-                    : x;
-                return Listener(
-                  // An accepted drag can report onEnd after a pointer cancel.
-                  onPointerCancel: (_) => _finishDrag(canceled: true),
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    excludeFromSemantics: true,
-                    dragStartBehavior: DragStartBehavior.down,
-                    onHorizontalDragStart: dragEnabled && step > 0
-                        ? (details) => _startDrag(
-                            logicalX(details.localPosition.dx),
-                            step,
-                          )
-                        : null,
-                    onHorizontalDragUpdate: dragEnabled && step > 0
-                        ? (details) => _updateDrag(
-                            logicalX(details.localPosition.dx),
-                            step,
-                          )
-                        : null,
-                    onHorizontalDragEnd: dragEnabled
-                        ? (_) => _finishDrag(canceled: false)
-                        : null,
-                    child: Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        AnimatedBuilder(
-                          animation: _indicator,
-                          builder: (_, child) => PositionedDirectional(
-                            start: _indicator.value * step,
-                            top: 0,
-                            bottom: 0,
-                            width: step,
-                            child: child!,
-                          ),
-                          child: DecoratedBox(
-                            key: const ValueKey('bearings-capsule-indicator'),
-                            decoration: ShapeDecoration(
-                              color: colors.primaryContainer,
-                              shape: StadiumBorder(
-                                side: BorderSide(
-                                  color: colors.primary.withValues(alpha: .28),
+    final disabled = !widget.enabled;
+    return AnimatedOpacity(
+      opacity: disabled ? 0.52 : 1.0,
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 150),
+      child: DecoratedBox(
+        decoration: ShapeDecoration(
+          color: colors.surfaceContainerHigh,
+          shape: StadiumBorder(side: BorderSide(color: colors.outlineVariant)),
+          shadows: [
+            if (widget.elevated && !disabled)
+              BoxShadow(
+                color: colors.shadow.withValues(alpha: .14),
+                blurRadius: 18,
+                offset: const Offset(0, 6),
+              ),
+          ],
+        ),
+        child: ClipPath(
+          key: const ValueKey('bearings-capsule-clip'),
+          clipper: const ShapeBorderClipper(shape: StadiumBorder()),
+          child: Padding(
+            padding: EdgeInsets.all(widget.inset),
+            child: SizedBox(
+              height: widget.height,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final step = constraints.maxWidth / widget.segments.length;
+                  double logicalX(double x) =>
+                      Directionality.of(context) == TextDirection.rtl
+                      ? constraints.maxWidth - x
+                      : x;
+                  return Listener(
+                    // An accepted drag can report onEnd after a pointer cancel.
+                    onPointerCancel: (_) => _finishDrag(canceled: true),
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      excludeFromSemantics: true,
+                      dragStartBehavior: DragStartBehavior.down,
+                      onHorizontalDragStart: dragEnabled && step > 0
+                          ? (details) => _startDrag(
+                              logicalX(details.localPosition.dx),
+                              step,
+                            )
+                          : null,
+                      onHorizontalDragUpdate: dragEnabled && step > 0
+                          ? (details) => _updateDrag(
+                              logicalX(details.localPosition.dx),
+                              step,
+                            )
+                          : null,
+                      onHorizontalDragEnd: dragEnabled
+                          ? (_) => _finishDrag(canceled: false)
+                          : null,
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          AnimatedBuilder(
+                            animation: _indicator,
+                            builder: (_, child) => PositionedDirectional(
+                              start: _indicator.value * step,
+                              top: 0,
+                              bottom: 0,
+                              width: step,
+                              child: child!,
+                            ),
+                            child: DecoratedBox(
+                              key: const ValueKey('bearings-capsule-indicator'),
+                              decoration: ShapeDecoration(
+                                color: disabled
+                                    ? colors.surfaceContainerHighest
+                                    : colors.primaryContainer,
+                                shape: StadiumBorder(
+                                  side: BorderSide(
+                                    color:
+                                        (disabled
+                                                ? colors.outline
+                                                : colors.primary)
+                                            .withValues(alpha: .28),
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                        Row(
-                          children: [
-                            for (final (index, segment)
-                                in widget.segments.indexed)
-                              Expanded(
-                                child: BearingsCapsuleTarget(
-                                  selected: index == widget.selected,
-                                  expanded: segment.expanded,
-                                  shape: const StadiumBorder(),
-                                  onTap: widget.enabled
-                                      ? () => _activate(index)
-                                      : null,
-                                  child: segment.child,
+                          Row(
+                            children: [
+                              for (final (index, segment)
+                                  in widget.segments.indexed)
+                                Expanded(
+                                  child: BearingsCapsuleTarget(
+                                    selected: index == widget.selected,
+                                    expanded: segment.expanded,
+                                    shape: const StadiumBorder(),
+                                    onTap: widget.enabled
+                                        ? () => _activate(index)
+                                        : null,
+                                    child: segment.child,
+                                  ),
                                 ),
-                              ),
-                          ],
-                        ),
-                      ],
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                );
-              },
+                  );
+                },
+              ),
             ),
           ),
         ),
@@ -306,7 +319,10 @@ class BearingsCapsuleTarget extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final color = selected ? colors.onPrimaryContainer : colors.onSurface;
+    final enabled = onTap != null;
+    final color = enabled
+        ? (selected ? colors.onPrimaryContainer : colors.onSurface)
+        : colors.onSurfaceVariant;
     return Semantics(
       button: true,
       enabled: onTap != null,

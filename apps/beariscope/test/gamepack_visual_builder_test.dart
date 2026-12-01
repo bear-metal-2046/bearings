@@ -13,6 +13,7 @@ import 'package:beariscope/pages/gamepacks/builder/form_grid.dart';
 import 'package:beariscope/pages/gamepacks/builder/workspace_dock.dart';
 import 'package:beariscope/pages/gamepacks/builder/workspace_page.dart';
 import 'package:beariscope/pages/gamepacks/gamepacks_page.dart';
+import 'package:beariscope/widgets/grove_presence_stack.dart';
 import 'package:beariscope/pages/picklists/picklist_team_quick_view_sheet.dart';
 import 'package:beariscope/pages/team_lookup/team_model.dart';
 import 'package:beariscope/providers/current_event_provider.dart';
@@ -30,7 +31,6 @@ import 'package:services/providers/grove_provider.dart';
 import 'package:services/providers/permissions_provider.dart';
 import 'package:syncfusion_flutter_charts/charts.dart';
 import 'package:ui/ui.dart';
-import 'package:ui/widgets/forms/gamepack_form_view.dart';
 
 class _NextSeasonEvent extends CurrentEvent {
   @override
@@ -350,7 +350,7 @@ void main() {
                 permissions: {
                   gamePackReadPermission,
                   gamePackManagePermission,
-                  gamePackObservationReadPermission,
+                  gamePackReportReadPermission,
                 },
               ),
             ),
@@ -413,9 +413,8 @@ void main() {
       }
 
       await tap('New GamePack');
-      await tooltip('Edit GamePack details');
       await enter('Pack name', 'Skyway');
-      await tap('Done');
+      await tap('Create GamePack');
       expect(find.text('Add question'), findsOneWidget);
       final pageSettings = tester.getCenter(find.byTooltip('Page settings'));
       final addQuestion = tester.getCenter(
@@ -531,11 +530,12 @@ void main() {
       expect(left.dy, closeTo(right.dy, 1));
       await tooltip('Back to editing');
       await _selectSidebar(tester, GamePackDockTab.review);
-      await tap('Save GamePack');
-      expect(
-        find.textContaining('Saved Skyway to the GamePacks library'),
-        findsOneWidget,
-      );
+      expect(find.text('Save GamePack'), findsNothing);
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('2027 · Saved'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
       await tooltip('GamePack options for Skyway');
       await tap('Edit');
 
@@ -653,8 +653,13 @@ void main() {
 
       await _selectSidebar(tester, GamePackDockTab.review);
       expect(find.text('Ready to assign').hitTestable(), findsOneWidget);
-      await tap('Save GamePack');
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pumpAndSettle();
       final gamePack = (await grove.query<GamePack>().many()).single;
+      final savedFixture = (await grove
+          .query<GamePackFixture>()
+          .byId(gamePack.id)
+          .one());
       final definition = GamePackDesign.fromJson(gamePack.document).compile();
       expect(
         GamePackDesign.fromJson(gamePack.document).forms
@@ -662,10 +667,8 @@ void main() {
         GamePackFormKind.values,
       );
       expect(definition.forms.single.kind, GamePackFormKind.match);
-      expect(
-        (gamePack.document['builderFixture'] as Json)['reports'],
-        hasLength(1),
-      );
+      expect(gamePack.document.containsKey('builderFixture'), isFalse);
+      expect(savedFixture.data['reports'], hasLength(1));
       expect(definition.season, 2027);
       expect(definition.fieldById['robots_docked']?.defaultValue, 0);
       expect(gamePack.document.containsKey('graphs'), isFalse);
@@ -693,9 +696,9 @@ void main() {
         'stability',
         'alignment',
       ]);
-      expect(definition.results.sorts.single.label, 'Level points');
-      expect(definition.results.filters.single.label, 'At least 20 points');
-      final sheets = definition.results.sheets;
+      expect(definition.outputs.sorts.single.label, 'Level points');
+      expect(definition.outputs.filters.single.label, 'At least 20 points');
+      final sheets = definition.outputs.sheets;
       expect(sheets.map((sheet) => sheet.rows), [
         GamePackSheetRows.teams,
         GamePackSheetRows.matches,
@@ -708,9 +711,10 @@ void main() {
         GamePackTeamCardKind.compact,
         GamePackTeamCardKind.details,
       ]);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
       await tooltip('GamePack options for Skyway');
-      await tap('Assign to event');
-      await tap('Assign GamePack');
+      await tap('Use for 2027demo');
       final card = (await grove.query<EventGamePack>().byId('2027demo').one());
       expect(card.gamePack!.id, gamePack.id);
 
@@ -746,14 +750,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Match 1 · Red 1 · Team 2046'), findsOneWidget);
       await answerDocked('4');
-      await tester.tap(find.text('Save observation').hitTestable());
+      await tester.tap(find.text('Submit report').hitTestable());
       await tester.pumpAndSettle();
-      expect((await scoutingStore.records()).single['ready'], {
+      expect((await scoutingStore.records()).single.answers, {
         'robots_docked': 4,
       });
       await grove.synchronize();
-      final observations = await grove.query<GamePackObservation>().many();
-      final captured = observations.single;
+      final reports = await grove.query<GamePackReport>().many();
+      final captured = reports.single;
       expect(captured.gamePack.id, gamePack.id);
       expect(captured.answers, {'robots_docked': 4});
       navigator.pop();
@@ -761,9 +765,8 @@ void main() {
 
       final analysis = GamePackEventAnalysis(
         event: '2027demo',
-        capture: gamePack,
-        analysis: gamePack,
-        observations: observations,
+        gamePack: gamePack,
+        reports: reports,
         revisions: [official],
       );
       final workbook = Excel.decodeBytes(
@@ -838,7 +841,8 @@ void main() {
         choice: 'Pit scouting',
       );
       expect(find.text('Page 1'), findsOneWidget);
-      expect(find.text('Add question'), findsOneWidget);
+      expect(find.text('Add question'), findsNothing);
+      expect(find.textContaining('Forms are locked'), findsOneWidget);
       await _selectSidebar(
         tester,
         GamePackDockTab.outputs,
@@ -929,7 +933,7 @@ void main() {
                   permissions: {
                     gamePackReadPermission,
                     gamePackManagePermission,
-                    gamePackObservationReadPermission,
+                    gamePackReportReadPermission,
                   },
                 ),
               ),
@@ -969,11 +973,9 @@ void main() {
         }
 
         await tap('New GamePack');
-        await tester.tap(find.byTooltip('Edit GamePack details'));
-        await tester.pumpAndSettle();
         await enter('Pack name', '2027 Scoped Pack');
         await enter('Season', '2027');
-        await tap('Done');
+        await tap('Create GamePack');
         await tap('Add question');
         await enter('Question label', 'Game units');
         await enter('Default answer', '5');
@@ -1110,9 +1112,14 @@ void main() {
         expect(find.byType(SfCartesianChart), findsOneWidget);
 
         await _selectSidebar(tester, GamePackDockTab.review);
-        await tap('Save GamePack');
+        await tester.pump(const Duration(milliseconds: 500));
+        await tester.pumpAndSettle();
         final saved = (await grove.query<GamePack>().many()).single;
-        final fixture = saved.document['builderFixture'] as Json;
+        final savedFixture = (await grove
+            .query<GamePackFixture>()
+            .byId(saved.id)
+            .one());
+        final fixture = savedFixture.data;
         expect(
           fixture.keys,
           unorderedEquals(['event', 'match', 'team', 'seed', 'reports']),
@@ -1127,7 +1134,7 @@ void main() {
         );
         final pack = GamePackDesign.fromJson(saved.document).compile();
         expect(saved.document.containsKey('graphs'), isFalse);
-        expect(saved.document.containsKey('builderFixture'), isTrue);
+        expect(saved.document.containsKey('builderFixture'), isFalse);
         expect(pack.analysis.tbaFields.single.paths, [
           'score_breakdown.{alliance}.official_units',
         ]);
@@ -1170,8 +1177,11 @@ void main() {
       transport: MemoryGroveTransport(registry),
     );
     final design = GamePackDesign.fromJson(
-      jsonDecode(File('../../gamepacks/2026-rebuilt.json').readAsStringSync())
-          as Json,
+      jsonDecode(
+        File(
+          '../../packages/gamepack/test/fixtures/example_rebuilt_gamepack.json',
+        ).readAsStringSync(),
+      ) as Json,
     );
 
     Future<void> tap(Finder finder) async {
@@ -1183,15 +1193,18 @@ void main() {
       (widget) => widget is TextField && widget.decoration?.labelText == label,
     );
 
+    await grove.create(
+      GamePack(id: 'rebuilt-phone', document: design.toJson()),
+    );
+
     try {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [bearingsGroveProvider.overrideWithValue(grove)],
-          child: MaterialApp(
+          child: const MaterialApp(
             home: GamePackWorkspacePage(
+              gamePackId: 'rebuilt-phone',
               event: '2026demo',
-              imported: design,
-              onSaved: (_) {},
             ),
           ),
         ),
@@ -1386,12 +1399,21 @@ void main() {
       of: find.byType(AppBar),
       matching: find.byTooltip('Edit test data'),
     );
+    await grove.create(
+      GamePack(
+        id: 'phone-dock',
+        document: GamePackDesign(season: 2027).toJson(),
+      ),
+    );
     try {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [bearingsGroveProvider.overrideWithValue(grove)],
-          child: MaterialApp(
-            home: GamePackWorkspacePage(event: '2027demo', onSaved: (_) {}),
+          child: const MaterialApp(
+            home: GamePackWorkspacePage(
+              gamePackId: 'phone-dock',
+              event: '2027demo',
+            ),
           ),
         ),
       );
@@ -1557,7 +1579,7 @@ void main() {
         find.text('Add at least one question to a scouting form.'),
         findsOneWidget,
       );
-      expect(find.text('Save GamePack'), findsOneWidget);
+      expect(find.text('Save GamePack'), findsNothing);
 
       await tap(find.text('Forms'));
       await tester.drag(choices, const Offset(-215, 0));
@@ -1573,7 +1595,8 @@ void main() {
       expect(find.byTooltip('Remove question'), findsOneWidget);
       expect(find.byTooltip('Options for Drive train checks'), findsNothing);
       await tap(find.text('Review'));
-      await tap(find.text('Save GamePack'));
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pumpAndSettle();
       final changed = (await grove.query<GamePack>().many()).single;
       expect(changed.document['season'], 2028);
       expect(
@@ -1586,4 +1609,127 @@ void main() {
       await tester.pump();
     }
   });
+
+  testWidgets(
+    'syncs live remote edits, merges concurrent sections via basedOn, and shows presence',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1280, 900);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final registry = bearingsEntityRegistry();
+      final presenceController =
+          StreamController<List<GrovePresencePeer>>.broadcast();
+      final transport = _PresenceTestTransport(registry, presenceController);
+      final grove = Grove(registry: registry, transport: transport);
+
+      await grove.create(
+        GamePack(
+          id: 'multi-pack',
+          document: GamePackDesign(name: 'Team Pack', season: 2026).toJson(),
+        ),
+      );
+
+      try {
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [bearingsGroveProvider.overrideWithValue(grove)],
+            child: const MaterialApp(
+              home: GamePackWorkspacePage(
+                gamePackId: 'multi-pack',
+                event: '2026demo',
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Presence peers appear in the AppBar.
+        expect(find.byType(GrovePresenceStack), findsOneWidget);
+        presenceController.add([
+          const GrovePresencePeer('peer-1', name: 'Alice'),
+        ]);
+        await tester.pumpAndSettle();
+        expect(find.text('A'), findsOneWidget);
+
+        // Remote edit to pack details shows up live in the workspace.
+        await grove.update<GamePack>(
+          'multi-pack',
+          (pack) => GamePack(
+            id: pack.id,
+            document: GamePackDesign.fromJson(pack.document)
+                .copyWith(name: 'Shared Team Pack', season: () => 2027)
+                .toJson(),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Shared Team Pack'), findsOneWidget);
+        expect(find.text('2027 · Saved'), findsOneWidget);
+
+        // Make a local edit (add a question -> queued in 350ms debounce).
+        await tester.tap(find.text('Add question'));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Question label'),
+          'Coral scored',
+        );
+        await tester.tap(find.text('Save question'));
+        await tester.pumpAndSettle();
+
+        // Before the local debounce flushes, a teammate adds a TBA field remotely.
+        await grove.update<GamePack>('multi-pack', (pack) {
+          final design = GamePackDesign.fromJson(pack.document);
+          return GamePack(
+            id: pack.id,
+            document: design
+                .copyWith(
+                  tbaFields: [
+                    ...design.tbaFields,
+                    GamePackTbaField(
+                      id: 'remote_tba_points',
+                      label: 'Remote TBA Points',
+                      grain: GamePackGrain.allianceMatch,
+                      type: GamePackType.number,
+                      paths: const ['alliances.{alliance}.score'],
+                    ),
+                  ],
+                )
+                .toJson(),
+          );
+        });
+
+        // Flush local auto-save debounce; basedOn preserves both local question and remote TBA field.
+        await tester.pump(const Duration(milliseconds: 500));
+        await tester.pumpAndSettle();
+
+        final merged = await grove.query<GamePack>().byId('multi-pack').one();
+        final mergedDesign = GamePackDesign.fromJson(merged.document);
+        expect(
+          mergedDesign.questions.map((q) => q.field.label),
+          contains('Coral scored'),
+        );
+        expect(
+          mergedDesign.tbaFields.map((f) => f.id),
+          contains('remote_tba_points'),
+        );
+      } finally {
+        await presenceController.close();
+        await tester.pumpWidget(const SizedBox.shrink());
+        unawaited(grove.close());
+        await tester.pump();
+      }
+    },
+  );
+}
+
+class _PresenceTestTransport extends MemoryGroveTransport
+    implements GrovePresenceTransport {
+  _PresenceTestTransport(super.registry, this._presence);
+
+  final StreamController<List<GrovePresencePeer>> _presence;
+
+  @override
+  Stream<List<GrovePresencePeer>> watchPresence(String type, String entityId) =>
+      _presence.stream;
 }

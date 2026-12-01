@@ -69,7 +69,7 @@ Assign a durable administrator role with identity and role read and mutate
 capabilities, plus the permissions the administrator can delegate, before
 removing the bootstrap environment variable.
 
-Grant scouting devices `gamepack.read`, `scouting.observation.submit`,
+Grant scouting devices `gamepack.read`, `gamepack.report.submit`,
 `scouting.scout.read`, and `external.read` as appropriate. Each device appears as
 its Auth0 machine subject after its first Grove connection. The
 `device.provision` permission controls access to the provisioning QR credentials.
@@ -83,24 +83,25 @@ capabilities in addition to the team's regular permissions.
 
 | Role | GamePack capabilities |
 | --- | --- |
-| Pack author | `gamepack.read`, `gamepack.manage`, `scouting.observation.read`, `external.read` |
-| Bearimetric device | `gamepack.read`, `scouting.observation.submit`, `scouting.scout.read`, `external.read` |
-| Pit and notes contributor | `gamepack.read`, `scouting.observation.read`, `scouting.observation.submit`, `external.read` |
-| Results viewer | `gamepack.read`, `scouting.observation.read`, `external.read` |
-| Audit and corrections | `gamepack.read`, `scouting.observation.read`, `scouting.observation.correct`, `external.read` |
+| Pack author | `gamepack.read`, `gamepack.manage`, `gamepack.report.read`, `external.read` |
+| Bearimetric device | `gamepack.read`, `gamepack.report.submit`, `scouting.scout.read`, `external.read` |
+| Pit and notes contributor | `gamepack.read`, `gamepack.report.read`, `gamepack.report.submit`, `external.read` |
+| Results viewer | `gamepack.read`, `gamepack.report.read`, `external.read` |
+| Audit and corrections | `gamepack.read`, `gamepack.report.read`, `gamepack.report.correct`, `external.read` |
 
 1. Open **Settings → GamePacks** in Beariscope and select the event. Use
    **New GamePack** for a new season or **Import GamePack** to open
-   `gamepacks/2026-rebuilt.json`. In **Scout forms**, choose a **Scrolling list**
+   `packages/gamepack/test/fixtures/example_rebuilt_gamepack.json`. In **Scout forms**, choose a **Scrolling list**
    for sections with ordered controls and side-by-side rows, or **Grid** for
    a fixed page with controls that snap to whole cells. This checkout supports
    GamePack format 6. In **Test data**, choose an archived match or add
-   sample values. In **Calculations**, map a TBA field from the
+   sample values (stored separately in the `gamepack.fixture` entity under
+   `gamepack.manage` rather than inside the GamePack document). In **Calculations**, map a TBA field from the
    breakdown and choose whether it belongs to the match, alliance, or robot.
    Start a named calculation with a field or step. Each calculation has its
    own canvas, with connected fields, scoped test values, and a marked result.
    Calculations can use one another by name.
-2. In **Results**, choose fields or calculations for app screens and exports.
+2. In **Outputs**, choose fields or calculations for app screens and exports.
    **Team Card** configures Team Lookup and Match Preview cards. **Team Details**
    configures the shared Details layout in Team Lookup and picklist Quick View.
    **Sorting & Filters** configures the presets for each team list.
@@ -110,7 +111,7 @@ capabilities in addition to the team's regular permissions.
    average or Yes percentage. These summaries work as calculation inputs and
    retain links to the original records. Save GamePacks to the library, then
    assign one to an event. Assignments can change until the event has saved
-   observations. After that, the assignment and form schema are locked, while
+   reports. After that, the assignment and form schema are locked, while
    calculations and other GamePack sections remain editable.
 3. In Bearimetric, select the event, scout, and position, then select a match
    and press **Go**. Load the pack and schedule online before going offline.
@@ -118,14 +119,14 @@ capabilities in addition to the team's regular permissions.
    rejection after reconnecting.
 4. In Beariscope, check Pits, Team Lookup, Match Preview, Scout Audit, Picklists,
    and Export Data for the selected event. Team Details and Match Preview
-   use the same Observations form. Match Preview attaches the match to the
-   observation. Audit corrections append a new observation with the reason
+   use the same Field notes form. Match Preview attaches the match to the
+   report. Audit corrections append a new report with the reason
    and the link to the previous record.
 
 ### Verify the clean cutover
 
 Clear the Honeycomb Grove database before deploying this cutover. The new
-schema has no migration path; existing GamePacks, observations, users, scouts,
+schema has no migration path; existing GamePacks, reports, users, scouts,
 roles, picklists, and cached server entities are removed. After deployment,
 recreate users and roles, then save and assign GamePacks from the new library.
 
@@ -208,4 +209,4 @@ External API keys and Auth0 Management credentials live on the server. Shared
 profile names and photos live in Grove. Auth0 still owns sign-in emails,
 verification, password resets, and account deletion. Account deletion removes
 the sign-in account, live Grove profile, and stored photo. Shared GamePack
-observations and historical audit entries remain.
+reports and historical audit entries remain.

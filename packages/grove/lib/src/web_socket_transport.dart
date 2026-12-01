@@ -31,6 +31,7 @@ class WebSocketGroveTransport
   final Duration heartbeatTimeout;
 
   WebSocketChannel? _channel;
+  StreamSubscription<dynamic>? _channelSubscription;
   Future<void>? _connecting;
   Completer<void>? _ready;
   Timer? _retry;
@@ -46,6 +47,7 @@ class WebSocketGroveTransport
   final _random = Random();
   GroveConnectionState _state = GroveConnectionState.disconnected;
   DateTime? _lastReplyAt;
+  DateTime? _lastReplyBroadcastAt;
   GroveException? _lastFailure;
   final _connectionChanges = StreamController<GroveConnectionInfo>.broadcast();
 
@@ -131,7 +133,11 @@ class WebSocketGroveTransport
     );
     _attempted = true;
     final elapsed = Stopwatch()..start();
-    Duration remaining() => requestTimeout - elapsed.elapsed;
+    Duration remaining() {
+      final left = requestTimeout - elapsed.elapsed;
+      return left > Duration.zero ? left : Duration.zero;
+    }
+
     try {
       var renew = _refreshOnConnect && refreshAccessToken != null;
       while (true) {
@@ -157,16 +163,17 @@ class WebSocketGroveTransport
       _authenticated = true;
       _retryCount = 0;
       _lastReplyAt = DateTime.now();
+      _lastReplyBroadcastAt = _lastReplyAt;
       _setConnection(GroveConnectionState.connected);
       _scheduleHeartbeat();
-      for (final entry in _watches.entries) {
+      for (final entry in _watches.entries.toList()) {
         _send({
           'op': 'subscribe',
           'id': entry.key,
           'query': entry.value.query.toJson(),
         });
       }
-      for (final entry in _presence.entries) {
+      for (final entry in _presence.entries.toList()) {
         _joinPresence(entry.key, entry.value.type, entry.value.entityId);
       }
     } catch (error) {
@@ -189,12 +196,12 @@ class WebSocketGroveTransport
   Future<void> _openChannel(String token, Duration Function() remaining) async {
     final channel = WebSocketChannel.connect(uri);
     _channel = channel;
+    unawaited(channel.ready.then((_) {}, onError: (Object _) {}));
     try {
       await channel.ready.timeout(remaining());
       if (_closed || !identical(channel, _channel)) throw const GroveOffline();
       final ready = _ready = Completer<void>();
-      final authenticated = ready.future.timeout(remaining());
-      channel.stream.listen(
+      _channelSubscription = channel.stream.listen(
         (raw) {
           if (identical(channel, _channel)) _message(raw);
         },
@@ -202,19 +209,32 @@ class WebSocketGroveTransport
         onDone: () => _channelEnded(channel),
       );
       channel.sink.add(jsonEncode({'op': 'authenticate', 'token': token}));
-      await authenticated;
+      await ready.future.timeout(remaining());
       if (!identical(channel, _channel)) throw const GroveOffline();
     } catch (_) {
       if (identical(channel, _channel)) {
         _channel = null;
         _ready = null;
-        unawaited(channel.sink.close());
+        final sub = _channelSubscription;
+        _channelSubscription = null;
+        unawaited(sub?.cancel().catchError((Object _) {}) ?? Future.value());
+        unawaited(channel.sink.close().catchError((Object _) {}));
       }
       rethrow;
     }
   }
 
-  void _send(Json message) => _channel!.sink.add(jsonEncode(message));
+  bool _send(Json message) {
+    final channel = _channel;
+    if (channel == null) return false;
+    try {
+      channel.sink.add(jsonEncode(message));
+      return true;
+    } catch (_) {
+      _channelEnded(channel);
+      return false;
+    }
+  }
 
   void _message(dynamic raw) {
     try {
@@ -229,9 +249,16 @@ class WebSocketGroveTransport
       }
       final id = message['id'] as String?;
       if (_authenticated && (operation != 'pong' || id == _pingId)) {
-        _lastReplyAt = DateTime.now();
+        final now = DateTime.now();
+        _lastReplyAt = now;
         _pingId = null;
-        _connectionChanges.add(_connectionInfo);
+        if (operation == 'pong' ||
+            _lastReplyBroadcastAt == null ||
+            now.difference(_lastReplyBroadcastAt!) >=
+                const Duration(seconds: 1)) {
+          _lastReplyBroadcastAt = now;
+          _connectionChanges.add(_connectionInfo);
+        }
         _scheduleHeartbeat();
       }
       if (operation == 'pong') return;
@@ -247,6 +274,12 @@ class WebSocketGroveTransport
         _pending.remove(id)?.completeError(error);
         _watches[id]?.controller.addError(error);
         _presence[id]?.controller.addError(error);
+        if (error.code == 'unauthenticated' && _authenticated) {
+          if (_channel case final channel?) {
+            _refreshOnConnect = true;
+            _disconnect(channel, const GroveOffline('Session expired'));
+          }
+        }
       } else if (operation == 'presence') {
         _presence[id]?.controller.add(
           (message['peers'] as List)
@@ -289,11 +322,7 @@ class WebSocketGroveTransport
         const GroveOffline('The server did not answer its connection check'),
       );
     });
-    try {
-      _send({'op': 'ping', 'id': id});
-    } catch (_) {
-      _channelEnded(channel);
-    }
+    _send({'op': 'ping', 'id': id});
   }
 
   void _channelEnded(WebSocketChannel channel) {
@@ -324,9 +353,12 @@ class WebSocketGroveTransport
     _supportsHeartbeat = false;
     _pingId = null;
     _heartbeat?.cancel();
+    final sub = _channelSubscription;
+    _channelSubscription = null;
+    unawaited(sub?.cancel().catchError((Object _) {}) ?? Future.value());
     if (_ready?.isCompleted == false) _ready!.completeError(error);
     _ready = null;
-    unawaited(channel.sink.close());
+    unawaited(channel.sink.close().catchError((Object _) {}));
     final pending = _pending.values.toList();
     _pending.clear();
     for (final completer in pending) {
@@ -350,10 +382,10 @@ class WebSocketGroveTransport
           ? GroveConnectionState.signInRequired
           : GroveConnectionState.disconnected,
     );
-    for (final watch in _watches.values) {
+    for (final watch in _watches.values.toList()) {
       watch.controller.addError(_lastFailure!);
     }
-    for (final member in _presence.values) {
+    for (final member in _presence.values.toList()) {
       member.controller.add(const []);
     }
     _scheduleRetry();
@@ -386,7 +418,7 @@ class WebSocketGroveTransport
     final completer = Completer<Json>();
     _pending[id] = completer;
     try {
-      _send({...message, 'id': id});
+      if (!_send({...message, 'id': id})) throw const GroveOffline();
       return await completer.future.timeout(timeout ?? requestTimeout);
     } on TimeoutException {
       if (identical(channel, _channel) && !_supportsHeartbeat) {
@@ -433,6 +465,11 @@ class WebSocketGroveTransport
     late StreamController<QuerySnapshot> controller;
     controller = StreamController(
       onListen: () {
+        if (_closed) {
+          controller.addError(const GroveOffline());
+          unawaited(controller.close());
+          return;
+        }
         final connected = _authenticated && _channel != null;
         _watches[id] = (query: query, controller: controller);
         if (connected) {
@@ -467,6 +504,10 @@ class WebSocketGroveTransport
     late StreamController<List<GrovePresencePeer>> controller;
     controller = StreamController(
       onListen: () {
+        if (_closed) {
+          unawaited(controller.close());
+          return;
+        }
         _presence[id] = (
           type: type,
           entityId: entityId,
@@ -474,6 +515,8 @@ class WebSocketGroveTransport
         );
         if (_authenticated && _channel != null) {
           _joinPresence(id, type, entityId);
+        } else if (_state == GroveConnectionState.signInRequired) {
+          controller.add(const []);
         } else {
           unawaited(
             _ensureConnected().catchError((Object _) => _scheduleRetry()),

@@ -24,6 +24,7 @@ class ProvisioningPage extends ConsumerStatefulWidget {
 class _ProvisioningPageState extends ConsumerState<ProvisioningPage> {
   bool _provisioning = false;
   String? _error;
+  DateTime? _lastInvalidScan;
   late final MobileScannerController _scannerController;
   Future<void>? _scannerCleanup;
 
@@ -63,7 +64,12 @@ class _ProvisioningPageState extends ConsumerState<ProvisioningPage> {
       final json = decodeProvisioningPayload(raw);
       credentials = DeviceCredentials.fromJson(json);
     } catch (_) {
-      if (mounted) {
+      final now = DateTime.now();
+      final debounced =
+          _lastInvalidScan != null &&
+          now.difference(_lastInvalidScan!) < const Duration(seconds: 2);
+      if (mounted && (!debounced || _error == null)) {
+        _lastInvalidScan = now;
         setState(
           () =>
               _error = 'Invalid Code — not a Bearimetric provisioning payload.',

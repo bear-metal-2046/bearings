@@ -26,11 +26,13 @@ class EntityService {
          store,
          bootstrapSubject: bootstrapSubject,
        ) {
-    store.changes.listen((type) {
+    _presenceChanges = store.changes.listen((change) {
       final authorizationChanged =
-          type == 'identity.user' || type == 'authorization.role';
+          change.type == 'identity.user' || change.type == 'authorization.role';
       for (final room in _presence.keys.toList()) {
-        if (authorizationChanged || room.$1 == type) _publishPresence(room);
+        if (authorizationChanged || room.$1 == change.type) {
+          _publishPresence(room);
+        }
       }
     });
   }
@@ -40,8 +42,16 @@ class EntityService {
   final CompetitionSources? competitionSources;
   final NexusSync? nexus;
   final AccountService? accounts;
+  late final StreamSubscription<EntityChange> _presenceChanges;
   final _connections = <WebSocketChannel>{};
   final _presence = <(String, String), Set<_PresenceMember>>{};
+
+  Future<void> close() async {
+    await _presenceChanges.cancel();
+    await disconnectClients();
+    competitionSources?.close();
+    accounts?.close();
+  }
 
   bool _canObserve(AuthenticatedActor actor, (String, String) room) {
     try {
@@ -120,7 +130,12 @@ class EntityService {
         unawaited(channel.sink.close(4401, 'Authentication required'));
     });
     void send(Json message) {
-      if (!closed) channel.sink.add(jsonEncode(message));
+      if (closed) return;
+      try {
+        channel.sink.add(jsonEncode(message));
+      } on Object {
+        closed = true;
+      }
     }
 
     void error(String? id, Object error) {
@@ -132,15 +147,19 @@ class EntityService {
         TypeError _ => 'invalid_request',
         _ => 'internal',
       };
+      final message = switch (error) {
+        GroveException e => e.message,
+        UnsupportedSchema e => e.toString(),
+        FormatException e => e.message,
+        ArgumentError e => '${e.message ?? 'Invalid request'}',
+        TypeError _ => 'Invalid request payload',
+        _ => 'Entity service failed',
+      };
       send({
         'op': 'error',
         'id': id,
         'code': code,
-        'message': error is GroveException
-            ? error.message
-            : code == 'internal'
-            ? 'Entity service failed'
-            : error.toString(),
+        'message': message,
       });
     }
 
@@ -165,10 +184,12 @@ class EntityService {
             'Competition sources are not configured',
           );
         }
-        final data = await sources.load(
-          message['resource'] as String,
-          message['arguments'] as Json,
-        );
+        final resource = message['resource'];
+        final arguments = message['arguments'];
+        if (resource is! String || arguments is! Json) {
+          throw ArgumentError('Invalid competition request');
+        }
+        final data = await sources.load(resource, arguments);
         if (!authorization
             .permissions(actor)
             .contains(competitionReadPermission)) {
@@ -187,13 +208,20 @@ class EntityService {
       }
     }
 
+    String snapshotFingerprint(QueryDescription query, QuerySnapshot result) {
+      if (query.type == 'authorization.access') {
+        return canonicalJson(result.records.map((r) => r.toJson()).toList());
+      }
+      return result.records
+          .map((r) => '${r.id}:${r.revision}:${r.version}')
+          .join('\n');
+    }
+
     void snapshot(String id, QueryDescription query, {bool refresh = false}) {
       try {
         final result = authorization.query(actor!, query);
         if (refresh) nexus?.onRead(query);
-        final fingerprint = canonicalJson(
-          result.records.map((r) => r.toJson()).toList(),
-        );
+        final fingerprint = snapshotFingerprint(query, result);
         if (sent[id] == fingerprint) return;
         sent[id] = fingerprint;
         send({'op': 'snapshot', 'id': id, 'result': result.toJson()});
@@ -205,19 +233,26 @@ class EntityService {
       }
     }
 
-    final changes = store.changes.listen((type) {
+    final changes = store.changes.listen((change) {
+      final currentActor = actor;
+      if (closed || currentActor == null) return;
       final authorizationChanged =
-          type == 'identity.user' || type == 'authorization.role';
+          change.type == 'authorization.role' ||
+          (change.type == 'identity.user' && change.id == currentActor.id);
       for (final entry in queries.entries.toList()) {
-        if (authorizationChanged || entry.value.type == type)
+        if (authorizationChanged ||
+            change.affects(entry.value, store.registry)) {
           snapshot(entry.key, entry.value);
+        }
       }
     });
     final externalChanges = store.externalChanges.listen((change) {
+      if (closed || actor == null) return;
       for (final entry in queries.entries.toList()) {
         if (change.affects(entry.value)) snapshot(entry.key, entry.value);
       }
     });
+    var pendingOps = 0;
     Future<void> tail = Future.value();
     channel.stream.listen(
       (dynamic raw) {
@@ -247,35 +282,55 @@ class EntityService {
           }
           return;
         }
+        if (pendingOps >= 256) {
+          error(
+            id,
+            const GroveException('unavailable', 'Too many queued operations'),
+          );
+          return;
+        }
+        pendingOps++;
         tail = tail.then((_) async {
           try {
+            if (closed) return;
             if (actor == null) {
               if (op != 'authenticate')
                 throw const GroveException(
                   'unauthenticated',
                   'Authenticate first',
                 );
-              actor = await authenticate(message['token'] as String);
+              final token = message['token'];
+              if (token is! String || token.isEmpty) {
+                throw const GroveException(
+                  'unauthenticated',
+                  'Authentication token required',
+                );
+              }
+              final authenticated = await authenticate(token);
               if (closed) return;
               // Keep sign-in available while the Auth0 directory is syncing.
-              if (store.get('identity.user', actor!.id) == null) {
+              if (store.get('identity.user', authenticated.id) == null) {
                 store.mutate(
                   EntityMutation(
-                    mutationId: 'provision:${actor!.id}',
+                    mutationId: 'provision:${authenticated.id}',
                     type: 'identity.user',
-                    id: actor!.id,
+                    id: authenticated.id,
                     version: 1,
                     kind: MutationKind.create,
-                    data: GroveUser(id: actor!.id).toJson(),
+                    data: GroveUser(id: authenticated.id).toJson(),
                   ),
                   'honeycomb:identity',
                 );
               }
-              authorization.permissions(actor!);
-              authenticationTimeout.cancel();
-              final remaining = actor!.expiresAt.difference(DateTime.now());
-              if (remaining <= Duration.zero)
+              authorization.permissions(authenticated);
+              final remaining = authenticated.expiresAt.difference(
+                DateTime.now(),
+              );
+              if (remaining <= Duration.zero) {
                 throw const GroveException('unauthenticated', 'Token expired');
+              }
+              actor = authenticated;
+              authenticationTimeout.cancel();
               expiration = Timer(
                 remaining,
                 () => channel.sink.close(4401, 'Token expired'),
@@ -395,6 +450,15 @@ class EntityService {
                         mutation,
                         actor!.id,
                         authorize: authorize,
+                        validate: gamePackMutationValidator(store, mutation),
+                        writeRelatedChanges:
+                            mutation.type == gamePackEntity.type &&
+                                mutation.kind == MutationKind.delete
+                            ? (revision) => store.tombstoneGamePackFixtures(
+                                mutation.id,
+                                revision,
+                              )
+                            : null,
                         confirmCreate: gamePackCreateConfirmation(
                           store,
                           mutation,
@@ -407,6 +471,8 @@ class EntityService {
             }
           } catch (failure) {
             error(id, failure);
+          } finally {
+            pendingOps--;
           }
         });
       },

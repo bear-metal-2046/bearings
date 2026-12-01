@@ -132,7 +132,27 @@ class UnsupportedSchema implements Exception {
   String toString() => 'Update required for $type schema $version';
 }
 
-Json cloneJson(Json value) => jsonDecode(jsonEncode(value)) as Json;
+Json cloneJson(Json value) => _cloneMap(value);
+
+Json _cloneMap(Map<Object?, Object?> value) => <String, dynamic>{
+  for (final entry in value.entries)
+    entry.key as String: _cloneValue(entry.value),
+};
+
+Object? _cloneValue(Object? value) => switch (value) {
+  null || bool() || String() => value,
+  final num number =>
+    number.isFinite
+        ? number
+        : throw ArgumentError.value(
+            number,
+            'value',
+            'Non-finite number in JSON',
+          ),
+  final Map<Object?, Object?> map => _cloneMap(map),
+  final List<Object?> list => [for (final item in list) _cloneValue(item)],
+  _ => jsonDecode(jsonEncode(value)),
+};
 
 /// Stable encoding makes query identity and changed-field comparisons independent
 /// of map insertion order.

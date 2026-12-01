@@ -87,11 +87,23 @@ Group=honeycomb
 StateDirectory=honeycomb
 StateDirectoryMode=0750
 WorkingDirectory=/var/lib/honeycomb
+Environment=HOST=127.0.0.1
 Environment=PORT=8080
 EnvironmentFile=/etc/honeycomb.env
 ExecStart=/opt/honeycomb/current/bin/server
 Restart=on-failure
 RestartSec=2
+LimitNOFILE=65536
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+ReadWritePaths=/var/lib/honeycomb
 
 [Install]
 WantedBy=multi-user.target

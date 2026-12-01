@@ -1,22 +1,20 @@
 part of 'analysis.dart';
 
-typedef _Address = (
-  GameGraphOutputRef,
-  String?,
-  String?,
-  String?,
-  int?,
-  String,
-);
-typedef _Factor = ({GamePackValue value, num? official, num total});
+typedef _Address = (GamePackResultRef, String?, String?, String?, int?, String);
+typedef _Factor = ({
+  GamePackValue value,
+  num? official,
+  num total,
+  bool scaled,
+});
 
 typedef GamePackNodePreview = ({GamePackValue value, String? explanation});
 
 typedef _Slot = ({String alliance, int station});
 typedef _Scale = ({
-  GameGraphOutputRef scouted,
-  GameGraphOutputRef official,
-  GameGraphOutputRef? extra,
+  GamePackResultRef scouted,
+  GamePackResultRef official,
+  GamePackResultRef? extra,
   bool requirePositive,
 });
 
@@ -30,10 +28,15 @@ class GamePackAnalysisSession {
     Map<String, GamePackValue> schedule = const {},
     this.seed = 0,
     this.trace = false,
+    this.compareThresholdOverride,
+    this.compareIncludeUnflagged = false,
+    this.scaleMinDeviation = 0.0,
+    this.scaleMaxScalar,
   }) : _schedule = Map.unmodifiable(schedule) {
     for (final row in _list(sources['tba'])) {
-      if (row.atPath('match').data case final String match)
+      if (row.atPath('match').data case final String match) {
         _archive[match] = row;
+      }
     }
     for (final row in _list(sources['observations'])) {
       if (row.atPath('event').data != event) continue;
@@ -91,11 +94,15 @@ class GamePackAnalysisSession {
   final String event;
   final int seed;
   final bool trace;
+  final double? compareThresholdOverride;
+  final bool compareIncludeUnflagged;
+  final double scaleMinDeviation;
+  final double? scaleMaxScalar;
   final Map<String, GamePackValue> _schedule;
   final _reportCache = <(String, String?, String?, String?), GamePackValue>{};
   final _rowCache =
       <
-        (GamePackGrain, String?, String?, String?, bool, String?),
+        (GamePackGrain, String?, String?, String?, bool, bool, String?),
         List<GamePackScope>
       >{};
   late final _orderedMatches = _slots.keys.toList()..sort(_matchOrder);
@@ -104,18 +111,19 @@ class GamePackAnalysisSession {
   final _byTeam = <String, List<GamePackValue>>{};
   final _byMatch = <String, List<GamePackValue>>{};
   final _slots = <String, Map<String, _Slot>>{};
-  final _values = <_Address, GameGraphEvaluation>{};
-  final _trialValues = <_Address, GameGraphEvaluation>{};
+  final _values = <_Address, GamePackEvaluation>{};
+  final _trialValues = <_Address, GamePackEvaluation>{};
   final _explanations = <_Address, String>{};
   final _factors = <(_Scale, String, String), _Factor>{};
-  final _ballots = <GameGraphOutputRef, Map<String, GamePackValue>>{};
+  final _ballots = <GamePackResultRef, Map<String, GamePackValue>>{};
   final _forming = <_Address>{};
   String _trial = '';
   int _remaining = 150000;
 
   GamePackScope? resolveScope(GamePackScope scope, GamePackGrain? grain) {
-    if (scope.event != event)
+    if (scope.event != event) {
       throw ArgumentError('Wrong event for GamePack analysis.');
+    }
     final supplied = _enrich(scope);
     return grain == null ? supplied : _project(supplied, grain);
   }
@@ -130,8 +138,44 @@ class GamePackAnalysisSession {
   Iterable<GamePackValue> reportsFor(String form) =>
       _reports.where((report) => report.atPath('form').data == form);
 
-  _Address _address(GameGraphOutputRef ref, GamePackScope scope) =>
-      (ref, scope.match, scope.team, scope.alliance, scope.station, _trial);
+  List<String> teamsForAlliance(String match, String alliance) => [
+    for (final entry in (_slots[match] ?? const <String, _Slot>{}).entries)
+      if (entry.value.alliance == alliance) entry.key,
+  ];
+
+  ({num official, num total, double? factor, bool scaled})? scaleInfo(
+    String calculationId,
+    GamePackScope scope,
+  ) {
+    final calc = analysis.calculationById(calculationId);
+    final node = calc?.nodesById[calc.result];
+    if (node is! GamePackStepNode || node.operation != GamePackRecipe.scale) {
+      return null;
+    }
+    final key = resolveScope(scope, GamePackGrain.teamMatch);
+    final match = key?.match;
+    final alliance = key?.alliance;
+    if (match == null || alliance == null) return null;
+    final recipe = _Step(calcIdOrSelf(calculationId, calc!), node);
+    final keys = _scaleKeys(recipe);
+    final factor = _factors.putIfAbsent((
+      keys,
+      match,
+      alliance,
+    ), () => _computeScaleFactor(keys, match, alliance));
+    final rawFactor = factor.value.data;
+    return (
+      official: factor.official ?? 0,
+      total: factor.total,
+      factor: rawFactor is num ? rawFactor.toDouble() : null,
+      scaled: factor.scaled,
+    );
+  }
+
+  String calcIdOrSelf(String id, GamePackCalculation calc) => calc.id;
+
+  _Address _address(GamePackResultRef ref, GamePackScope scope, String trial) =>
+      (ref, scope.match, scope.team, scope.alliance, scope.station, trial);
 
   GamePackNodePreview previewNode(
     String calculation,
@@ -143,23 +187,33 @@ class GamePackAnalysisSession {
     final key = resolveScope(scope, analysis.resultInfo(ref).grain);
     return (
       value: value,
-      explanation: key == null ? null : _explanations[_address(ref, key)],
+      explanation: key == null
+          ? null
+          : _explanations[_address(
+              ref,
+              key,
+              analysis.usesTrial(ref) ? _trial : '',
+            )],
     );
   }
 
-  GameGraphEvaluation evaluate(GameGraphOutputRef ref, {GamePackScope? scope}) {
+  GamePackEvaluation evaluate(GamePackResultRef ref, {GamePackScope? scope}) {
     final context = scope ?? GamePackScope(event: event);
     final key = resolveScope(context, analysis.resultInfo(ref).grain);
-    if (key == null)
-      return GameGraphEvaluation(GamePackValue.missing, const {});
-    final identity = _address(ref, key);
-    final cache = _trial.isEmpty ? _values : _trialValues;
+    if (key == null) return const GamePackEvaluation(GamePackValue.missing);
+    final stochastic = _trial.isNotEmpty && analysis.usesTrial(ref);
+    final effectiveTrial = stochastic ? _trial : '';
+    final identity = _address(ref, key, effectiveTrial);
+    final cache = stochastic ? _trialValues : _values;
     if (cache[identity] case final value?) return value;
     final outer = _forming.isEmpty;
     if (outer) _remaining = 150000;
     _spend();
-    if (!_forming.add(identity))
+    if (!_forming.add(identity)) {
       throw FormatException('Calculation cycle at ${ref.output}.');
+    }
+    final savedTrial = _trial;
+    if (!stochastic) _trial = '';
     try {
       final value = ref.graph == gamePackFieldNamespace
           ? _resolve(ref.output, key)
@@ -173,26 +227,29 @@ class GamePackAnalysisSession {
                 key,
               ),
             };
-      return cache[identity] = GameGraphEvaluation(value, const {});
+      return cache[identity] = GamePackEvaluation(value);
     } finally {
+      _trial = savedTrial;
       _forming.remove(identity);
       if (outer) _trialValues.clear();
     }
   }
 
   void _spend() {
-    if (--_remaining < 0)
-      throw const GameGraphLimitExceeded(
+    if (--_remaining < 0) {
+      throw const GamePackLimitExceeded(
         'The calculation exceeded its work limit.',
       );
+    }
   }
 
   void _explain(_Step recipe, GamePackScope scope, String detail) {
     if (trace && _trial.isEmpty) {
-      _explanations[_address((
-            graph: recipe.owner,
-            output: recipe.node.id,
-          ), scope)] =
+      _explanations[_address(
+            (graph: recipe.owner, output: recipe.node.id),
+            scope,
+            '',
+          )] =
           detail;
     }
   }
@@ -292,8 +349,11 @@ class GamePackAnalysisSession {
       if (resolved.contains('{robot}') ||
           resolved.contains('{slot}') ||
           resolved.contains('{position}')) {
-        if (scope.station == null || scope.station! < 0 || scope.station! >= 6)
+        if (scope.station == null ||
+            scope.station! < 0 ||
+            scope.station! >= 6) {
           continue;
+        }
         final station = scope.station! % 3;
         resolved = resolved
             .replaceAll('{robot}', 'robot${station + 1}')
@@ -335,8 +395,9 @@ class GamePackAnalysisSession {
       if (scope.team != null && row.atPath('team').data != scope.team) continue;
       if (scope.team == null &&
           scope.alliance != null &&
-          row.atPath('alliance').data != scope.alliance)
+          row.atPath('alliance').data != scope.alliance) {
         continue;
+      }
       final order = selected == null ? 0 : _timeOrder(row, selected);
       if (selected == null || (latest ? order > 0 : order < 0)) selected = row;
     }
@@ -355,13 +416,23 @@ class GamePackAnalysisSession {
     GamePackGrain grain, {
     required bool scheduleRows,
     GamePackForm? form,
+    bool allowUnscoutedOfficial = false,
   }) => _rowCache.putIfAbsent(
-    (grain, scope.match, scope.team, scope.alliance, scheduleRows, form?.id),
+    (
+      grain,
+      scope.match,
+      scope.team,
+      scope.alliance,
+      scheduleRows,
+      allowUnscoutedOfficial,
+      form?.id,
+    ),
     () => _collectRows(
       scope,
       grain,
       scheduleRows: scheduleRows,
       form: form,
+      allowUnscoutedOfficial: allowUnscoutedOfficial,
     ).toList(),
   );
 
@@ -370,6 +441,7 @@ class GamePackAnalysisSession {
     GamePackGrain grain, {
     required bool scheduleRows,
     GamePackForm? form,
+    bool allowUnscoutedOfficial = false,
   }) sync* {
     if (grain == _event) {
       yield GamePackScope(event: event);
@@ -381,7 +453,10 @@ class GamePackAnalysisSession {
     }
     if (grain == _team) {
       final teams = {
-        ..._byTeam.keys,
+        for (final entry in _byTeam.entries)
+          if (form == null ||
+              entry.value.any((row) => row.atPath('form').data == form.id))
+            entry.key,
         if (scheduleRows)
           for (final slots in _slots.values) ...slots.keys,
       };
@@ -402,22 +477,22 @@ class GamePackAnalysisSession {
             ? kind == 'match'
             : kind == 'match' || kind == 'strategy';
       });
-      if (!scheduleRows && relevant.isEmpty) continue;
+      final hasOfficialArchive =
+          allowUnscoutedOfficial && _archive.containsKey(match);
+      if (!scheduleRows && relevant.isEmpty && !hasOfficialArchive) continue;
       if (grain == _match) {
         yield GamePackScope(event: event, match: match);
         continue;
       }
       if (grain == _allianceMatch) {
-        final sides =
-            scheduleRows
-                  ? const ['red', 'blue']
-                  : [
-                      ...relevant
-                          .map((row) => row.atPath('alliance').data)
-                          .whereType<String>()
-                          .toSet(),
-                    ]
-              ..sort();
+        final sides = (scheduleRows || hasOfficialArchive)
+            ? const ['red', 'blue']
+            : ([
+                ...relevant
+                    .map((row) => row.atPath('alliance').data)
+                    .whereType<String>()
+                    .toSet(),
+              ]..sort());
         for (final side in sides) {
           if (scope.alliance == null || scope.alliance == side) {
             yield GamePackScope(event: event, match: match, alliance: side);
@@ -489,7 +564,7 @@ class GamePackAnalysisSession {
     return order == 0 ? a.compareTo(b) : order;
   }
 
-  GamePackValue _value(GameGraphOutputRef ref, GamePackScope scope) =>
+  GamePackValue _value(GamePackResultRef ref, GamePackScope scope) =>
       evaluate(ref, scope: scope).result;
 
   GamePackValue _calculate(_Step recipe, GamePackScope scope) {
@@ -497,17 +572,24 @@ class GamePackAnalysisSession {
     GamePackValue input(String id) => _value(recipe.inputs[id]!, scope);
     if (operation.reducesRows || operation == GamePackRecipe.rows) {
       final main = recipe.inputs.values.first;
-      final grain = recipe.node.rowGrain ?? analysis.resultInfo(main).grain!;
+      final info = analysis.resultInfo(main);
+      final grain = recipe.node.rowGrain ?? info.grain!;
       final source = analysis._sourceRef(main);
       final selectedForm =
           operation.reducesRows && source.graph == gamePackFieldNamespace
           ? analysis._scouted[source.output]?.$1
           : null;
+      final allowOfficial =
+          operation.reducesRows &&
+          selectedForm == null &&
+          info.origin == GamePackResultOrigin.official &&
+          (grain == _match || grain == _allianceMatch);
       final rows = _rows(
         scope,
         grain,
         scheduleRows: recipe.node.scheduleRows,
         form: selectedForm,
+        allowUnscoutedOfficial: allowOfficial,
       );
       if (operation == GamePackRecipe.rows) {
         return GamePackValue.list(
@@ -557,8 +639,9 @@ class GamePackAnalysisSession {
         final value = input('value');
         if (!value.isKnown &&
             recipe.node.condition != GamePackCondition.provided &&
-            !recipe.node.missingAsZero)
+            !recipe.node.missingAsZero) {
           return value;
+        }
         final accepted = switch (recipe.node.condition) {
           GamePackCondition.equals =>
             value.isKnown && value.data == recipe.node.comparisonValue,
@@ -601,11 +684,12 @@ class GamePackAnalysisSession {
             .map((ref) => _value(ref, scope))
             .toList();
         final any = operation == GamePackRecipe.any;
-        if (values.any((value) => value.data == any))
+        if (values.any((value) => value.data == any)) {
           return _derived(any, values);
+        }
         final absent = values.where((value) => !value.isKnown);
         if (absent.isEmpty) return _derived(!any, values);
-        return any && recipe.node.missingAsZero
+        return recipe.node.missingAsZero
             ? _derived(false, values)
             : _absent(absent);
       case GamePackRecipe.add ||
@@ -615,10 +699,17 @@ class GamePackAnalysisSession {
             .map((ref) => _value(ref, scope))
             .toList();
         final numbers = values.map((value) => value.data).whereType<num>();
-        if (numbers.isEmpty ||
-            operation != GamePackRecipe.meanOf &&
-                !recipe.node.missingAsZero &&
-                numbers.length != values.length) {
+        if (operation == GamePackRecipe.meanOf) {
+          if (recipe.node.missingAsZero) {
+            if (values.isEmpty) return _derived(0, values);
+            return _derived(_mean(values.map(_numberOf)), values);
+          }
+          if (numbers.isEmpty) return _absent(values);
+          return _derived(_mean(numbers), values);
+        }
+        if (recipe.node.missingAsZero) {
+          if (numbers.isEmpty) return _derived(0, values);
+        } else if (numbers.length != values.length) {
           return _absent(values);
         }
         final result = switch (operation) {
@@ -626,7 +717,6 @@ class GamePackAnalysisSession {
             1,
             (product, value) => product * _numberOf(value),
           ),
-          GamePackRecipe.meanOf => _mean(numbers),
           _ => _sum(numbers),
         };
         return _derived(result, values);
@@ -635,7 +725,9 @@ class GamePackAnalysisSession {
           GamePackRecipe.less:
         final a = input('left');
         final b = input('right');
-        if (!a.isKnown || !b.isKnown) return _absent([a, b]);
+        if ((!a.isKnown || !b.isKnown) && !recipe.node.missingAsZero) {
+          return _absent([a, b]);
+        }
         final left = _numberOf(a);
         final right = _numberOf(b);
         final result = switch (operation) {
@@ -730,8 +822,9 @@ class GamePackAnalysisSession {
     }
     final point = state / 2147483647;
     final weights = dist.weights;
-    if (weights == null)
+    if (weights == null) {
       return dist.values[(point * dist.values.length).floor()];
+    }
     final total = _sum(weights);
     var target = point * total;
     for (final (index, weight) in weights.indexed) {
@@ -757,8 +850,9 @@ class GamePackAnalysisSession {
                   value.data is num && (value.data as num) > 0),
         )
         .toList();
-    if (operation == GamePackRecipe.count)
+    if (operation == GamePackRecipe.count) {
       return _derived(known.length, values);
+    }
     // Missing values may add zeros. Known nonpositive values excluded by the
     // filter never increase the denominator.
     final count =
@@ -820,22 +914,69 @@ class GamePackAnalysisSession {
             analysis._scouted[analysis._sourceRef(ref).output]!;
         if (report.atPath('form').data != form.id) continue;
         final answer = report.atPath('answers.${field.id}');
-        if (answer.data case final String text when text.trim().isNotEmpty)
+        if (answer.data case final String text when text.trim().isNotEmpty) {
           return answer;
+        }
       }
     }
     return GamePackValue.missing;
   }
 
-  GamePackValue _scale(_Step recipe, GamePackScope scope) {
-    final keys = (
-      scouted: analysis._sourceRef(recipe.inputs['scouted']!),
-      official: analysis._sourceRef(recipe.inputs['official']!),
-      extra: recipe.inputs['extra'] == null
-          ? null
-          : analysis._sourceRef(recipe.inputs['extra']!),
-      requirePositive: recipe.node.requirePositiveOfficial,
+  _Scale _scaleKeys(_Step recipe) => (
+    scouted: analysis._sourceRef(recipe.inputs['scouted']!),
+    official: analysis._sourceRef(recipe.inputs['official']!),
+    extra: recipe.inputs['extra'] == null
+        ? null
+        : analysis._sourceRef(recipe.inputs['extra']!),
+    requirePositive: recipe.node.requirePositiveOfficial,
+  );
+
+  _Factor _computeScaleFactor(_Scale keys, String match, String alliance) {
+    final side = GamePackScope(event: event, match: match, alliance: alliance);
+    final official = _value(keys.official, side);
+    final reports = [
+      for (final team in _rows(side, _teamMatch, scheduleRows: false))
+        _value(keys.scouted, team),
+      if (keys.extra case final extra?) _value(extra, side),
+    ];
+    final total = _sum(reports.map(_numberOf));
+    final counted = official.data as num?;
+    final valid =
+        counted != null &&
+        counted >= 0 &&
+        (!keys.requirePositive || counted > 0) &&
+        total > 0;
+    if (!valid) {
+      return (
+        value: _absent([official, ...reports]),
+        official: counted,
+        total: total,
+        scaled: false,
+      );
+    }
+    var factor = counted / total;
+    var scaled = true;
+    if (scaleMinDeviation > 0 && (factor - 1.0).abs() < scaleMinDeviation) {
+      factor = 1.0;
+      scaled = false;
+    } else if (scaleMaxScalar case final maxScalar? when maxScalar >= 1.0) {
+      final minScalar = 1.0 / maxScalar;
+      if (factor < minScalar) {
+        factor = minScalar;
+      } else if (factor > maxScalar) {
+        factor = maxScalar;
+      }
+    }
+    return (
+      value: _derived(factor, [official, ...reports]),
+      official: counted,
+      total: total,
+      scaled: scaled,
     );
+  }
+
+  GamePackValue _scale(_Step recipe, GamePackScope scope) {
+    final keys = _scaleKeys(recipe);
     final raw = _value(keys.scouted, scope);
     final alliance = scope.alliance;
     if (alliance == null) {
@@ -844,37 +985,13 @@ class GamePackAnalysisSession {
           ? raw
           : GamePackValue.missing.withEvidence(raw.allEvidence);
     }
-    _Factor calculateFactor() {
-      final side = GamePackScope(
-        event: event,
-        match: scope.match,
-        alliance: alliance,
-      );
-      final official = _value(keys.official, side);
-      final reports = [
-        for (final team in _rows(side, _teamMatch, scheduleRows: false))
-          _value(keys.scouted, team),
-        if (keys.extra case final extra?) _value(extra, side),
-      ];
-      final total = _sum(reports.map(_numberOf));
-      final counted = official.data as num?;
-      final valid =
-          counted != null &&
-          counted >= 0 &&
-          (!keys.requirePositive || counted > 0) &&
-          total > 0;
-      return (
-        value: valid
-            ? _derived(counted / total, [official, ...reports])
-            : _absent([official, ...reports]),
-        official: counted,
-        total: total,
-      );
-    }
-
     final factor = _trial.isEmpty
-        ? _factors.putIfAbsent((keys, scope.match!, alliance), calculateFactor)
-        : calculateFactor();
+        ? _factors.putIfAbsent((
+            keys,
+            scope.match!,
+            alliance,
+          ), () => _computeScaleFactor(keys, scope.match!, alliance))
+        : _computeScaleFactor(keys, scope.match!, alliance);
     if (!raw.isKnown) {
       _explain(recipe, scope, 'Scouted team value unavailable');
       return raw;
@@ -905,11 +1022,11 @@ class GamePackAnalysisSession {
   }
 
   GamePackValue _compare(_Step recipe, GamePackScope scope) {
+    final threshold = compareThresholdOverride ?? recipe.node.threshold;
     final results = <GamePackValue>[];
     for (final side in _rows(scope, _allianceMatch, scheduleRows: false)) {
       final level = _metadata('match_level', side);
-      if (recipe.node.qualificationsOnly && level.isKnown && level.data != 'qm')
-        continue;
+      if (recipe.node.qualificationsOnly && level.data != 'qm') continue;
       final official = _value(recipe.inputs['official']!, side);
       if (_numberOf(official) <= 0) continue;
       final teams = _rows(side, _teamMatch, scheduleRows: false).toList();
@@ -924,8 +1041,10 @@ class GamePackAnalysisSession {
       final total = _sum(values.map(_numberOf));
       final relative =
           (total - _numberOf(official)).abs() / _numberOf(official);
-      final flagged = relative > recipe.node.threshold;
-      if (recipe.node.flaggedOnly && !flagged) continue;
+      final flagged = relative > threshold;
+      if (!compareIncludeUnflagged && recipe.node.flaggedOnly && !flagged) {
+        continue;
+      }
       results.add(
         GamePackValue.of({
           'match': side.match,

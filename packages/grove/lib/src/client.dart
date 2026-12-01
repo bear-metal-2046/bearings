@@ -6,6 +6,8 @@ import 'entity.dart';
 import 'query.dart';
 import 'transport.dart';
 
+const _maxRejectedEntries = 200;
+
 class Grove {
   Grove({required this.registry, required this.transport, GroveCache? cache})
     : cache = cache ?? MemoryGroveCache() {
@@ -44,10 +46,16 @@ class Grove {
     );
   }
 
+  List<Json> _normalizeEntries(Object? raw) {
+    if (raw is! List) return <Json>[];
+    return [
+      for (final item in raw)
+        if (item is Map) Map<String, dynamic>.from(item),
+    ];
+  }
+
   Future<List<Json>> _pending() async =>
-      ((await cache.read('pending'))?['mutations'] as List? ?? [])
-          .map((e) => Map<String, dynamic>.from(e as Map))
-          .toList();
+      _normalizeEntries((await cache.read('pending'))?['mutations']);
 
   Future<int> get pendingMutationCount async => (await _pending()).length;
 
@@ -59,11 +67,15 @@ class Grove {
     final type = registry.descriptor<T>().type;
     final state = await cache.read('pending');
     final mutationId = 'create:${canonicalJson([type, id])}';
-    bool matches(Object? entry) =>
-        (entry as Json)['mutation']['mutationId'] == mutationId;
-    final rejected =
-        (state?['rejected'] as List? ?? []).where(matches).lastOrNull as Json?;
-    final queued = (state?['mutations'] as List? ?? []).any(matches);
+    bool matches(Json entry) {
+      final mutation = entry['mutation'];
+      return mutation is Map && mutation['mutationId'] == mutationId;
+    }
+
+    final rejected = _normalizeEntries(state?['rejected'])
+        .where(matches)
+        .lastOrNull;
+    final queued = _normalizeEntries(state?['mutations']).any(matches);
     final receipt = await cache.read('query:${_idQuery(type, id).key}');
     return (
       queued: queued,
@@ -72,11 +84,43 @@ class Grove {
     );
   }
 
+  Future<void> dismissRejected(String mutationId) => _serialized(() async {
+    if (_closed) return;
+    final state = await cache.read('pending');
+    if (state == null) return;
+    final pending = _normalizeEntries(state['mutations']);
+    final rejected = _normalizeEntries(state['rejected'])
+      ..removeWhere((entry) {
+        final mutation = entry['mutation'];
+        return mutation is Map && mutation['mutationId'] == mutationId;
+      });
+    await cache.write('pending', {'mutations': pending, 'rejected': rejected});
+    _emitLocalChange(null);
+  });
+
+  Future<void> clearRejected() => _serialized(() async {
+    if (_closed) return;
+    final state = await cache.read('pending');
+    if (state == null) return;
+    final pending = _normalizeEntries(state['mutations']);
+    await cache.write('pending', {
+      'mutations': pending,
+      'rejected': const <Json>[],
+    });
+    _emitLocalChange(null);
+  });
+
+  void _emitLocalChange(String? type) {
+    if (!_closed && !_localChanges.isClosed) {
+      _localChanges.add(type);
+    }
+  }
+
   Future<GroveSyncStatus> _syncStatus() async {
     final state = await cache.read('pending');
     return GroveSyncStatus(
-      pending: (state?['mutations'] as List?)?.length ?? 0,
-      rejected: (state?['rejected'] as List?)?.length ?? 0,
+      pending: _normalizeEntries(state?['mutations']).length,
+      rejected: _normalizeEntries(state?['rejected']).length,
       error: _syncError,
     );
   }
@@ -84,19 +128,39 @@ class Grove {
   Stream<GroveSyncStatus> watchSyncStatus() {
     late StreamController<GroveSyncStatus> controller;
     StreamSubscription<String?>? subscription;
+    var cancelled = false;
+    var tail = Future.value();
+    void push() {
+      tail = tail.then((_) async {
+        if (cancelled) return;
+        try {
+          final status = await _syncStatus();
+          if (!cancelled && !controller.isClosed && controller.hasListener) {
+            controller.add(status);
+          }
+        } catch (error, stack) {
+          if (!cancelled && !controller.isClosed && controller.hasListener) {
+            controller.addError(error, stack);
+          }
+        }
+      });
+    }
+
     controller = StreamController(
       onListen: () {
-        subscription = _localChanges.stream.listen((_) async {
-          final status = await _syncStatus();
-          if (controller.hasListener) controller.add(status);
-        }, onDone: () => controller.close());
-        unawaited(
-          _syncStatus().then((status) {
-            if (controller.hasListener) controller.add(status);
-          }),
+        subscription = _localChanges.stream.listen(
+          (_) => push(),
+          onDone: () {
+            cancelled = true;
+            unawaited(tail.whenComplete(controller.close));
+          },
         );
+        push();
       },
-      onCancel: () => subscription?.cancel(),
+      onCancel: () {
+        cancelled = true;
+        return subscription?.cancel();
+      },
     );
     return controller.stream;
   }
@@ -110,8 +174,9 @@ class Grove {
   Future<void> _cacheRecord(EntityRecord record) async {
     final query = _idQuery(record.type, record.id);
     final previous = await cache.read('query:${query.key}');
-    if (previous != null && (previous['revision'] as int) > record.revision)
+    if (previous != null && (previous['revision'] as int) > record.revision) {
       return;
+    }
     await cache.write(
       'query:${query.key}',
       QuerySnapshot(
@@ -134,21 +199,23 @@ class Grove {
         await synchronize();
       } catch (error) {
         _syncError = error.toString();
-        if (!_closed) _localChanges.add(null);
+        _emitLocalChange(null);
       }
       if (!_closed) {
         try {
-          if (await pendingMutationCount > 0)
+          if (await pendingMutationCount > 0) {
             _scheduleSync(const Duration(seconds: 5));
+          }
         } catch (error) {
           _syncError = error.toString();
-          if (!_closed) _localChanges.add(null);
+          _emitLocalChange(null);
         }
       }
     });
   }
 
   Future<R> _serialized<R>(Future<R> Function() operation) {
+    if (_closed) return Future.error(const GroveOffline());
     final completer = Completer<R>();
     _queueTail = _queueTail.then((_) async {
       try {
@@ -175,7 +242,8 @@ class Grove {
           await _cacheRecord(record);
         }
       }
-    } on GroveOffline {
+    } catch (error) {
+      if (error is! GroveOffline && error is! GroveRequestTimeout) rethrow;
       offline = true;
       final cached = await cache.read('query:${query.description.key}');
       hasSnapshot = cached != null;
@@ -193,24 +261,40 @@ class Grove {
     bool hasSnapshot = true,
   }) async {
     final records = {for (final record in snapshot.records) record.id: record};
+    final unsupported = <EntityRecord>[];
     for (final entry in await _pending()) {
-      final mutation = EntityMutation.fromJson(entry['mutation'] as Json);
+      final rawMutation = entry['mutation'];
+      if (rawMutation is! Map) continue;
+      final EntityMutation mutation;
+      try {
+        mutation = EntityMutation.fromJson(
+          Map<String, dynamic>.from(rawMutation),
+        );
+      } catch (_) {
+        continue;
+      }
       if (mutation.type != query.description.type) continue;
+      final rawBase = entry['base'];
       final base =
           records[mutation.id] ??
-          (entry['base'] == null
-              ? null
-              : EntityRecord.fromJson(entry['base'] as Json));
+          (rawBase is Map
+              ? EntityRecord.fromJson(Map<String, dynamic>.from(rawBase))
+              : null);
       if (mutation.kind == MutationKind.create && base != null) continue;
-      final record = commitMutation(
-        registry,
-        mutation,
-        base,
-        snapshot.revision,
-      );
-      records[mutation.id] = record;
+      try {
+        final record = commitMutation(
+          registry,
+          mutation,
+          base,
+          snapshot.revision,
+        );
+        records[mutation.id] = record;
+      } on UnsupportedSchema {
+        if (base != null) unsupported.add(base);
+      } on GroveException {
+        continue;
+      }
     }
-    final unsupported = <EntityRecord>[];
     final latest = <EntityRecord>[];
     for (final record in records.values.where((r) => !r.deleted)) {
       try {
@@ -276,13 +360,21 @@ class Grove {
 
     controller = StreamController(
       onListen: () async {
-        final cached = await cache.read('query:${query.description.key}');
-        if (cancelled) return;
-        if (cached != null)
-          emit(received: QuerySnapshot.fromJson(cached), disconnected: true);
+        try {
+          final cached = await cache.read('query:${query.description.key}');
+          if (cancelled) return;
+          if (cached != null) {
+            emit(received: QuerySnapshot.fromJson(cached), disconnected: true);
+          }
+        } catch (_) {
+          if (cancelled) return;
+        }
         if (query.descriptor.offlineMutable) {
           local = _localChanges.stream.listen((type) {
-            if (type == query.descriptor.type && latest != null) emit();
+            if ((type == null || type == query.descriptor.type) &&
+                latest != null) {
+              emit();
+            }
           });
         }
         remote = transport
@@ -296,13 +388,20 @@ class Grove {
                 if (error is GroveOffline) {
                   emit(disconnected: true);
                 } else {
-                  tail = tail.then((_) async {
-                    if (cancelled) return;
-                    latest = null;
-                    hasSnapshot = false;
-                    await cache.remove('query:${query.description.key}');
-                    if (!cancelled) controller.addError(error, stack);
-                  });
+                  tail = tail
+                      .then((_) async {
+                        if (cancelled) return;
+                        if (error is GroveException &&
+                            error.code == 'forbidden') {
+                          latest = null;
+                          hasSnapshot = false;
+                          await cache.remove('query:${query.description.key}');
+                        }
+                        if (!cancelled) controller.addError(error, stack);
+                      })
+                      .catchError((Object e, StackTrace s) {
+                        if (!cancelled) controller.addError(e, s);
+                      });
                 }
               },
               onDone: () {
@@ -319,68 +418,10 @@ class Grove {
     return controller.stream;
   }
 
-  /// Persist a submission for an explicitly offline-enabled entity immediately.
-  /// A known ID is edited against its cached or pending state; otherwise this
-  /// stages a create. Honeycomb validates and commits it during synchronization.
-  Future<T> stage<T>(T entity) => _serialized(() async {
-    final descriptor = registry.descriptor<T>();
-    if (!descriptor.offlineMutable)
-      throw const GroveException(
-        'online_required',
-        'This entity cannot be staged offline',
-      );
-    final data = descriptor.encode(entity);
-    final id = data['id'] as String;
-    final query = _idQuery(descriptor.type, id);
-    final cached = await cache.read('query:${query.key}');
-    var draft = await cache.read(_draftKey(descriptor.type, id));
-    EntityRecord? current = cached == null
-        ? null
-        : QuerySnapshot.fromJson(cached).records.firstOrNull;
-    final pending = await _pending();
-    for (final entry in pending) {
-      final mutation = EntityMutation.fromJson(entry['mutation'] as Json);
-      if (mutation.type != descriptor.type || mutation.id != id) continue;
-      draft = entry['draft'] as Json? ?? draft;
-      if (mutation.kind == MutationKind.create && current != null) continue;
-      current ??= entry['base'] == null
-          ? null
-          : EntityRecord.fromJson(entry['base'] as Json);
-      current = commitMutation(
-        registry,
-        mutation,
-        current,
-        current?.revision ?? 0,
-      );
-    }
-    final changes = current == null
-        ? <FieldChange>[]
-        : changedFields(
-            draft ?? descriptor.encode(descriptor.read(current)),
-            data,
-          );
-    if (current != null && changes.isEmpty) {
-      if (draft == null)
-        await cache.write(_draftKey(descriptor.type, id), data);
-      return descriptor.read(current);
-    }
-    final mutation = EntityMutation(
-      mutationId: const Uuid().v4(),
-      type: descriptor.type,
-      id: id,
-      version: descriptor.version,
-      kind: current == null ? MutationKind.create : MutationKind.update,
-      data: current == null ? data : null,
-      changes: changes,
-    );
-    return descriptor.read(
-      await _queue(mutation, current, pending, draft: data),
-    );
-  });
-
   /// Durably queues an append-only record with a retry key derived from its ID.
   /// Allocate a new entity ID for every distinct submission.
   Future<T> stageCreate<T>(T entity) => _serialized(() async {
+    if (_closed) throw const GroveOffline();
     final descriptor = registry.descriptor<T>();
     if (!descriptor.offlineMutable) {
       throw const GroveException(
@@ -400,8 +441,10 @@ class Grove {
     );
     final pending = await _pending();
     for (final entry in pending) {
-      final previous = entry['mutation'] as Json;
-      if (previous['mutationId'] != mutation.mutationId) continue;
+      final previous = entry['mutation'];
+      if (previous is! Map || previous['mutationId'] != mutation.mutationId) {
+        continue;
+      }
       if (canonicalJson(previous) != canonicalJson(mutation.toJson())) {
         throw const GroveException(
           'conflict',
@@ -413,9 +456,6 @@ class Grove {
     return descriptor.read(await _queue(mutation, null, pending));
   });
 
-  String _draftKey(String type, String id) =>
-      'draft:${canonicalJson([type, id])}';
-
   /// Observes other authenticated viewers of this entity while subscribed.
   Stream<List<GrovePresencePeer>> watchPresence<T>(String id) {
     final source = transport;
@@ -426,21 +466,28 @@ class Grove {
     );
   }
 
-  Future<T> create<T>(T entity, {bool allowOffline = true}) async {
-    final descriptor = registry.descriptor<T>();
-    final data = descriptor.encode(entity);
-    final mutation = EntityMutation(
-      mutationId: const Uuid().v4(),
-      type: descriptor.type,
-      id: data['id'] as String,
-      version: descriptor.version,
-      kind: MutationKind.create,
-      data: data,
-    );
-    return descriptor.read(
-      await _mutate(descriptor, mutation, null, allowOffline: allowOffline),
-    );
-  }
+  Future<T> create<T>(T entity, {bool allowOffline = true}) =>
+      _serialized(() async {
+        if (_closed) throw const GroveOffline();
+        final descriptor = registry.descriptor<T>();
+        final data = descriptor.encode(entity);
+        final mutation = EntityMutation(
+          mutationId: const Uuid().v4(),
+          type: descriptor.type,
+          id: data['id'] as String,
+          version: descriptor.version,
+          kind: MutationKind.create,
+          data: data,
+        );
+        return descriptor.read(
+          await _mutateUnlocked(
+            descriptor,
+            mutation,
+            null,
+            allowOffline: allowOffline,
+          ),
+        );
+      });
 
   Future<EntityRecord> _current<T>(String id) async {
     final query = this.query<T>().byId(id);
@@ -450,7 +497,8 @@ class Grove {
     try {
       snapshot = await transport.fetch(query.description);
       await cache.write('query:${query.description.key}', snapshot.toJson());
-    } on GroveOffline {
+    } catch (error) {
+      if (error is! GroveOffline && error is! GroveRequestTimeout) rethrow;
       final cached = await cache.read('query:${query.description.key}');
       snapshot = cached == null
           ? QuerySnapshot([])
@@ -460,17 +508,29 @@ class Grove {
         .where((r) => r.id == id)
         .firstOrNull;
     for (final entry in await _pending()) {
-      final mutation = EntityMutation.fromJson(entry['mutation'] as Json);
-      if (mutation.type != query.description.type || mutation.id != id)
+      final rawMutation = entry['mutation'];
+      if (rawMutation is! Map) continue;
+      final EntityMutation mutation;
+      try {
+        mutation = EntityMutation.fromJson(
+          Map<String, dynamic>.from(rawMutation),
+        );
+      } catch (_) {
         continue;
-      current ??= entry['base'] == null
-          ? null
-          : EntityRecord.fromJson(entry['base'] as Json);
+      }
+      if (mutation.type != query.description.type || mutation.id != id) {
+        continue;
+      }
+      final rawBase = entry['base'];
+      current ??= rawBase is Map
+          ? EntityRecord.fromJson(Map<String, dynamic>.from(rawBase))
+          : null;
       if (mutation.kind == MutationKind.create && current != null) continue;
       current = commitMutation(registry, mutation, current, snapshot.revision);
     }
-    if (current == null || current.deleted)
+    if (current == null || current.deleted) {
       throw const GroveException('not_found', 'Entity not available');
+    }
     return current;
   }
 
@@ -479,7 +539,8 @@ class Grove {
     T Function(T current) change, {
     T? basedOn,
     bool allowOffline = true,
-  }) async {
+  }) => _serialized(() async {
+    if (_closed) throw const GroveOffline();
     final descriptor = registry.descriptor<T>();
     final current = await _current<T>(id);
     final before = descriptor.encode(basedOn ?? descriptor.read(current));
@@ -499,33 +560,40 @@ class Grove {
       changes: changes,
     );
     return descriptor.read(
-      await _mutate(descriptor, mutation, current, allowOffline: allowOffline),
-    );
-  }
-
-  Future<void> delete<T>(String id, {bool allowOffline = true}) async {
-    final descriptor = registry.descriptor<T>();
-    final current = await _current<T>(id);
-    await _mutate(
-      descriptor,
-      EntityMutation(
-        mutationId: const Uuid().v4(),
-        type: descriptor.type,
-        id: id,
-        version: descriptor.version,
-        kind: MutationKind.delete,
+      await _mutateUnlocked(
+        descriptor,
+        mutation,
+        current,
+        allowOffline: allowOffline,
       ),
-      current,
-      allowOffline: allowOffline,
     );
-  }
+  });
 
-  Future<EntityRecord> _mutate<T>(
+  Future<void> delete<T>(String id, {bool allowOffline = true}) =>
+      _serialized(() async {
+        if (_closed) throw const GroveOffline();
+        final descriptor = registry.descriptor<T>();
+        final current = await _current<T>(id);
+        await _mutateUnlocked(
+          descriptor,
+          EntityMutation(
+            mutationId: const Uuid().v4(),
+            type: descriptor.type,
+            id: id,
+            version: descriptor.version,
+            kind: MutationKind.delete,
+          ),
+          current,
+          allowOffline: allowOffline,
+        );
+      });
+
+  Future<EntityRecord> _mutateUnlocked<T>(
     EntityDescriptor<T> descriptor,
     EntityMutation mutation,
     EntityRecord? base, {
     required bool allowOffline,
-  }) => _serialized(() async {
+  }) async {
     final canQueue = allowOffline && descriptor.offlineMutable;
     final pending = await _pending();
     if (pending.isEmpty || !canQueue) {
@@ -535,26 +603,25 @@ class Grove {
         return result;
       } on GroveOffline {
         if (!canQueue) rethrow;
+      } on GroveRequestTimeout {
+        if (!canQueue) rethrow;
+      } on GroveException catch (error) {
+        if (!canQueue || error.code != 'unauthenticated') rethrow;
       }
     }
     return _queue(mutation, base, pending);
-  });
+  }
 
   Future<EntityRecord> _queue(
     EntityMutation mutation,
     EntityRecord? base,
-    List<Json> pending, {
-    Json? draft,
-  }) async {
+    List<Json> pending,
+  ) async {
     final local = commitMutation(registry, mutation, base, base?.revision ?? 0);
-    pending.add({
-      'mutation': mutation.toJson(),
-      'base': base?.toJson(),
-      'draft': ?draft,
-    });
+    pending.add({'mutation': mutation.toJson(), 'base': base?.toJson()});
     final state = await cache.read('pending') ?? {};
     await cache.write('pending', {...state, 'mutations': pending});
-    _localChanges.add(mutation.type);
+    _emitLocalChange(mutation.type);
     _scheduleSync(Duration.zero);
     return local;
   }
@@ -564,20 +631,35 @@ class Grove {
   Future<void> synchronize() => _serialized(() async {
     if (_closed) return;
     final state = await cache.read('pending') ?? {};
-    final pending = (state['mutations'] as List? ?? []).cast<Json>();
-    final rejected = (state['rejected'] as List? ?? []).cast<Json>();
+    final pending = _normalizeEntries(state['mutations']);
+    final rejected = _normalizeEntries(state['rejected']);
     while (pending.isNotEmpty && !_closed) {
-      final mutation = EntityMutation.fromJson(
-        pending.first['mutation'] as Json,
-      );
+      final entry = pending.first;
+      final rawMutation = entry['mutation'];
+      EntityMutation? mutation;
+      try {
+        if (rawMutation is! Map) {
+          throw const FormatException('Corrupt queued mutation');
+        }
+        mutation = EntityMutation.fromJson(
+          Map<String, dynamic>.from(rawMutation),
+        );
+      } catch (error) {
+        rejected.add({...entry, 'error': error.toString()});
+        if (rejected.length > _maxRejectedEntries) {
+          rejected.removeRange(0, rejected.length - _maxRejectedEntries);
+        }
+        pending.removeAt(0);
+        await cache.write('pending', {
+          'mutations': pending,
+          'rejected': rejected,
+        });
+        _emitLocalChange(null);
+        continue;
+      }
       try {
         final record = await transport.mutate(mutation);
         await _cacheRecord(record);
-        // Keep the user's last submitted draft separate from the server's
-        // merged result. Future form edits must not revert unrelated fields.
-        if (pending.first['draft'] case final Json draft) {
-          await cache.write(_draftKey(record.type, record.id), draft);
-        }
       } on GroveOffline {
         return;
       } on GroveRequestTimeout {
@@ -591,9 +673,13 @@ class Grove {
               'not_found',
               'unsupported_schema',
               'invalid_request',
-            }.contains(error.code))
+            }.contains(error.code)) {
           rethrow;
-        rejected.add({...pending.first, 'error': error.toString()});
+        }
+        rejected.add({...entry, 'error': error.toString()});
+        if (rejected.length > _maxRejectedEntries) {
+          rejected.removeRange(0, rejected.length - _maxRejectedEntries);
+        }
       }
       pending.removeAt(0);
       _syncError = null;
@@ -601,7 +687,7 @@ class Grove {
         'mutations': pending,
         'rejected': rejected,
       });
-      _localChanges.add(null);
+      _emitLocalChange(mutation.type);
     }
   });
 

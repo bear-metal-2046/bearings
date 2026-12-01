@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:services/providers/auth/auth_backend.dart';
 import 'package:services/providers/auth/oidc_backend.dart';
+import 'package:services/providers/grove_provider.dart';
 
 part 'auth_provider.g.dart';
 
@@ -30,7 +31,7 @@ enum AuthStatus { authenticated, unauthenticated, authenticating }
 
 @Riverpod(keepAlive: true)
 class AuthStatusNotifier extends _$AuthStatusNotifier implements Listenable {
-  VoidCallback? _routerListener;
+  final _listeners = <VoidCallback>{};
 
   @override
   AuthStatus build() => AuthStatus.unauthenticated;
@@ -42,15 +43,17 @@ class AuthStatusNotifier extends _$AuthStatusNotifier implements Listenable {
     }
   }
 
-  void notify() => _routerListener?.call();
-
-  @override
-  void addListener(VoidCallback listener) => _routerListener = listener;
-
-  @override
-  void removeListener(VoidCallback listener) {
-    if (_routerListener == listener) _routerListener = null;
+  void notify() {
+    for (final listener in _listeners.toList()) {
+      listener();
+    }
   }
+
+  @override
+  void addListener(VoidCallback listener) => _listeners.add(listener);
+
+  @override
+  void removeListener(VoidCallback listener) => _listeners.remove(listener);
 }
 
 @Riverpod(keepAlive: true)
@@ -137,37 +140,16 @@ class Auth {
   }
 
   Future<void> logout({bool federated = false}) async {
+    try {
+      final grove = ref.read(bearingsGroveProvider);
+      await grove.close();
+      await grove.cache.clearQuerySnapshots();
+    } catch (_) {}
     _setStatus(AuthStatus.unauthenticated);
     await _backend.logout(federated: federated);
   }
 
   void _setStatus(AuthStatus status) {
     ref.read(authStatusProvider.notifier).setStatus(status);
-  }
-}
-
-class OAuthToken {
-  final String accessToken;
-  final DateTime expiresAt;
-  final String? refreshToken;
-
-  OAuthToken({
-    required this.accessToken,
-    required this.expiresAt,
-    this.refreshToken,
-  });
-
-  bool get isExpired => DateTime.now().toUtc().isAfter(
-    expiresAt.subtract(const Duration(minutes: 2)),
-  );
-
-  factory OAuthToken.fromJson(Map<String, dynamic> json) {
-    return OAuthToken(
-      accessToken: json['access_token'] as String,
-      refreshToken: json['refresh_token'] as String?,
-      expiresAt: DateTime.now().toUtc().add(
-        Duration(seconds: (json['expires_in'] as num).toInt()),
-      ),
-    );
   }
 }

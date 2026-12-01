@@ -1,37 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-/// Centers a search field across the full app-bar toolbar.
-class BearingsCenteredAppBarSearch extends StatelessWidget {
-  final Widget searchBar;
-
-  const BearingsCenteredAppBarSearch({super.key, required this.searchBar});
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      top: true,
-      bottom: false,
-      left: false,
-      right: false,
-      child: SizedBox(
-        height: kToolbarHeight,
-        width: double.infinity,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final availableWidth = constraints.maxWidth - 240;
-            final searchWidth = availableWidth < 720 ? availableWidth : 720.0;
-
-            return Center(
-              child: SizedBox(width: searchWidth, child: searchBar),
-            );
-          },
-        ),
-      ),
-    );
-  }
-}
-
 /// A search field with a clear action and swipe-down keyboard dismissal.
 class BearingsSearchBar extends StatelessWidget {
   final TextEditingController controller;

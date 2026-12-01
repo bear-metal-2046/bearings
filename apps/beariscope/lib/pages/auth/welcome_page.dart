@@ -74,11 +74,6 @@ class WelcomePage extends ConsumerWidget {
                         icon: const Icon(LucideIcons.userKey),
                         label: Text(signingIn ? 'Signing in…' : 'Log In'),
                       ),
-                      OutlinedButton.icon(
-                        onPressed: () {},
-                        icon: Icon(LucideIcons.doorOpen),
-                        label: Text('Try Demo'),
-                      ),
                       TextButton(
                         onPressed: () async {
                           final uri = Uri.parse(

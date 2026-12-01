@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:core/core.dart';
 import 'package:services/providers/gamepack_provider.dart';
 import 'package:services/providers/permissions_provider.dart';
-import 'package:bearimetric/models/scouting_session.dart' show trainingEventKey;
+import 'package:bearimetric/models/scouting_session.dart' show practiceEventKey;
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -20,6 +20,24 @@ class MatchSelectPage extends ConsumerStatefulWidget {
 
 class _MatchSelectPageState extends ConsumerState<MatchSelectPage> {
   String? _selectedId;
+  final _jumpController = TextEditingController();
+
+  @override
+  void dispose() {
+    _jumpController.dispose();
+    super.dispose();
+  }
+
+  void _jumpToMatch(List<CompetitionMatch> matches, String raw) {
+    final number = int.tryParse(raw.trim());
+    if (number == null) return;
+    final target = matches
+        .where((m) => m.level == 'qm' && m.matchNumber == number)
+        .firstOrNull;
+    if (target != null) {
+      setState(() => _selectedId = target.id);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -37,17 +55,17 @@ class _MatchSelectPageState extends ConsumerState<MatchSelectPage> {
     final position = session.position!;
     final eventKey = session.event!.key;
     final permissions = ref.watch(permissionCheckerProvider);
-    final training = eventKey == trainingEventKey;
-    final source = training
+    final practice = eventKey == practiceEventKey;
+    final source = practice
         ? ref.watch(practiceScheduleProvider).value
         : eventKey;
     final canOpen =
         permissions?.hasPermission(gamePackReadPermission) == true &&
-        (training ||
+        (practice ||
             permissions?.hasPermission(gamePackSubmitPermission) == true);
     final pack = source != null && canOpen
         ? ref.watch(
-            training
+            practice
                 ? practiceGamePackProvider(source)
                 : eventGamePackProvider(source),
           )
@@ -55,15 +73,22 @@ class _MatchSelectPageState extends ConsumerState<MatchSelectPage> {
     final form = position.isStrategy
         ? GamePackFormKind.strategy
         : GamePackFormKind.match;
-    final definition = pack?.value?.definition;
+    GamePackDefinition? definition;
+    var packMalformed = false;
+    try {
+      definition = pack?.value?.definition;
+    } on FormatException {
+      packMalformed = true;
+    }
     final packReady = definition?.formFor(form) != null;
     final packStatus = switch (pack) {
-      _ when source == null => 'No event schedule is available for training.',
+      _ when source == null => 'No event schedule is available for practice.',
       _ when !canOpen => 'This device needs GamePack scouting access.',
       AsyncError() => 'Could not load the assigned GamePack.',
+      _ when packMalformed => 'The assigned GamePack could not be read.',
       AsyncLoading() when !packReady => 'Loading the assigned GamePack…',
       _ when definition == null =>
-        training
+        practice
             ? 'Assign a practice GamePack in Beariscope.'
             : 'Assign a GamePack to the event in Beariscope.',
       _ when !packReady =>
@@ -85,6 +110,8 @@ class _MatchSelectPageState extends ConsumerState<MatchSelectPage> {
     final preview = matches.isEmpty ? null : matches[index];
     final chosen = selected ?? (requestedId == null ? preview : null);
     final team = preview?.teamNumberAt(position);
+    final allianceTeams =
+        (position.isRed ? preview?.red : preview?.blue)?.teams ?? const [];
 
     return Scaffold(
       appBar: AppBar(
@@ -165,8 +192,57 @@ class _MatchSelectPageState extends ConsumerState<MatchSelectPage> {
                           scoutingMatchLabel(preview!),
                           style: Theme.of(context).textTheme.headlineMedium,
                         ),
-                        if (team != null) Text('Team $team'),
-                        if (matches.length > 1)
+                        if (team != null)
+                          Text('Team $team')
+                        else if (position.isStrategy &&
+                            allianceTeams.isNotEmpty)
+                          Text(
+                            'Teams ${allianceTeams.map((t) => t.id.replaceFirst('frc', '')).join(' · ')}',
+                          ),
+                        if (matches.length > 1) ...[
+                          const SizedBox(height: 16),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            spacing: 12,
+                            children: [
+                              IconButton.outlined(
+                                tooltip: 'Previous match',
+                                onPressed: index > 0
+                                    ? () => setState(
+                                        () =>
+                                            _selectedId = matches[index - 1].id,
+                                      )
+                                    : null,
+                                icon: const Icon(LucideIcons.minus),
+                              ),
+                              SizedBox(
+                                width: 120,
+                                child: TextField(
+                                  controller: _jumpController,
+                                  keyboardType: TextInputType.number,
+                                  textAlign: TextAlign.center,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Qual #',
+                                    isDense: true,
+                                    border: OutlineInputBorder(),
+                                  ),
+                                  onSubmitted: (value) =>
+                                      _jumpToMatch(matches, value),
+                                ),
+                              ),
+                              IconButton.outlined(
+                                tooltip: 'Next match',
+                                onPressed: index + 1 < matches.length
+                                    ? () => setState(
+                                        () =>
+                                            _selectedId = matches[index + 1].id,
+                                      )
+                                    : null,
+                                icon: const Icon(LucideIcons.plus),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
                           Slider(
                             value: index.toDouble(),
                             max: (matches.length - 1).toDouble(),
@@ -178,6 +254,7 @@ class _MatchSelectPageState extends ConsumerState<MatchSelectPage> {
                               _selectedId = matches[value.round()].id;
                             }),
                           ),
+                        ],
                         if (chosen == null)
                           TextButton(
                             onPressed: () =>

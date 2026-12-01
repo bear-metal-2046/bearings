@@ -43,13 +43,26 @@ class EntityAuthorization {
     final allowed = permissions(actor);
     _requireLiveEntity(query.type);
     final capability = switch (query.type) {
-      'gamepack' || 'gamepack.binding' => gamePackReadPermission,
+      'gamepack' || 'gamepack.assignment' => gamePackReadPermission,
+      'gamepack.fixture' => gamePackManagePermission,
+      'gamepack.report' => gamePackReportReadPermission,
       _ when store.registry.isServerManaged(query.type) =>
         competitionReadPermission,
       _ => '${query.type}.read',
     };
     if (allowed.contains(capability)) return;
-    if (query.type == gamePackObservationEntity.type &&
+    if (query.type == gamePackReportEntity.type &&
+        allowed.contains(gamePackManagePermission) &&
+        query.limit == 1 &&
+        query.order.isEmpty &&
+        query.filters.length == 1 &&
+        query.filters.single.operator == FilterOperator.equal &&
+        (query.filters.single.field == 'event' ||
+            query.filters.single.field == 'gamePack')) {
+      return;
+    }
+    if (query.type == gamePackReportEntity.type &&
+        !actor.id.endsWith('@clients') &&
         allowed.contains(gamePackSubmitPermission) &&
         allowed.contains(gamePackReadPermission) &&
         query.filters.any(
@@ -93,13 +106,13 @@ class EntityAuthorization {
     ], store.revision);
   }
 
-  bool _isOwnObservationCorrection(
+  bool _isOwnReportCorrection(
     AuthenticatedActor actor,
-    EntityMutation mutation,
+    Json data,
     String parentId,
   ) {
-    final parent = store.get(gamePackObservationEntity.type, parentId);
-    final data = mutation.data!;
+    if (actor.id.endsWith('@clients')) return false;
+    final parent = store.get(gamePackReportEntity.type, parentId);
     return parent != null &&
         !parent.deleted &&
         parent.data['author'] == actor.id &&
@@ -108,10 +121,41 @@ class EntityAuthorization {
         data['retracted'] != true;
   }
 
+  bool _isPitReportCorrection(String parentId, Json data) {
+    final parent = store.get(gamePackReportEntity.type, parentId);
+    if (parent == null ||
+        parent.deleted ||
+        parent.data['retracted'] == true ||
+        data['retracted'] == true) {
+      return false;
+    }
+    final formId = parent.data['form'];
+    final gamePackId = parent.data['gamePack'];
+    if (formId is! String ||
+        gamePackId is! String ||
+        data['form'] != formId ||
+        data['gamePack'] != gamePackId) {
+      return false;
+    }
+    final gamePackRecord = store.get(gamePackEntity.type, gamePackId);
+    if (gamePackRecord == null || gamePackRecord.deleted) return false;
+    try {
+      final pack = gamePackEntity.read(gamePackRecord);
+      return pack.definition.formById(formId).kind == GamePackFormKind.pit;
+    } on FormatException {
+      return false;
+    }
+  }
+
   void mutate(AuthenticatedActor actor, EntityMutation mutation) {
     final allowed = permissions(actor);
     _requireLiveEntity(mutation.type);
-    if (mutation.type == gamePackEntity.type) {
+    if (mutation.kind == MutationKind.create && mutation.data == null) {
+      throw ArgumentError('Create mutations require data');
+    }
+    if (mutation.type == gamePackEntity.type ||
+        mutation.type == gamePackFixtureEntity.type ||
+        mutation.type == eventGamePackEntity.type) {
       if (!allowed.contains(gamePackManagePermission)) {
         throw const GroveException(
           'forbidden',
@@ -122,56 +166,41 @@ class EntityAuthorization {
         read(
           actor,
           QueryDescription(
-            type: gamePackEntity.type,
+            type: mutation.type,
             filters: [
               QueryFilter('id', FilterOperator.equal, mutation.id),
             ],
           ),
         );
       }
-      authorizeGamePackUpdate(store, mutation);
       return;
     }
-    if (mutation.type == eventGamePackEntity.type) {
-      if (!allowed.contains(gamePackManagePermission)) {
-        throw const GroveException(
-          'forbidden',
-          'GamePack manage permission required',
-        );
-      }
-      if (mutation.kind != MutationKind.create) {
-        read(
-          actor,
-          QueryDescription(
-            type: eventGamePackEntity.type,
-            filters: [
-              QueryFilter('id', FilterOperator.equal, mutation.id),
-            ],
-          ),
-        );
-      }
-      authorizeEventGamePackMutation(store, mutation);
-      return;
-    }
-    if (mutation.type == gamePackObservationEntity.type) {
-      final parentId = mutation.data?['supersedes'];
+    if (mutation.type == gamePackReportEntity.type) {
+      authorizeGamePackReportMutation(mutation);
+      final data = mutation.data!;
+      final parentId = data['supersedes'];
       final isCorrection = parentId is String;
       final canCorrect =
           allowed.contains(gamePackCorrectPermission) &&
-          allowed.contains(gamePackObservationReadPermission);
+          allowed.contains(gamePackReportReadPermission);
       final canSubmit = allowed.contains(gamePackSubmitPermission);
+      final canSubmitOwnCorrection =
+          isCorrection &&
+          canSubmit &&
+          _isOwnReportCorrection(actor, data, parentId);
+      final canSubmitPitCorrection =
+          isCorrection && canSubmit && _isPitReportCorrection(parentId, data);
       if (!allowed.contains(gamePackReadPermission) ||
           (isCorrection
               ? !canCorrect &&
-                    !(canSubmit &&
-                        _isOwnObservationCorrection(actor, mutation, parentId))
+                    !canSubmitOwnCorrection &&
+                    !canSubmitPitCorrection
               : !canSubmit)) {
         throw const GroveException(
           'forbidden',
-          'GamePack observation permission required',
+          'GamePack report permission required',
         );
       }
-      authorizeGamePackObservationMutation(mutation);
       return;
     }
     if (store.registry.isServerManaged(mutation.type)) {
@@ -193,15 +222,24 @@ class EntityAuthorization {
       );
     }
     final selfProfileEdit =
+        !actor.id.endsWith('@clients') &&
         mutation.type == 'identity.user' &&
         mutation.id == actor.id &&
         mutation.kind == MutationKind.update &&
+        mutation.changes.isNotEmpty &&
         mutation.changes.every(
           (c) =>
               c.path.length == 1 &&
               const {'name', 'avatarUrl'}.contains(c.path.first),
         );
-    if (selfProfileEdit) return;
+    if (selfProfileEdit) {
+      final updated = applyChanges(
+        _liveData(store.get(mutation.type, mutation.id)),
+        mutation.changes,
+      );
+      _validateUserProfile(updated, changes: mutation.changes);
+      return;
+    }
     if (!allowed.contains('${mutation.type}.mutate'))
       throw const GroveException(
         'forbidden',
@@ -274,7 +312,16 @@ class EntityAuthorization {
       final data = mutation.kind == MutationKind.create
           ? mutation.data!
           : applyChanges(_liveData(current), mutation.changes);
+      _validateUserProfile(data, changes: mutation.changes);
       final user = GroveUser.fromJson(data);
+      if (bootstrapSubject != null &&
+          mutation.id == bootstrapSubject &&
+          !allowed.containsAll(capabilities)) {
+        throw const GroveException(
+          'forbidden',
+          'Cannot edit a more privileged user',
+        );
+      }
       final old = current == null
           ? <EntityRef<GroveRole>>[]
           : GroveUser.fromJson(current.data).roles;
@@ -298,6 +345,33 @@ class EntityAuthorization {
             'forbidden',
             'Cannot assign a missing or more privileged role',
           );
+        }
+      }
+    }
+  }
+
+  void _validateUserProfile(Json data, {List<FieldChange> changes = const []}) {
+    final touchedFields = changes.map((c) => c.path.first).toSet();
+    final nameChanged = touchedFields.contains('name');
+    final avatarChanged = touchedFields.contains('avatarUrl');
+    if (nameChanged || data['name'] != null) {
+      final name = data['name'];
+      if (name != null && (name is! String || name.trim().isEmpty)) {
+        throw ArgumentError('Enter a display name');
+      }
+      if (nameChanged && (name is! String || name.trim().isEmpty)) {
+        throw ArgumentError('Enter a display name');
+      }
+    }
+    if (avatarChanged || data['avatarUrl'] != null) {
+      final avatarUrl = data['avatarUrl'];
+      if (avatarUrl != null) {
+        if (avatarUrl is! String) {
+          throw ArgumentError('Profile photo URL must use HTTPS');
+        }
+        final uri = Uri.tryParse(avatarUrl);
+        if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
+          throw ArgumentError('Profile photo URL must use HTTPS');
         }
       }
     }

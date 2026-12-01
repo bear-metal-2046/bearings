@@ -89,7 +89,7 @@ class _ScoutSelectionPageState extends ConsumerState<ScoutSelectionPage> {
                 padding: const EdgeInsets.symmetric(horizontal: 2),
                 child: IconButton(
                   onPressed: () async {
-                    newNameTEC.clear();
+                    newNameTEC.text = name;
                     await BearingsModal.show<void>(
                       context,
                       useRootNavigator: true,
@@ -107,7 +107,8 @@ class _ScoutSelectionPageState extends ConsumerState<ScoutSelectionPage> {
                           label: 'Rename',
                           icon: LucideIcons.check,
                           onPressed: () async {
-                            if (newNameTEC.text.isNotEmpty) {
+                            final trimmed = newNameTEC.text.trim();
+                            if (trimmed.isNotEmpty) {
                               try {
                                 await ref
                                     .read(bearingsGroveProvider)
@@ -115,7 +116,7 @@ class _ScoutSelectionPageState extends ConsumerState<ScoutSelectionPage> {
                                       id,
                                       (scout) => Scout(
                                         uuid: scout.uuid,
-                                        name: newNameTEC.text.trim(),
+                                        name: trimmed,
                                       ),
                                     );
                                 if (context.mounted) {

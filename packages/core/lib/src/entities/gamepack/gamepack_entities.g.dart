@@ -26,6 +26,33 @@ abstract final class GamePackFields {
   static const id = EntityField<GamePack, String>("id");
 }
 
+Json _GamePackFixtureToGroveJson(GamePackFixture value) => {
+  "id": value.id,
+  "gamePack": value.gamePack.id,
+  "data": value.data.map((key, item) => MapEntry(key, item)),
+};
+GamePackFixture _GamePackFixtureFromGroveJson(Json json) => GamePackFixture(
+  id: json["id"] as String,
+  gamePack: EntityRef<GamePack>(json["gamePack"] as String),
+  data: (json["data"] as Map).map((key, item) => MapEntry(key as String, item)),
+);
+
+final gamePackFixtureEntity = EntityDescriptor<GamePackFixture>(
+  type: "gamepack.fixture",
+  version: 1,
+  offlineMutable: false,
+
+  encode: _GamePackFixtureToGroveJson,
+  decode: _GamePackFixtureFromGroveJson,
+);
+
+abstract final class GamePackFixtureFields {
+  static const id = EntityField<GamePackFixture, String>("id");
+  static const gamePack = EntityField<GamePackFixture, EntityRef<GamePack>>(
+    "gamePack",
+  );
+}
+
 Json _EventGamePackToGroveJson(EventGamePack value) => {
   "id": value.id,
   "gamePack": value.gamePack == null ? null : value.gamePack!.id,
@@ -42,15 +69,12 @@ EventGamePack _EventGamePackFromGroveJson(Json json) => EventGamePack(
 );
 
 final eventGamePackEntity = EntityDescriptor<EventGamePack>(
-  type: "gamepack.binding",
-  version: 3,
+  type: "gamepack.assignment",
+  version: 1,
   offlineMutable: false,
 
   encode: _EventGamePackToGroveJson,
   decode: _EventGamePackFromGroveJson,
-
-  migrations: EventGamePack.groveMigrations,
-  fieldVersions: EventGamePack.groveFieldVersions,
 );
 
 abstract final class EventGamePackFields {
@@ -62,7 +86,7 @@ abstract final class EventGamePackFields {
       EntityField<EventGamePack, EntityRef<CompetitionEvent>?>("practiceEvent");
 }
 
-Json _GamePackObservationToGroveJson(GamePackObservation value) => {
+Json _GamePackReportToGroveJson(GamePackReport value) => {
   "id": value.id,
   "event": value.event.id,
   "match": value.match == null ? null : value.match!.id,
@@ -78,68 +102,63 @@ Json _GamePackObservationToGroveJson(GamePackObservation value) => {
   "retracted": value.retracted,
   "reason": value.reason,
 };
-GamePackObservation _GamePackObservationFromGroveJson(Json json) =>
-    GamePackObservation(
-      id: json["id"] as String,
-      event: EntityRef<CompetitionEvent>(json["event"] as String),
-      match: json["match"] == null
-          ? null
-          : EntityRef<CompetitionMatch>(json["match"] as String),
-      team: json["team"] == null
-          ? null
-          : EntityRef<CompetitionTeam>(json["team"] as String),
-      gamePack: EntityRef<GamePack>(json["gamePack"] as String),
-      station: json["station"] as int?,
-      capturedAt: DateTime.parse(json["capturedAt"] as String),
-      answers: (json["answers"] as Map).map(
-        (key, item) => MapEntry(key as String, item),
-      ),
-      author: json["author"] as String?,
-      form: json["form"] as String?,
-      scout: json["scout"] == null
-          ? null
-          : EntityRef<Scout>(json["scout"] as String),
-      supersedes: json["supersedes"] == null
-          ? null
-          : EntityRef<GamePackObservation>(json["supersedes"] as String),
-      retracted: json["retracted"] as bool?,
-      reason: json["reason"] as String?,
-    );
-
-final gamePackObservationEntity = EntityDescriptor<GamePackObservation>(
-  type: "scouting.observation",
-  version: 3,
-  offlineMutable: true,
-
-  encode: _GamePackObservationToGroveJson,
-  decode: _GamePackObservationFromGroveJson,
-  migrations: GamePackObservation.groveMigrations,
-  fieldVersions: GamePackObservation.groveFieldVersions,
+GamePackReport _GamePackReportFromGroveJson(Json json) => GamePackReport(
+  id: json["id"] as String,
+  event: EntityRef<CompetitionEvent>(json["event"] as String),
+  match: json["match"] == null
+      ? null
+      : EntityRef<CompetitionMatch>(json["match"] as String),
+  team: json["team"] == null
+      ? null
+      : EntityRef<CompetitionTeam>(json["team"] as String),
+  gamePack: EntityRef<GamePack>(json["gamePack"] as String),
+  station: json["station"] as int?,
+  capturedAt: DateTime.parse(json["capturedAt"] as String),
+  answers: (json["answers"] as Map).map(
+    (key, item) => MapEntry(key as String, item),
+  ),
+  author: json["author"] as String?,
+  form: json["form"] as String?,
+  scout: json["scout"] == null
+      ? null
+      : EntityRef<Scout>(json["scout"] as String),
+  supersedes: json["supersedes"] == null
+      ? null
+      : EntityRef<GamePackReport>(json["supersedes"] as String),
+  retracted: json["retracted"] as bool?,
+  reason: json["reason"] as String?,
 );
 
-abstract final class GamePackObservationFields {
-  static const id = EntityField<GamePackObservation, String>("id");
-  static const event =
-      EntityField<GamePackObservation, EntityRef<CompetitionEvent>>("event");
+final gamePackReportEntity = EntityDescriptor<GamePackReport>(
+  type: "gamepack.report",
+  version: 1,
+  offlineMutable: true,
+
+  encode: _GamePackReportToGroveJson,
+  decode: _GamePackReportFromGroveJson,
+);
+
+abstract final class GamePackReportFields {
+  static const id = EntityField<GamePackReport, String>("id");
+  static const event = EntityField<GamePackReport, EntityRef<CompetitionEvent>>(
+    "event",
+  );
   static const match =
-      EntityField<GamePackObservation, EntityRef<CompetitionMatch>?>("match");
-  static const team =
-      EntityField<GamePackObservation, EntityRef<CompetitionTeam>?>("team");
-  static const gamePack = EntityField<GamePackObservation, EntityRef<GamePack>>(
+      EntityField<GamePackReport, EntityRef<CompetitionMatch>?>("match");
+  static const team = EntityField<GamePackReport, EntityRef<CompetitionTeam>?>(
+    "team",
+  );
+  static const gamePack = EntityField<GamePackReport, EntityRef<GamePack>>(
     "gamePack",
   );
-  static const station = EntityField<GamePackObservation, int?>("station");
-  static const author = EntityField<GamePackObservation, String?>("author");
-  static const form = EntityField<GamePackObservation, String?>("form");
-  static const scout = EntityField<GamePackObservation, EntityRef<Scout>?>(
-    "scout",
-  );
+  static const station = EntityField<GamePackReport, int?>("station");
+  static const author = EntityField<GamePackReport, String?>("author");
+  static const form = EntityField<GamePackReport, String?>("form");
+  static const scout = EntityField<GamePackReport, EntityRef<Scout>?>("scout");
   static const supersedes =
-      EntityField<GamePackObservation, EntityRef<GamePackObservation>?>(
-        "supersedes",
-      );
-  static const retracted = EntityField<GamePackObservation, bool?>("retracted");
-  static const reason = EntityField<GamePackObservation, String?>("reason");
+      EntityField<GamePackReport, EntityRef<GamePackReport>?>("supersedes");
+  static const retracted = EntityField<GamePackReport, bool?>("retracted");
+  static const reason = EntityField<GamePackReport, String?>("reason");
 }
 
 Json _TbaMatchRevisionToGroveJson(TbaMatchRevision value) => {

@@ -21,6 +21,18 @@ void startUpstreamImports() {
   (_tbaImporter ??= TbaImporter(store: store, apiKey: key)).start();
 }
 
+/// Stop upstream pollers, disconnect clients, and close the SQLite store.
+Future<void> stopUpstreamImports() async {
+  await _tbaImporter?.close();
+  _tbaImporter = null;
+  await _auth0Directory?.close();
+  _auth0Directory = null;
+  await _service?.nexus?.close();
+  await _service?.close();
+  await _service?.store.close();
+  _service = null;
+}
+
 /// Shares the account client across the background worker and webhook route.
 Auth0DirectorySync? auth0Directory() {
   final accounts = honeycombService()?.accounts;

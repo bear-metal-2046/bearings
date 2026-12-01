@@ -6,8 +6,8 @@ local snapshots, and reconnects; Riverpod observes the client.
 
 ```dart
 final grove = ref.watch(bearingsGroveProvider);
-final query = grove.query<ScoutingReport>()
-    .where(ScoutingReport.event.equals(eventKey));
+final query = grove.query<GamePackReport>()
+    .where(GamePackReportFields.event.equals(EntityRef<CompetitionEvent>(eventKey)));
 final reports = ref.watch(groveQueryProvider(query));
 ```
 

@@ -29,6 +29,14 @@ class TbaImporter {
         )
       ''')
       ..execute('CREATE INDEX IF NOT EXISTS tba_sync_due ON tba_sync_jobs(due)')
+      ..execute(
+        'CREATE INDEX IF NOT EXISTS tba_sync_priority_due ON tba_sync_jobs(priority, due, path)',
+      )
+      ..execute('''
+        CREATE INDEX IF NOT EXISTS tba_sync_active_due
+        ON tba_sync_jobs(priority, due, path)
+        WHERE active_from IS NOT NULL
+      ''')
       ..execute('''
         CREATE TABLE IF NOT EXISTS tba_sync_pause (
           id INTEGER PRIMARY KEY CHECK (id = 1), until INTEGER NOT NULL
@@ -58,7 +66,7 @@ class TbaImporter {
       }
       _db.execute('COMMIT');
     } catch (_) {
-      _db.execute('ROLLBACK');
+      if (!_db.autocommit) _db.execute('ROLLBACK');
       rethrow;
     }
   }
@@ -118,19 +126,46 @@ class TbaImporter {
 
     // Reserve one request in four for the oldest due work so the backfill
     // progresses even during a busy competition weekend.
-    final rows = _db.select(
-      _requests % 4 == 3
-          ? 'SELECT * FROM tba_sync_jobs WHERE due <= ? ORDER BY due LIMIT 1'
-          : '''
-            SELECT * FROM tba_sync_jobs WHERE due <= ?
-            ORDER BY CASE WHEN ? BETWEEN active_from AND active_until AND priority = 2
-                          THEN 1 ELSE priority END, due, path LIMIT 1
-          ''',
-      [timestamp, if (_requests % 4 != 3) timestamp],
-    );
-    if (rows.isEmpty) return false;
+    final Row? selectedRow;
+    if (_requests % 4 == 3) {
+      selectedRow = _db.select(
+        'SELECT * FROM tba_sync_jobs WHERE due <= ? ORDER BY due LIMIT 1',
+        [timestamp],
+      ).firstOrNull;
+    } else {
+      final p0 = _db.select(
+        'SELECT * FROM tba_sync_jobs WHERE priority = 0 AND due <= ? ORDER BY due, path LIMIT 1',
+        [timestamp],
+      ).firstOrNull;
+      final p1 = p0 != null
+          ? null
+          : _db.select(
+              'SELECT * FROM tba_sync_jobs WHERE priority = 1 AND due <= ? ORDER BY due, path LIMIT 1',
+              [timestamp],
+            ).firstOrNull;
+      final active = (p0 != null || p1 != null)
+          ? null
+          : _db
+                .select(
+                  '''SELECT * FROM tba_sync_jobs
+                 WHERE priority = 2 AND active_from IS NOT NULL AND due <= ?
+                   AND ? BETWEEN active_from AND active_until
+                 ORDER BY due, path LIMIT 1''',
+                  [timestamp, timestamp],
+                )
+                .firstOrNull;
+      selectedRow =
+          p0 ??
+          p1 ??
+          active ??
+          _db.select(
+            'SELECT * FROM tba_sync_jobs WHERE due <= ? ORDER BY priority, due, path LIMIT 1',
+            [timestamp],
+          ).firstOrNull;
+    }
+    if (selectedRow == null) return false;
 
-    final row = rows.single;
+    final row = selectedRow;
     _requests++;
     final job = _TbaJob.fromRow(row);
     final etag = row['etag'] as String?;
@@ -147,6 +182,7 @@ class TbaImporter {
       final response = await _client
           .send(request)
           .then(http.Response.fromStream);
+      if (_closed) return false;
       final receivedAt = _now().toUtc();
       final status = response.statusCode;
       if (status == 304 && etag != null) {
@@ -190,6 +226,8 @@ class TbaImporter {
       _retry(row, _now(), 'invalid TBA response');
     } on TypeError {
       _retry(row, _now(), 'unexpected TBA field type');
+    } on ArgumentError {
+      _retry(row, _now(), 'invalid TBA response value');
     } finally {
       timeout.cancel();
     }
@@ -234,7 +272,7 @@ class TbaImporter {
       Duration(
         seconds: max(
           interval.inSeconds,
-          int.tryParse(maxAge ?? '') ?? 0,
+          min(86400, int.tryParse(maxAge ?? '') ?? 0),
         ),
       ),
     );
@@ -263,11 +301,15 @@ class TbaImporter {
       final header = response!.headers['retry-after'];
       final seconds = int.tryParse(header ?? '');
       if (seconds != null && seconds >= 0) {
-        delay = Duration(seconds: max(delay.inSeconds, seconds));
+        delay = Duration(seconds: min(3600, max(delay.inSeconds, seconds)));
       } else if (header != null) {
         try {
           final wait = HttpDate.parse(header).difference(now);
-          if (wait > delay) delay = wait;
+          if (wait > delay) {
+            delay = wait > const Duration(hours: 1)
+                ? const Duration(hours: 1)
+                : wait;
+          }
         } on FormatException {
           // Use the exponential delay for an invalid Retry-After header.
         }
@@ -364,7 +406,10 @@ class TbaImporter {
         final status = body as Json;
         final maxSeason = status['max_season'] as int;
         final maxTeamPage = status['max_team_page'] as int;
-        if (maxSeason < 1992 || maxSeason > 9999 || maxTeamPage < 0) {
+        if (maxSeason < 1992 ||
+            maxSeason > _now().toUtc().year + 2 ||
+            maxTeamPage < 0 ||
+            maxTeamPage > 2000) {
           throw const FormatException('Invalid TBA catalog bounds');
         }
         for (var year = firstMirroredTbaSeason; year <= maxSeason; year++) {

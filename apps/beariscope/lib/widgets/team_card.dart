@@ -2,14 +2,13 @@ import 'package:beariscope/providers/current_event_provider.dart';
 import 'package:services/providers/competition_provider.dart';
 import 'package:ui/widgets/bearings_popup_menu.dart';
 import 'package:beariscope/pages/gamepacks/team_card_content.dart';
-import 'package:beariscope/pages/gamepacks/observation_list.dart';
-import 'package:beariscope/pages/gamepacks/observation_page.dart';
+import 'package:beariscope/pages/gamepacks/report_list.dart';
+import 'package:beariscope/pages/gamepacks/report_page.dart';
 import 'package:beariscope/pages/team_lookup/tabs/media_tab.dart';
 import 'package:beariscope/pages/team_lookup/team_model.dart';
 import 'package:beariscope/pages/team_lookup/team_providers.dart';
 import 'package:beariscope/providers/tba_preferences_provider.dart';
 import 'package:beariscope/utils/competition_media_display.dart';
-import 'package:ui/widgets/bearings_status_view.dart';
 import 'package:beariscope/widgets/team_avatar.dart';
 import 'package:core/core.dart'
     show
@@ -271,187 +270,167 @@ class TeamDetailsPage extends ConsumerWidget {
         ? ref.watch(eventGamePackProvider(event)).value
         : null;
     final pack = assigned;
-    final showObservations =
+    final showReports =
         pack != null && permission?.canReadGamePackAnalysis == true;
-    final canAddObservation =
-        showObservations &&
-        pack.definition.formFor(GamePackFormKind.observation) != null &&
+    final canAddNote =
+        showReports &&
+        pack.definition.formFor(GamePackFormKind.notes) != null &&
         permission?.hasPermission(gamePackSubmitPermission) == true;
     final mediaAsync = ref.watch(teamMediaProvider(teamNumber));
+    final hasMedia =
+        mediaAsync.value?.any(
+          (record) =>
+              record.hasRenderableMedia && record.openUrl?.isNotEmpty == true,
+        ) ??
+        false;
+    final hasWebsite = teamWebsite?.isNotEmpty == true;
+    final hasMediaTabContent = hasMedia || hasWebsite;
 
-    return mediaAsync.when(
-      loading: () => const Scaffold(body: Center(child: BearingsSpinner())),
-      error: (e, _) => Scaffold(
-        appBar: AppBar(title: Text('$teamName — $teamNumber')),
-        body: BearingsStatusView(
-          icon: LucideIcons.circleAlert,
-          iconColor: Theme.of(context).colorScheme.error,
-          title: 'Team details unavailable',
-          subtitle: 'Error loading team details: $e',
-        ),
-      ),
-      data: (media) {
-        final hasMedia = media.any((record) {
-          return record.hasRenderableMedia &&
-              record.openUrl?.isNotEmpty == true;
-        });
-        final hasWebsite = teamWebsite?.isNotEmpty == true;
-        final hasMediaTabContent = hasMedia || hasWebsite;
+    return DefaultTabController(
+      key: ValueKey('$showReports-$hasMediaTabContent'),
+      length: 2 + (showReports ? 1 : 0) + (hasMediaTabContent ? 1 : 0),
+      child: Builder(
+        builder: (context) {
+          final tabController = DefaultTabController.of(context);
 
-        return DefaultTabController(
-          key: ValueKey('$showObservations-$hasMediaTabContent'),
-          length: 2 + (showObservations ? 1 : 0) + (hasMediaTabContent ? 1 : 0),
-          child: Builder(
-            builder: (context) {
-              final tabController = DefaultTabController.of(context);
+          return AnimatedBuilder(
+            animation: tabController,
+            builder: (context, _) {
+              final showNotesFab =
+                  showReports && canAddNote && tabController.index == 1;
 
-              return AnimatedBuilder(
-                animation: tabController,
-                builder: (context, _) {
-                  final showObservationFab =
-                      showObservations &&
-                      canAddObservation &&
-                      tabController.index == 1;
-
-                  return Scaffold(
-                    floatingActionButton: showObservationFab
-                        ? FloatingActionButton.extended(
-                            onPressed: () async {
-                              final saved =
-                                  await Navigator.of(
-                                    context,
-                                    rootNavigator: true,
-                                  ).push<bool>(
-                                    MaterialPageRoute(
-                                      builder: (_) => GamePackObservationPage(
-                                        title: 'Observation · $teamName',
-                                        event: event,
-                                        release: pack,
-                                        kind: GamePackFormKind.observation,
-                                        team: 'frc$teamNumber',
-                                      ),
-                                    ),
-                                  );
-                              if (saved == true && context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text('Observation saved'),
+              return Scaffold(
+                floatingActionButton: showNotesFab
+                    ? FloatingActionButton.extended(
+                        onPressed: () async {
+                          final saved =
+                              await Navigator.of(
+                                context,
+                                rootNavigator: true,
+                              ).push<bool>(
+                                MaterialPageRoute(
+                                  builder: (_) => GamePackReportPage(
+                                    title: 'Notes · $teamName',
+                                    event: event,
+                                    release: pack,
+                                    kind: GamePackFormKind.notes,
+                                    team: 'frc$teamNumber',
                                   ),
-                                );
-                              }
-                            },
-                            icon: const Icon(LucideIcons.messageSquarePlus),
-                            label: const Text('Add observation'),
-                          )
-                        : null,
-                    appBar: AppBar(
-                      title: Text('$teamName — $teamNumber'),
-                      actions: [
-                        BearingsPopupMenu.overflow(
-                          tooltip: 'More options',
-                          menuChildren: [
-                            BearingsMenuItem(
-                              onPressed: () => _handleAction(
-                                context,
-                                _TeamAction.openTba,
-                                ref,
-                              ),
-                              leadingIcon: const Icon(LucideIcons.externalLink),
-                              child: const Text('Open in TBA'),
-                            ),
-                            BearingsMenuItem(
-                              onPressed: () => _handleAction(
-                                context,
-                                _TeamAction.openStatbotics,
-                                ref,
-                              ),
-                              leadingIcon: const Icon(LucideIcons.externalLink),
-                              child: const Text('Open in Statbotics'),
-                            ),
-                            BearingsMenuItem(
-                              onPressed: () => _handleAction(
-                                context,
-                                _TeamAction.openFrcEvents,
-                                ref,
-                              ),
-                              leadingIcon: const Icon(LucideIcons.externalLink),
-                              child: const Text('Open in FRC Events'),
-                            ),
-                            const Divider(height: 16),
-                            BearingsMenuItem(
-                              onPressed: () => _handleAction(
-                                context,
-                                _TeamAction.copyNumber,
-                                ref,
-                              ),
-                              leadingIcon: const Icon(LucideIcons.copy),
-                              child: const Text('Copy team number'),
-                            ),
-                          ],
+                                ),
+                              );
+                          if (saved == true && context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Note saved')),
+                            );
+                          }
+                        },
+                        icon: const Icon(LucideIcons.messageSquarePlus),
+                        label: const Text('Add note'),
+                      )
+                    : null,
+                appBar: AppBar(
+                  title: Text('$teamName — $teamNumber'),
+                  actions: [
+                    BearingsPopupMenu.overflow(
+                      tooltip: 'More options',
+                      menuChildren: [
+                        BearingsMenuItem(
+                          onPressed: () =>
+                              _handleAction(context, _TeamAction.openTba, ref),
+                          leadingIcon: const Icon(LucideIcons.externalLink),
+                          child: const Text('Open in TBA'),
+                        ),
+                        BearingsMenuItem(
+                          onPressed: () => _handleAction(
+                            context,
+                            _TeamAction.openStatbotics,
+                            ref,
+                          ),
+                          leadingIcon: const Icon(LucideIcons.externalLink),
+                          child: const Text('Open in Statbotics'),
+                        ),
+                        BearingsMenuItem(
+                          onPressed: () => _handleAction(
+                            context,
+                            _TeamAction.openFrcEvents,
+                            ref,
+                          ),
+                          leadingIcon: const Icon(LucideIcons.externalLink),
+                          child: const Text('Open in FRC Events'),
+                        ),
+                        const Divider(height: 16),
+                        BearingsMenuItem(
+                          onPressed: () => _handleAction(
+                            context,
+                            _TeamAction.copyNumber,
+                            ref,
+                          ),
+                          leadingIcon: const Icon(LucideIcons.copy),
+                          child: const Text('Copy team number'),
                         ),
                       ],
-                      bottom: TabBar(
-                        tabAlignment: TabAlignment.start,
-                        isScrollable: true,
-                        tabs: [
-                          const Tab(text: 'Details'),
-                          if (showObservations) const Tab(text: 'Observations'),
-                          const Tab(text: 'Matches'),
-                          if (hasMediaTabContent) const Tab(text: 'Media'),
-                        ],
+                    ),
+                  ],
+                  bottom: TabBar(
+                    tabAlignment: TabAlignment.start,
+                    isScrollable: true,
+                    tabs: [
+                      const Tab(text: 'Details'),
+                      if (showReports) const Tab(text: 'Notes'),
+                      const Tab(text: 'Matches'),
+                      if (hasMediaTabContent) const Tab(text: 'Media'),
+                    ],
+                  ),
+                ),
+                body: TabBarView(
+                  children: [
+                    GamePackTeamCardStatistics(
+                      event: event,
+                      team: 'frc$teamNumber',
+                      kind: GamePackTeamCardKind.details,
+                      scrollable: true,
+                      fallback: const Center(
+                        child: Text('No team details configured.'),
                       ),
                     ),
-                    body: TabBarView(
-                      children: [
-                        GamePackTeamCardStatistics(
-                          event: event,
-                          team: 'frc$teamNumber',
-                          kind: GamePackTeamCardKind.details,
-                          scrollable: true,
-                          fallback: const Center(
-                            child: Text('No team details configured.'),
-                          ),
+                    if (showReports)
+                      GamePackTeamReports(
+                        event: event,
+                        team: 'frc$teamNumber',
+                        release: pack,
+                        notesOnly: true,
+                        kinds: const {
+                          GamePackFormKind.notes,
+                          GamePackFormKind.match,
+                          GamePackFormKind.pit,
+                        },
+                      ),
+                    if (showReports) ...[
+                      GamePackTeamReports(
+                        event: event,
+                        team: 'frc$teamNumber',
+                        release: pack,
+                        kinds: const {GamePackFormKind.match},
+                      ),
+                    ] else ...[
+                      const Center(
+                        child: Text(
+                          'Match reports unavailable for this event.',
                         ),
-                        if (showObservations)
-                          GamePackTeamObservations(
-                            event: event,
-                            team: 'frc$teamNumber',
-                            release: pack,
-                            notesOnly: true,
-                            kinds: const {
-                              GamePackFormKind.observation,
-                              GamePackFormKind.match,
-                              GamePackFormKind.pit,
-                            },
-                          ),
-                        if (showObservations) ...[
-                          GamePackTeamObservations(
-                            event: event,
-                            team: 'frc$teamNumber',
-                            release: pack,
-                            kinds: const {GamePackFormKind.match},
-                          ),
-                        ] else ...[
-                          const Center(
-                            child: Text(
-                              'Match observations unavailable for this event.',
-                            ),
-                          ),
-                        ],
-                        if (hasMediaTabContent)
-                          MediaTab(
-                            teamNumber: teamNumber,
-                            teamWebsite: teamWebsite,
-                          ),
-                      ],
-                    ),
-                  );
-                },
+                      ),
+                    ],
+                    if (hasMediaTabContent)
+                      MediaTab(
+                        teamNumber: teamNumber,
+                        teamWebsite: teamWebsite,
+                      ),
+                  ],
+                ),
               );
             },
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 

@@ -1,9 +1,8 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:bearimetric/custom_widgets/upload_status_indicator.dart';
 import 'package:bearimetric/data/scouting_store.dart';
-import 'package:bearimetric/models/scouting_session.dart' show trainingEventKey;
+import 'package:bearimetric/models/scouting_session.dart' show practiceEventKey;
 import 'package:bearimetric/providers/app_provider.dart';
 import 'package:bearimetric/providers/scouting_providers.dart';
 import 'package:core/core.dart';
@@ -24,6 +23,7 @@ class GamePackScoutPage extends ConsumerStatefulWidget {
     required this.position,
     this.scoutId,
     required this.initialMatchId,
+    this.overrideGamePackId,
     this.onMatchSelected,
     this.onChooseMatch,
     this.onBack,
@@ -33,6 +33,7 @@ class GamePackScoutPage extends ConsumerStatefulWidget {
   final ScoutPosition position;
   final String? scoutId;
   final String initialMatchId;
+  final String? overrideGamePackId;
   final ValueChanged<CompetitionMatch>? onMatchSelected;
   final VoidCallback? onBack;
   final VoidCallback? onChooseMatch;
@@ -41,9 +42,11 @@ class GamePackScoutPage extends ConsumerStatefulWidget {
   ConsumerState<GamePackScoutPage> createState() => _GamePackScoutPageState();
 }
 
+enum _ExitChoice { submit, saveDraft, cancel }
+
 class _GamePackScoutPageState extends ConsumerState<GamePackScoutPage> {
-  var _observation = GlobalKey<_GamePackObservationFormState>();
-  Object? _observationIdentity;
+  var _report = GlobalKey<_GamePackReportFormState>();
+  Object? _reportIdentity;
   String? _selectedMatch;
   bool _navigating = false;
 
@@ -67,13 +70,93 @@ class _GamePackScoutPageState extends ConsumerState<GamePackScoutPage> {
       ) ??
       false;
 
+  Future<void> _handleExit() async {
+    if (_navigating || widget.onBack == null) return;
+    setState(() => _navigating = true);
+    try {
+      final report = _report.currentState;
+      if (report == null) {
+        widget.onBack!();
+        return;
+      }
+      if (report._changed || report._record?.isDraft == true) {
+        final choice = await showDialog<_ExitChoice>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Submit match before exiting?'),
+            content: const Text('You have unsubmitted answers for this match.'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(_ExitChoice.cancel),
+                child: const Text('Cancel'),
+              ),
+              TextButton(
+                onPressed: () =>
+                    Navigator.of(context).pop(_ExitChoice.saveDraft),
+                child: const Text('Save Draft'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(context).pop(_ExitChoice.submit),
+                child: const Text('Submit & Exit'),
+              ),
+            ],
+          ),
+        );
+        if (!mounted || choice == null || choice == _ExitChoice.cancel) return;
+        if (choice == _ExitChoice.submit) {
+          if (await report._submit(explicit: true) && mounted) {
+            widget.onBack!();
+          }
+          return;
+        }
+        if (await report._flushDraft() && mounted) {
+          widget.onBack!();
+        }
+        return;
+      }
+
+      if (await _confirm(
+            'Exit Scouting',
+            'Are you sure you want to exit this match?',
+            'Exit',
+          ) &&
+          mounted) {
+        if (await report._flushDraft() && mounted) {
+          widget.onBack!();
+        }
+      }
+    } finally {
+      if (mounted) setState(() => _navigating = false);
+    }
+  }
+
   Future<void> _changeMatch(CompetitionMatch match) async {
     if (_navigating) return;
     setState(() => _navigating = true);
     try {
       if (!mounted) return;
-      final observation = _observation.currentState;
-      if (observation != null && await observation._submit() && mounted) {
+      final report = _report.currentState;
+      if (report == null) {
+        _select(match);
+        return;
+      }
+      if (!report._changed && report._record?.isDraft != true) {
+        if (await report._flushDraft() && mounted) {
+          _select(match);
+        }
+        return;
+      }
+      if (await report._submit(explicit: true) && mounted) {
+        _select(match);
+        return;
+      }
+      if (!mounted) return;
+      final leaveDraft = await _confirm(
+        'Incomplete answers',
+        'Fix the highlighted fields before submitting, or keep this match as a local draft and switch.',
+        'Leave as Draft',
+      );
+      if (leaveDraft && mounted && await report._flushDraft() && mounted) {
         _select(match);
       }
     } finally {
@@ -83,28 +166,15 @@ class _GamePackScoutPageState extends ConsumerState<GamePackScoutPage> {
 
   AppBar _appBar(Widget title) {
     final isDark = ref.watch(brightnessNotifierProvider) == Brightness.dark;
+    final allianceColor = widget.position.isRed ? Colors.red : Colors.blue;
     return AppBar(
+      backgroundColor: allianceColor.withValues(alpha: isDark ? 0.22 : 0.14),
       leading: widget.onBack == null
           ? null
           : IconButton(
               icon: const Icon(LucideIcons.x),
               tooltip: 'Exit to Scout Selection',
-              onPressed: _navigating
-                  ? null
-                  : () async {
-                      if (await _confirm(
-                            'Exit Scouting',
-                            'Are you sure you want to exit this match?',
-                            'Exit',
-                          ) &&
-                          mounted) {
-                        final observation = _observation.currentState;
-                        if (observation == null ||
-                            await observation._flushDraft()) {
-                          if (mounted) widget.onBack!();
-                        }
-                      }
-                    },
+              onPressed: _navigating ? null : _handleExit,
             ),
       title: title,
       actionsPadding: const EdgeInsets.only(right: 4),
@@ -138,37 +208,54 @@ class _GamePackScoutPageState extends ConsumerState<GamePackScoutPage> {
 
   @override
   Widget build(BuildContext context) {
-    final training = widget.event == trainingEventKey;
-    final source = training
+    final practice = widget.event == practiceEventKey;
+    final source = practice
         ? ref.watch(practiceScheduleProvider)
         : AsyncData<String?>(widget.event);
-    return source.when(
+    final body = source.when(
       loading: _loadingScreen,
-      error: (error, _) => _status('Training schedule unavailable: $error'),
+      error: (error, _) => _status('Practice schedule unavailable: $error'),
       data: (event) => event == null
-          ? _status('No event schedule is available for training.')
+          ? _status('No event schedule is available for practice.')
           : ref
                 .watch(
-                  training
+                  widget.overrideGamePackId != null
+                      ? gamePackProvider(widget.overrideGamePackId!)
+                      : practice
                       ? practiceGamePackProvider(event)
                       : eventGamePackProvider(event),
                 )
                 .when(
                   loading: _loadingScreen,
                   error: (error, _) => _status('GamePack unavailable: $error'),
-                  data: (release) => release == null
+                  data: (pack) => pack == null
                       ? _status(
-                          training
+                          practice
                               ? 'Assign a practice GamePack in Beariscope.'
                               : 'No GamePack is assigned to $event.',
                         )
-                      : _buildSchedule(release, event, training),
+                      : _buildSchedule(pack, event, practice),
                 ),
+    );
+    return PopScope(
+      canPop: widget.onBack == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && widget.onBack != null) {
+          unawaited(_handleExit());
+        }
+      },
+      child: body,
     );
   }
 
-  Widget _buildSchedule(GamePack release, String event, bool training) {
-    final form = release.definition.formFor(
+  Widget _buildSchedule(GamePack pack, String event, bool practice) {
+    final GamePackDefinition definition;
+    try {
+      definition = pack.definition;
+    } on FormatException {
+      return _status('The assigned GamePack could not be read.');
+    }
+    final form = definition.formFor(
       widget.position.isStrategy
           ? GamePackFormKind.strategy
           : GamePackFormKind.match,
@@ -231,24 +318,28 @@ class _GamePackScoutPageState extends ConsumerState<GamePackScoutPage> {
             ),
           );
         }
-        final records = ref.watch(scoutingRecordsProvider).value ?? [];
+        final records = ref.watch(scoutingRecordsProvider).value ?? const [];
         final drafts = {
           for (final record in records)
-            if (isScoutingDraft(record)) record['key'],
+            if (record.isDraft) record.key,
         };
         final (match, team) = selected;
+        final allianceTeams =
+            (widget.position.isRed ? match.red : match.blue)?.teams ?? const [];
         final identity = (
           grove,
-          release.id,
+          pack.id,
+          form.id,
           match.id,
           team?.id,
+          allianceTeams.map((t) => t.id).join(','),
           widget.position,
           widget.scoutId,
-          training,
+          practice,
         );
-        if (_observationIdentity != identity) {
-          _observationIdentity = identity;
-          _observation = GlobalKey<_GamePackObservationFormState>();
+        if (_reportIdentity != identity) {
+          _reportIdentity = identity;
+          _report = GlobalKey<_GamePackReportFormState>();
         }
         final indexInSchedule = sorted.indexOf(selected);
         final previous = indexInSchedule > 0
@@ -307,7 +398,7 @@ class _GamePackScoutPageState extends ConsumerState<GamePackScoutPage> {
                           child: Text(
                             '${scoutingMatchLabel(option)}'
                             '${team == null ? '' : ' · ${_teamLabel(team)}'}'
-                            '${drafts.contains(scoutingRecordKey(training: training, pack: release.id, form: form.id, match: option.id, station: widget.position.posIndex, team: team?.id, scout: widget.scoutId)) ? ' · Draft' : ''}',
+                            '${drafts.contains(scoutingRecordKey(practice: practice, pack: pack.id, form: form.id, match: option.id, station: widget.position.posIndex, team: team?.id, scout: widget.scoutId)) ? ' · Draft' : ''}',
                           ),
                         ),
                     ],
@@ -327,27 +418,33 @@ class _GamePackScoutPageState extends ConsumerState<GamePackScoutPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (training)
+                      if (widget.position.isStrategy &&
+                          allianceTeams.isNotEmpty)
+                        Text(
+                          'Alliance teams: ${allianceTeams.map((t) => t.id.replaceFirst('frc', '')).join(' · ')}',
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        ),
+                      if (practice)
                         const Text('Practice submissions stay on this device.'),
                       if (snapshot.offline)
                         const Text('Using the downloaded schedule'),
                       Expanded(
-                        child: _GamePackObservationForm(
-                          key: _observation,
+                        child: _GamePackReportForm(
+                          key: _report,
                           form: form,
+                          definition: definition,
                           scoutId: widget.scoutId,
                           match: match,
                           team: team,
                           position: widget.position,
-                          release: release,
-                          isLastMatch: next == null,
+                          gamePack: pack,
                           onPreviousMatch: _navigating || previous == null
                               ? null
                               : () => _changeMatch(previous),
                           onNextMatch: _navigating || next == null
                               ? null
                               : () => _changeMatch(next),
-                          training: training,
+                          practice: practice,
                         ),
                       ),
                     ],
@@ -375,81 +472,80 @@ class _GamePackScoutPageState extends ConsumerState<GamePackScoutPage> {
 
   Widget _shell(Widget body) => Scaffold(
     appBar: _appBar(
-      Text(widget.event == trainingEventKey ? 'Training' : 'Scouting'),
+      Text(widget.event == practiceEventKey ? 'Practice' : 'Scouting'),
     ),
     body: body,
   );
 }
 
-class _GamePackObservationForm extends ConsumerStatefulWidget {
-  const _GamePackObservationForm({
+class _GamePackReportForm extends ConsumerStatefulWidget {
+  const _GamePackReportForm({
     required super.key,
     required this.form,
+    required this.definition,
     required this.scoutId,
-    required this.isLastMatch,
     required this.onPreviousMatch,
     required this.onNextMatch,
-    required this.training,
+    required this.practice,
     required this.match,
     required this.team,
     required this.position,
-    required this.release,
+    required this.gamePack,
   });
 
   final GamePackForm form;
+  final GamePackDefinition definition;
   final String? scoutId;
-  final bool isLastMatch;
   final VoidCallback? onPreviousMatch;
   final VoidCallback? onNextMatch;
-  final bool training;
+  final bool practice;
   final CompetitionMatch match;
   final EntityRef<CompetitionTeam>? team;
   final ScoutPosition position;
-  final GamePack release;
+  final GamePack gamePack;
 
   @override
-  ConsumerState<_GamePackObservationForm> createState() =>
-      _GamePackObservationFormState();
+  ConsumerState<_GamePackReportForm> createState() =>
+      _GamePackReportFormState();
 }
 
-class _GamePackObservationFormState
-    extends ConsumerState<_GamePackObservationForm> {
+class _GamePackReportFormState extends ConsumerState<_GamePackReportForm> {
   final _form = GlobalKey<FormState>();
-  late final _grove = ref.read(bearingsGroveProvider);
   late final _store = ref.read(scoutingStoreProvider);
   late final _draftKey = scoutingRecordKey(
-    training: widget.training,
-    pack: widget.release.id,
+    practice: widget.practice,
+    pack: widget.gamePack.id,
     form: widget.form.id,
     match: widget.match.id,
     station: widget.position.posIndex,
     team: widget.team?.id,
     scout: widget.scoutId,
   );
-  late final Json _subject = {
-    'event': widget.match.event.id,
-    'match': widget.match.id,
-    'team': widget.team?.id,
-    'gamePack': widget.release.id,
-    'station': widget.position.posIndex,
-    'form': widget.form.id,
-    'scout': widget.scoutId,
-  };
+  late final ScoutingSubject _subject = ScoutingSubject(
+    event: widget.match.event.id,
+    match: widget.match.id,
+    team: widget.team?.id,
+    gamePack: widget.gamePack.id,
+    station: widget.position.posIndex,
+    form: widget.form.id,
+    scout: widget.scoutId,
+  );
+  late final List<String> _roster =
+      ((widget.position.isRed ? widget.match.red : widget.match.blue)?.teams ??
+              [])
+          .map((team) => team.id)
+          .toList();
   late final _defaults = widget.form.defaults(
-    widget.release.definition.fieldById,
-    roster:
-        ((widget.position.isRed ? widget.match.red : widget.match.blue)
-                    ?.teams ??
-                [])
-            .map((team) => team.id)
-            .toList(),
+    widget.definition.fieldById,
+    roster: _roster,
   );
   Future<void> _writes = Future.value();
   bool _loading = true;
   bool _saving = false;
   bool _draftWriteFailed = false;
+  ScoutingRecord? _record;
   late Map<String, Object?> _answers = Map.of(_defaults);
-  late String _baseline = canonicalJson(_visibleAnswers(_defaults));
+  String? _submittedCanonical;
 
   Json _visibleAnswers(Map<String, Object?> answers) {
     final visible = widget.form.visibleFields(answers);
@@ -459,7 +555,12 @@ class _GamePackObservationFormState
     };
   }
 
-  bool get _changed => canonicalJson(_visibleAnswers(_answers)) != _baseline;
+  bool get _hasSubmitted => _submittedCanonical != null;
+
+  bool get _changed => _submittedCanonical != null
+      ? canonicalJson(_visibleAnswers(_answers)) != _submittedCanonical
+      : canonicalJson(_visibleAnswers(_answers)) !=
+            canonicalJson(_visibleAnswers(_defaults));
 
   String? _error;
 
@@ -469,59 +570,32 @@ class _GamePackObservationFormState
     unawaited(_restore());
   }
 
+  @override
+  void didUpdateWidget(covariant _GamePackReportForm oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.gamePack.id != widget.gamePack.id ||
+        oldWidget.match.id != widget.match.id ||
+        oldWidget.form.id != widget.form.id ||
+        oldWidget.position != widget.position ||
+        oldWidget.scoutId != widget.scoutId ||
+        oldWidget.practice != widget.practice) {
+      unawaited(_restore());
+    }
+  }
+
   Future<void> _restore() async {
     try {
       final local = await _store.read(_draftKey);
-      final previous = local == null
-          ? await _grove.cache.read(_draftKey)
-          : null;
       if (!mounted) return;
-      final answers = (local ?? previous)?['answers'] as Json?;
-      if (answers != null) {
-        _answers = local == null ? {..._defaults, ...answers} : Map.of(answers);
+      _record = local;
+      if (local != null) {
+        _answers = Map.of(local.answers);
+        final baseline = local.ready ?? local.confirmedAnswers;
+        if (baseline != null) {
+          _submittedCanonical = canonicalJson(baseline);
+        }
+        _error = local.error;
       }
-      Json? previousBaseline;
-      if (previous != null) {
-        final baseline = previous['baseline'] as String?;
-        final legacy =
-            previous['saved'] == true || previous['legacySave'] == true;
-        final confirmed = baseline == null
-            ? (legacy ? _visibleAnswers(_answers) : null)
-            : jsonDecode(baseline) as Json;
-        previousBaseline = confirmed;
-        final parent = previous['savedId'] as String?;
-        final pendingId = previous['submissionId'] as String?;
-        final migration = {
-          'head': parent,
-          'confirmedAnswers': confirmed,
-          'legacySave': legacy,
-          if (pendingId != null)
-            'flight': {
-              ..._subject,
-              'id': pendingId,
-              'capturedAt': previous['capturedAt'],
-              'answers': _visibleAnswers(_answers),
-              'supersedes': parent,
-              'reason': parent == null ? null : 'Updated by the scout',
-            },
-        };
-        await _store.save(
-          _draftKey,
-          subject: _subject,
-          answers: _answers,
-          working: _visibleAnswers(_answers),
-          defaults: _visibleAnswers(_defaults),
-          training: widget.training,
-          ready: pendingId == null ? null : _visibleAnswers(_answers),
-          initial: migration,
-        );
-      }
-      _baseline = canonicalJson(
-        local?['ready'] ??
-            local?['confirmedAnswers'] ??
-            previousBaseline ??
-            _visibleAnswers(_defaults),
-      );
     } catch (error) {
       if (mounted) setState(() => _error = 'Could not reopen draft: $error');
     } finally {
@@ -541,19 +615,21 @@ class _GamePackObservationFormState
           answers: answers,
           working: _visibleAnswers(answers),
           defaults: _visibleAnswers(_defaults),
-          training: widget.training,
+          practice: widget.practice,
         )
-        .then(
-          (_) {
-            _draftWriteFailed = false;
-          },
-          onError: (Object error) {
-            _draftWriteFailed = true;
-            if (mounted) {
-              setState(() => _error = 'Could not save draft: $error');
-            }
-          },
-        );
+        .then((_) async {
+          _draftWriteFailed = false;
+          final updated = await _store.read(_draftKey);
+          if (mounted && updated != null) {
+            setState(() => _record = updated);
+          }
+        })
+        .catchError((Object error) {
+          _draftWriteFailed = true;
+          if (mounted) {
+            setState(() => _error = 'Could not save draft: $error');
+          }
+        });
   }
 
   Future<bool> _flushDraft() async {
@@ -563,31 +639,34 @@ class _GamePackObservationFormState
 
   Future<bool> _submit({bool explicit = false}) async {
     if (_loading || _saving) return false;
+
     final answers = _visibleAnswers(_answers);
-    if (!_changed) return _flushDraft();
-    Json? ready;
-    try {
-      widget.release.definition.validateAnswers(
-        answers,
-        formId: widget.form.id,
-      );
-      widget.form.validateRankings(
-        answers,
-        widget.release.definition.fieldById,
-        roster:
-            ((widget.position.isRed ? widget.match.red : widget.match.blue)
-                        ?.teams ??
-                    [])
-                .map((team) => team.id)
-                .toList(),
-      );
-      if (_form.currentState?.validate() == true) ready = answers;
-    } on FormatException catch (error) {
-      if (explicit && mounted) setState(() => _error = error.message);
+    final validForm = _form.currentState?.validate() ?? true;
+    String? validationError;
+    if (!validForm) {
+      validationError = 'Check highlighted fields before submitting.';
+    } else {
+      try {
+        widget.definition.validateAnswers(answers, formId: widget.form.id);
+        widget.form.validateRankings(
+          answers,
+          widget.definition.fieldById,
+          roster: _roster,
+        );
+      } on FormatException catch (error) {
+        validationError = error.message;
+      }
+    }
+
+    if (validationError != null) {
+      if (explicit && mounted) setState(() => _error = validationError);
+      return false;
     }
     if (!mounted) return false;
-    if (explicit && ready == null) return false;
-    setState(() => _saving = true);
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
     try {
       await _writes;
       await _store.save(
@@ -596,12 +675,17 @@ class _GamePackObservationFormState
         answers: _answers,
         working: answers,
         defaults: _visibleAnswers(_defaults),
-        training: widget.training,
-        ready: ready,
+        practice: widget.practice,
+        ready: answers,
+        forceRetry: explicit,
       );
+      final saved = await _store.read(_draftKey);
       _draftWriteFailed = false;
-      if (mounted && ready != null) {
-        setState(() => _baseline = canonicalJson(ready));
+      if (mounted) {
+        setState(() {
+          _record = saved;
+          _submittedCanonical = canonicalJson(answers);
+        });
       }
       return true;
     } catch (error) {
@@ -613,47 +697,87 @@ class _GamePackObservationFormState
   }
 
   @override
-  Widget build(BuildContext context) => _loading
-      ? const Center(
-          child: SizedBox(width: 96, child: LinearProgressIndicator()),
-        )
-      : Form(
-          key: _form,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: GamePackFormView(
-                  fields: widget.release.definition.fieldById,
-                  form: widget.form,
-                  answers: _answers,
-                  onChanged: _saveDraft,
-                  enabled: !_saving,
-                  pageNavigationTrailing: _MatchNavigation(
-                    onPrevious: _saving ? null : widget.onPreviousMatch,
-                    onNext: _saving ? null : widget.onNextMatch,
-                  ),
+  Widget build(BuildContext context) {
+    if (_loading) {
+      return const Center(
+        child: SizedBox(width: 96, child: LinearProgressIndicator()),
+      );
+    }
+    final liveRecord =
+        ref
+            .watch(scoutingRecordsProvider)
+            .value
+            ?.where((r) => r.key == _draftKey)
+            .firstOrNull ??
+        _record;
+    final statusLabel = widget.practice
+        ? (_changed ? 'Draft' : (_hasSubmitted ? 'Practice saved' : 'Practice'))
+        : (liveRecord?.statusLabel ??
+              (_hasSubmitted && !_changed ? 'Queued' : 'Not submitted'));
+    final canSubmit =
+        !_saving && (!_hasSubmitted || _changed || liveRecord?.error != null);
+
+    return Form(
+      key: _form,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              alignment: WrapAlignment.spaceBetween,
+              children: [
+                Chip(
+                  visualDensity: VisualDensity.compact,
+                  label: Text(statusLabel),
                 ),
-              ),
-              if (_error case final error?)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: Text(
-                    error,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                  ),
-                ),
-              if (widget.isLastMatch && _changed)
                 FilledButton.icon(
-                  onPressed: _saving ? null : () => _submit(explicit: true),
-                  icon: const Icon(LucideIcons.check),
-                  label: Text(_saving ? 'Saving…' : 'Save observation'),
+                  onPressed: canSubmit ? () => _submit(explicit: true) : null,
+                  icon: Icon(
+                    _hasSubmitted && !_changed
+                        ? LucideIcons.checkCheck
+                        : LucideIcons.check,
+                  ),
+                  label: Text(
+                    _saving
+                        ? 'Saving…'
+                        : _hasSubmitted && !_changed
+                        ? 'Submitted'
+                        : 'Submit report',
+                  ),
                 ),
-            ],
+              ],
+            ),
           ),
-        );
+          Expanded(
+            child: GamePackFormView(
+              fields: widget.definition.fieldById,
+              form: widget.form,
+              answers: _answers,
+              onChanged: _saveDraft,
+              enabled: !_saving,
+            ),
+          ),
+          if (_error case final error?)
+            Padding(
+              padding: const EdgeInsets.only(top: 8, bottom: 4),
+              child: Text(
+                error,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
+          const Divider(height: 16),
+          _MatchNavigation(
+            onPrevious: _saving ? null : widget.onPreviousMatch,
+            onNext: _saving ? null : widget.onNextMatch,
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _MatchNavigation extends StatelessWidget {
@@ -668,7 +792,7 @@ class _MatchNavigation extends StatelessWidget {
     final scale = MediaQuery.textScalerOf(context).scale(12) / 12;
     final style = OutlinedButton.styleFrom(
       minimumSize: Size(48, 48 + (scale - 1).clamp(0.0, 2.0) * 14),
-      padding: const EdgeInsets.symmetric(horizontal: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 16),
       backgroundColor: colors.surfaceContainerHigh,
       disabledBackgroundColor: colors.surfaceContainerHigh,
       foregroundColor: colors.onSurface,
@@ -678,15 +802,16 @@ class _MatchNavigation extends StatelessWidget {
       textStyle: Theme.of(context).textTheme.labelLarge,
     );
     return Row(
-      mainAxisSize: MainAxisSize.min,
-      spacing: 8,
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      spacing: 12,
       children: [
         Tooltip(
           message: 'Previous Match',
-          child: OutlinedButton(
+          child: OutlinedButton.icon(
             style: style,
             onPressed: onPrevious,
-            child: const Icon(LucideIcons.chevronLeft, size: 18),
+            icon: const Icon(LucideIcons.chevronLeft, size: 18),
+            label: const Text('Previous'),
           ),
         ),
         Tooltip(
@@ -694,18 +819,12 @@ class _MatchNavigation extends StatelessWidget {
           child: OutlinedButton(
             style: style,
             onPressed: onNext,
-            child: Row(
+            child: const Row(
               mainAxisSize: MainAxisSize.min,
-              spacing: 2,
+              spacing: 4,
               children: [
-                Text(
-                  'Next',
-                  style:
-                      (Theme.of(context).textTheme.labelMedium ??
-                              const TextStyle())
-                          .copyWith(fontWeight: FontWeight.w500),
-                ),
-                const Icon(LucideIcons.chevronRight, size: 18),
+                Text('Next'),
+                Icon(LucideIcons.chevronRight, size: 18),
               ],
             ),
           ),

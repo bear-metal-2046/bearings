@@ -37,8 +37,9 @@ class GamePackType {
   factory GamePackType.fromJson(Object? json) => _decode(json, 0);
 
   static GamePackType _decode(Object? json, int depth) {
-    if (depth > 24)
+    if (depth > 24) {
       throw const FormatException('Port type is too deeply nested.');
+    }
     return switch (json) {
       'any' => any,
       'boolean' => boolean,

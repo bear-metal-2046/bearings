@@ -44,7 +44,7 @@ class _AndroidModalHeader extends StatelessWidget {
             Expanded(
               child: Text(
                 title,
-                textAlign: TextAlign.left,
+                textAlign: TextAlign.start,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.titleLarge,

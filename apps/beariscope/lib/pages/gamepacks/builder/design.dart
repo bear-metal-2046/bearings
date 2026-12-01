@@ -12,9 +12,9 @@ class GamePackDesign {
     this.tbaFields = const [],
     this.calculations = const [],
     this.reportChoices = const {},
-    GamePackResults? results,
+    GamePackOutputs? outputs,
   }) : forms = _withScoutForms(forms),
-       results = results ?? GamePackResults();
+       outputs = outputs ?? GamePackOutputs();
 
   final String name;
   final int? season;
@@ -32,8 +32,8 @@ class GamePackDesign {
     validate: false,
   );
   Iterable<String> get resultIds => catalog.fieldRefs.map((ref) => ref.output);
-  final GamePackResults results;
-  List<GamePackTeamCardLayout> get teamCards => results.layouts;
+  final GamePackOutputs outputs;
+  List<GamePackTeamCardLayout> get teamCards => outputs.layouts;
 
   factory GamePackDesign.fromJson(Json json) {
     if (json['formatVersion'] != GamePackDefinition.formatVersion) {
@@ -55,7 +55,7 @@ class GamePackDesign {
               GamePackReportChoice.values.byName(value as String),
             ),
           ),
-      results: GamePackResults.fromJson(json['results'] as Json? ?? const {}),
+      outputs: GamePackOutputs.fromJson(json['outputs'] as Json? ?? const {}),
     );
   }
 
@@ -71,7 +71,7 @@ class GamePackDesign {
       'reportChoices': reportChoices.map(
         (key, value) => MapEntry(key, value.name),
       ),
-    'results': results.toJson(),
+    'outputs': outputs.toJson(),
   };
 
   late final configuredForms = List<GamePackForm>.unmodifiable(
@@ -88,7 +88,7 @@ class GamePackDesign {
     reportChoices: {
       for (final form in configuredForms) form.id: ?reportChoices[form.id],
     },
-    results: results,
+    outputs: outputs,
   );
 
   late final fieldById = {for (final field in fields) field.id: field};
@@ -153,11 +153,11 @@ class GamePackDesign {
                 uses(block.chart?.output.output) ||
                 uses(block.table?.output.output))
               '${layout.kind.label} › ${block.title ?? block.kind.label}',
-      for (final sort in results.sorts)
+      for (final sort in outputs.sorts)
         if (uses(sort.output.output)) 'Sorting & filters › ${sort.label}',
-      for (final filter in results.filters)
+      for (final filter in outputs.filters)
         if (uses(filter.output.output)) 'Sorting & filters › ${filter.label}',
-      for (final sheet in results.sheets)
+      for (final sheet in outputs.sheets)
         if (removedForms.contains(sheet.form) ||
             uses(sheet.table?.output) ||
             sheet.columns.any(
@@ -191,11 +191,11 @@ class GamePackDesign {
     tbaFields: tbaFields ?? this.tbaFields,
     calculations: calculations ?? this.calculations,
     reportChoices: reportChoices ?? this.reportChoices,
-    results: GamePackResults(
+    outputs: GamePackOutputs(
       layouts: teamCards ?? this.teamCards,
-      sorts: sorts ?? results.sorts,
-      filters: filters ?? results.filters,
-      sheets: sheets ?? results.sheets,
+      sorts: sorts ?? outputs.sorts,
+      filters: filters ?? outputs.filters,
+      sheets: sheets ?? outputs.sheets,
     ),
   );
 }
@@ -296,10 +296,8 @@ String gamePackKeyLabel(String key) {
 List<T> replaceAt<T>(List<T> original, int index, T replacement) =>
     [...original]..[index] = replacement;
 
-String gamePackResultLabel(
-  GameGraphOutputRef ref, [
-  GamePackResultInfo? info,
-]) => ref.graph == gamePackFieldNamespace
+String gamePackResultLabel(GamePackResultRef ref, [GamePackResultInfo? info]) =>
+    ref.graph == gamePackFieldNamespace
     ? info?.label ?? gamePackKeyLabel(ref.output)
     : '${gamePackKeyLabel(ref.graph)} › ${gamePackKeyLabel(ref.output)}';
 

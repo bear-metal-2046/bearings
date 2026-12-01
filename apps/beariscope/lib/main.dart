@@ -8,8 +8,14 @@ import 'package:beariscope/pages/auth/welcome_page.dart';
 import 'package:beariscope/pages/device_provisioning/device_provisioning_page.dart';
 import 'package:beariscope/pages/export/export_page.dart';
 import 'package:beariscope/pages/main_view.dart';
+import 'package:beariscope/pages/gamepacks/builder/workspace_page.dart';
 import 'package:beariscope/pages/gamepacks/gamepacks_page.dart';
-import 'package:core/core.dart' show gamePackManagePermission;
+import 'package:core/core.dart'
+    show
+        gamePackManagePermission,
+        gamePackReadPermission,
+        gamePackReportReadPermission,
+        gamePackSubmitPermission;
 import 'package:beariscope/pages/match_lookup/match_lookup_page.dart';
 import 'package:beariscope/pages/picklists/picklist_editor_page.dart';
 import 'package:beariscope/pages/picklists/picklists_create_page.dart';
@@ -20,7 +26,6 @@ import 'package:beariscope/pages/settings/about_settings_page.dart';
 import 'package:beariscope/pages/settings/account_settings_page.dart';
 import 'package:beariscope/pages/settings/advanced_settings_page.dart';
 import 'package:beariscope/pages/settings/appearance_settings_page.dart';
-import 'package:beariscope/pages/settings/notifications_settings_page.dart';
 import 'package:beariscope/pages/settings/practice_settings_page.dart';
 import 'package:beariscope/pages/settings/scout_selection_page.dart';
 import 'package:beariscope/pages/settings/settings_page.dart';
@@ -28,7 +33,6 @@ import 'package:beariscope/pages/settings/team_role_settings_page.dart';
 import 'package:beariscope/pages/team_lookup/team_lookup_page.dart';
 import 'package:beariscope/pages/up_next/match_preview_page.dart';
 import 'package:beariscope/pages/up_next/up_next_page.dart';
-import 'package:beariscope/pages/utilities/utilities_page.dart';
 import 'package:beariscope/pages/flash_cards/flash_cards_page.dart';
 import 'package:beariscope/pages/flash_cards/sharing/flash_card_deep_link.dart';
 import 'package:beariscope/pages/flash_cards/study/flash_card_study_page.dart';
@@ -121,7 +125,7 @@ final routerProvider = Provider<GoRouter>((ref) {
 
   final rootNavigatorKey = GlobalKey<NavigatorState>();
 
-  return GoRouter(
+  final router = GoRouter(
     navigatorKey: rootNavigatorKey,
     initialLocation: '/splash',
     refreshListenable: refreshNotifier,
@@ -146,22 +150,29 @@ final routerProvider = Provider<GoRouter>((ref) {
         routes: [
           GoRoute(
             path: '/gamepacks',
+            redirect: (_, state) =>
+                ref
+                        .read(permissionCheckerProvider)
+                        ?.hasPermission(gamePackReadPermission) ==
+                    true
+                ? null
+                : '/up_next',
             pageBuilder: (_, _) =>
                 const NoTransitionPage(child: GamePacksPage()),
             routes: [
               GoRoute(
-                path: 'editor',
+                path: ':packId',
                 parentNavigatorKey: rootNavigatorKey,
                 redirect: (_, state) =>
-                    state.extra is GamePackWorkspaceRequest &&
-                        ref
-                                .read(permissionCheckerProvider)
-                                ?.hasPermission(gamePackManagePermission) ==
-                            true
+                    ref
+                            .read(permissionCheckerProvider)
+                            ?.hasPermission(gamePackManagePermission) ==
+                        true
                     ? null
                     : '/gamepacks',
-                builder: (_, state) =>
-                    (state.extra! as GamePackWorkspaceRequest).build(),
+                builder: (_, state) => GamePackWorkspacePage(
+                  gamePackId: state.pathParameters['packId']!,
+                ),
               ),
             ],
           ),
@@ -190,6 +201,11 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: '/export',
+            redirect: (_, _) =>
+                ref.read(permissionCheckerProvider)?.canReadGamePackAnalysis ==
+                    true
+                ? null
+                : '/up_next',
             pageBuilder: (_, _) => const NoTransitionPage(child: ExportPage()),
           ),
           GoRoute(
@@ -211,18 +227,30 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: '/scout_audit',
+            redirect: (_, _) =>
+                ref.read(permissionCheckerProvider)?.canReadGamePackAnalysis ==
+                    true
+                ? null
+                : '/up_next',
             pageBuilder: (_, _) =>
                 const NoTransitionPage(child: ScoutAuditPage()),
           ),
           GoRoute(
             path: '/pits_scouting',
+            redirect: (_, _) {
+              final permissions = ref.read(permissionCheckerProvider);
+              final canOpen =
+                  permissions?.hasPermission(gamePackReadPermission) == true &&
+                  (permissions?.hasPermission(gamePackSubmitPermission) ==
+                          true ||
+                      permissions?.hasPermission(
+                            gamePackReportReadPermission,
+                          ) ==
+                          true);
+              return canOpen ? null : '/up_next';
+            },
             pageBuilder: (_, _) =>
                 const NoTransitionPage(child: PitsScoutingHomePage()),
-          ),
-          GoRoute(
-            path: '/utilities',
-            pageBuilder: (_, _) =>
-                const NoTransitionPage(child: UtilitiesPage()),
           ),
           GoRoute(
             path: '/flash_cards',
@@ -281,10 +309,6 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: 'account',
             builder: (_, _) => const AccountSettingsPage(),
-          ),
-          GoRoute(
-            path: 'notifications',
-            builder: (_, _) => const NotificationsSettingsPage(),
           ),
           GoRoute(
             path: 'appearance',
@@ -415,6 +439,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       return null;
     },
   );
+  ref.onDispose(() {
+    refreshNotifier.dispose();
+    router.dispose();
+  });
+  return router;
 });
 
 class _FlashCardDeckImportLink extends StatefulWidget {

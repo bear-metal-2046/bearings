@@ -1,16 +1,14 @@
+import 'package:beariscope/pages/gamepacks/gamepack_displays.dart';
 import 'package:core/core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:services/providers/gamepack_analysis_provider.dart';
-import 'package:ui/widgets/bearings_card.dart';
-import 'package:ui/widgets/bearings_spinner.dart';
-import 'package:ui/widgets/bearings_status_view.dart';
+import 'package:services/providers/grove_provider.dart';
+import 'package:ui/ui.dart';
 
-import 'gamepack_displays.dart';
-
-class GamePackTeamObservations extends ConsumerWidget {
-  const GamePackTeamObservations({
+class GamePackTeamReports extends ConsumerWidget {
+  const GamePackTeamReports({
     super.key,
     required this.event,
     required this.team,
@@ -34,23 +32,31 @@ class GamePackTeamObservations extends ConsumerWidget {
       ))
         form.id: form,
     };
+    final scouts = ref.watch(scoutRosterProvider).value ?? const <Scout>[];
+    final scoutNames = {for (final scout in scouts) scout.uuid: scout.name};
     return ref
-        .watch(activeGamePackObservationsProvider(event))
+        .watch(activeGamePackReportsProvider(event))
         .when(
           loading: () => const Center(child: BearingsSpinner()),
           error: (error, _) => BearingsStatusView(
             icon: LucideIcons.circleAlert,
-            title: 'Observations unavailable',
+            title: 'Reports unavailable',
             subtitle: '$error',
           ),
           data: (active) {
+            final matching =
+                active
+                    .where(
+                      (row) =>
+                          row.team?.id == team &&
+                          row.gamePack.id == release.id &&
+                          forms.containsKey(row.formId),
+                    )
+                    .toList()
+                  ..sort((a, b) => b.capturedAt.compareTo(a.capturedAt));
             final cards = <Widget>[];
-            for (final row in active) {
-              if (row.team?.id != team || row.gamePack.id != release.id) {
-                continue;
-              }
-              final form = forms[row.formId];
-              if (form == null) continue;
+            for (final row in matching) {
+              final form = forms[row.formId]!;
               final noteFields =
                   notesOnly &&
                       (form.kind == GamePackFormKind.match ||
@@ -72,17 +78,20 @@ class GamePackTeamObservations extends ConsumerWidget {
                 continue;
               }
               cards.add(
-                GamePackObservationCard(
-                  observation: row,
+                GamePackReportCard(
+                  report: row,
                   release: release,
                   fields: noteFields,
+                  scoutName: row.scout == null
+                      ? null
+                      : scoutNames[row.scout!.id],
                 ),
               );
             }
             if (cards.isEmpty) {
-              return BearingsStatusView(
+              return const BearingsStatusView(
                 icon: LucideIcons.fileText,
-                title: 'No observations recorded',
+                title: 'No reports recorded',
               );
             }
             return BearingsCardList(children: cards);
@@ -91,23 +100,25 @@ class GamePackTeamObservations extends ConsumerWidget {
   }
 }
 
-class GamePackObservationCard extends StatelessWidget {
-  const GamePackObservationCard({
+class GamePackReportCard extends StatelessWidget {
+  const GamePackReportCard({
     super.key,
-    required this.observation,
+    required this.report,
     required this.release,
     this.fields,
     this.actions = const [],
+    this.scoutName,
   });
 
-  final GamePackObservation observation;
+  final GamePackReport report;
   final GamePack release;
   final Set<String>? fields;
   final List<Widget> actions;
+  final String? scoutName;
 
   @override
   Widget build(BuildContext context) {
-    final row = observation;
+    final row = report;
     final definition = release.definition;
     final form = definition.formById(row.formId);
     final values = row.isRetraction
@@ -122,12 +133,14 @@ class GamePackObservationCard extends StatelessWidget {
         title: Text(
           [
             form.label,
-            if (row.match != null) row.match!.id,
-            if (row.team != null) row.team!.id,
+            if (row.match != null) formatGamePackMatchKey(row.match!.id),
+            if (row.team != null)
+              'Team ${row.team!.id.replaceFirst('frc', '')}',
           ].join(' · '),
         ),
         subtitle: Text(
           [
+            if (scoutName != null && scoutName!.isNotEmpty) scoutName!,
             if (row.isRetraction)
               'Retracted'
             else if (row.supersedes != null)

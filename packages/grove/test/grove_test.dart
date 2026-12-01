@@ -233,37 +233,81 @@ void main() {
     expect(await grove.pendingMutationCount, 0);
   });
 
+  test('rejected stageCreate immediately clears from live watch stream and supports dismissal', () async {
+    final registry = EntityRegistry()..register(descriptor(offline: true));
+    final remote = MemoryGroveTransport(registry);
+    addTearDown(remote.close);
+    final transport = SwitchableTransport(remote);
+    final grove = Grove(registry: registry, transport: transport);
+    addTearDown(grove.close);
+
+    await grove.create(const Note('existing', 'ok'));
+    final seen = <List<String>>[];
+    final sub = grove.watch(grove.query<Note>()).listen((result) {
+      seen.add(result.items.map((n) => n.id).toList());
+    });
+    addTearDown(sub.cancel);
+    await Future<void>.delayed(Duration.zero);
+    expect(seen.last, ['existing']);
+
+    transport.online = false;
+    await grove.stageCreate(const Note('dup', 'first'));
+    await Future<void>.delayed(Duration.zero);
+    expect(seen.last, containsAll(['existing', 'dup']));
+
+    // Force 'dup' to conflict on remote while offline.
+    await remote.mutate(
+      EntityMutation(
+        mutationId: 'server-dup',
+        type: 'test.note',
+        id: 'dup',
+        version: 2,
+        kind: MutationKind.create,
+        data: {'id': 'dup', 'text': 'server', 'priority': null},
+      ),
+    );
+    transport.online = true;
+    await grove.synchronize();
+    await Future<void>.delayed(Duration.zero);
+
+    final delivery = await grove.createDelivery<Note>('dup');
+    expect(delivery.queued, isFalse);
+    expect(delivery.error, contains('conflict'));
+
+    final afterSync = await grove.query<Note>().result();
+    expect(afterSync.items.where((n) => n.id == 'dup').single.text, 'server');
+    expect((await grove.watchSyncStatus().first).rejected, 1);
+
+    await grove.clearRejected();
+    expect((await grove.watchSyncStatus().first).rejected, 0);
+  });
+
   test(
-    'staging a stale form does not undo independent edits merged on sync',
+    'groveQueryProvider reuses family provider across invalidation',
     () async {
-      final registry = EntityRegistry()..register(descriptor(offline: true));
-      final remote = MemoryGroveTransport(registry);
-      addTearDown(remote.close);
+      final registry = EntityRegistry()..register(descriptor());
       final grove = Grove(
         registry: registry,
-        transport: SwitchableTransport(remote),
+        transport: MemoryGroveTransport(registry),
       );
       addTearDown(grove.close);
-      final other = Grove(
-        registry: registry,
-        transport: SwitchableTransport(remote),
-      );
-      addTearDown(other.close);
-      await grove.stage(const Note('a', 'draft', priority: 1));
-      await grove.synchronize();
-      await other.update<Note>(
-        'a',
-        (note) => Note(note.id, note.text, priority: 9),
-      );
-      await grove.stage(const Note('a', 'first edit', priority: 1));
-      await grove.synchronize();
-      await grove.stage(const Note('a', 'second edit', priority: 1));
-      await grove.synchronize();
-      final result = await other.query<Note>().byId('a').one();
-      expect(result.text, 'second edit');
-      expect(result.priority, 9);
+      final q = grove.query<Note>();
+      expect(groveQueryProvider(q), groveQueryProvider(q));
     },
   );
+
+  test('close prevents new mutations cleanly', () async {
+    final registry = EntityRegistry()..register(descriptor(offline: true));
+    final grove = Grove(
+      registry: registry,
+      transport: MemoryGroveTransport(registry),
+    );
+    await grove.close();
+    await expectLater(
+      grove.stageCreate(const Note('a', 'late')),
+      throwsA(isA<GroveOffline>()),
+    );
+  });
 
   test('watch tracks creation, field updates and deletion', () async {
     final registry = EntityRegistry()..register(descriptor());

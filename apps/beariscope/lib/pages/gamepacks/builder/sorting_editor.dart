@@ -53,9 +53,9 @@ class _GamePackSortingEditorState extends State<GamePackSortingEditor> {
     );
     if (!mounted || result == null) return;
     final ids = [
-      ...widget.design.results.sorts.map((value) => value.id),
-      ...widget.design.results.filters.map((value) => value.id),
-      ...widget.design.results.sheets.map((value) => value.id),
+      ...widget.design.outputs.sorts.map((value) => value.id),
+      ...widget.design.outputs.filters.map((value) => value.id),
+      ...widget.design.outputs.sheets.map((value) => value.id),
     ];
     final id =
         sort?.id ??
@@ -72,7 +72,7 @@ class _GamePackSortingEditorState extends State<GamePackSortingEditor> {
       widget.onChanged(
         widget.design.copyWith(
           filters: [
-            for (final prior in widget.design.results.filters)
+            for (final prior in widget.design.outputs.filters)
               if (prior.id == id) rule else prior,
             if (existing == null) rule,
           ],
@@ -89,7 +89,7 @@ class _GamePackSortingEditorState extends State<GamePackSortingEditor> {
       widget.onChanged(
         widget.design.copyWith(
           sorts: [
-            for (final prior in widget.design.results.sorts)
+            for (final prior in widget.design.outputs.sorts)
               if (prior.id == id) item else prior,
             if (sort == null) item,
           ],
@@ -99,12 +99,28 @@ class _GamePackSortingEditorState extends State<GamePackSortingEditor> {
     }
   }
 
+  Future<bool> _confirmRemove(String label) async =>
+      await BearingsAlertDialog.show<bool>(
+        context: context,
+        title: 'Remove $label?',
+        message: 'This option will no longer appear in team lists.',
+        actions: const [
+          BearingsAlertAction(label: 'Cancel', result: false),
+          BearingsAlertAction(
+            label: 'Remove',
+            result: true,
+            role: BearingsAlertActionRole.destructive,
+          ),
+        ],
+      ) ??
+      false;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final design = widget.design;
-    final sorts = design.results.sorts;
-    final filters = design.results.filters;
+    final sorts = design.outputs.sorts;
+    final filters = design.outputs.filters;
     final hasRules = sorts.isNotEmpty || filters.isNotEmpty;
     final session = widget.fixture.analysisFor(design);
     final selected = sorts.where((sort) => sort.id == _sortId).firstOrNull;
@@ -135,7 +151,7 @@ class _GamePackSortingEditorState extends State<GamePackSortingEditor> {
       return bySort == 0 ? number(a).compareTo(number(b)) : bySort;
     });
 
-    bool matches(String label, GameGraphOutputRef output) {
+    bool matches(String label, GamePackResultRef output) {
       final source = design.catalog.tryInfo(output);
       return matchesGamePackSearch(
         '$label ${source?.label ?? output.output}',
@@ -192,13 +208,16 @@ class _GamePackSortingEditorState extends State<GamePackSortingEditor> {
             trailing: IconButton(
               tooltip: 'Remove ${sort.label}',
               icon: const Icon(LucideIcons.trash2, size: 17),
-              onPressed: () => widget.onChanged(
-                design.copyWith(
-                  sorts: design.results.sorts
-                      .where((item) => item.id != sort.id)
-                      .toList(),
-                ),
-              ),
+              onPressed: () async {
+                if (!await _confirmRemove(sort.label)) return;
+                widget.onChanged(
+                  design.copyWith(
+                    sorts: design.outputs.sorts
+                        .where((item) => item.id != sort.id)
+                        .toList(),
+                  ),
+                );
+              },
             ),
           ),
         const Divider(),
@@ -228,13 +247,16 @@ class _GamePackSortingEditorState extends State<GamePackSortingEditor> {
             trailing: IconButton(
               tooltip: 'Remove ${rule.label}',
               icon: const Icon(LucideIcons.trash2, size: 17),
-              onPressed: () => widget.onChanged(
-                design.copyWith(
-                  filters: design.results.filters
-                      .where((item) => item.id != rule.id)
-                      .toList(),
-                ),
-              ),
+              onPressed: () async {
+                if (!await _confirmRemove(rule.label)) return;
+                widget.onChanged(
+                  design.copyWith(
+                    filters: design.outputs.filters
+                        .where((item) => item.id != rule.id)
+                        .toList(),
+                  ),
+                );
+              },
             ),
           ),
       ],
@@ -403,7 +425,7 @@ class _GamePackSortingEditorState extends State<GamePackSortingEditor> {
 
 typedef _TeamRuleDraft = ({
   String label,
-  GameGraphOutputRef output,
+  GamePackResultRef output,
   GamePackFilterTest test,
   Object? value,
   bool ascending,
@@ -420,7 +442,7 @@ class _RuleEditor extends StatefulWidget {
   });
   final bool filter;
   final GamePackDesign design;
-  final GameGraphOutputRef? output;
+  final GamePackResultRef? output;
   final String? label;
   final bool ascending;
   final GamePackTeamFilter? rule;
@@ -430,7 +452,7 @@ class _RuleEditor extends StatefulWidget {
 
 class _RuleEditorState extends State<_RuleEditor> {
   late final _name = TextEditingController(text: widget.label ?? '');
-  late GameGraphOutputRef? _output = widget.output;
+  late GamePackResultRef? _output = widget.output;
   late GamePackFilterTest _test =
       widget.rule?.test ?? GamePackFilterTest.reported;
   late String _operand = widget.rule?.value?.toString() ?? '';
@@ -484,13 +506,18 @@ class _RuleEditorState extends State<_RuleEditor> {
             : null,
       _ => _operand.trim().isEmpty ? null : _operand.trim(),
     };
-    final ready =
-        label.isNotEmpty &&
-        label.length <= 80 &&
-        info != null &&
-        (!widget.filter ||
-            !_test.needsValue ||
-            value != null && type!.acceptsValue(GamePackValue.of(value)));
+    final invalidReason = info == null
+        ? 'Choose a field above to continue.'
+        : label.isEmpty
+        ? 'Enter a menu label.'
+        : label.length > 80
+        ? 'Menu label cannot exceed 80 characters.'
+        : (widget.filter &&
+              _test.needsValue &&
+              (value == null || !type!.acceptsValue(GamePackValue.of(value))))
+        ? 'Enter a valid comparison value.'
+        : null;
+    final ready = invalidReason == null;
     return BearingsModal(
       title: widget.filter ? 'Team filter' : 'Team sort',
       actions: const [],
@@ -575,6 +602,13 @@ class _RuleEditorState extends State<_RuleEditor> {
                     : null,
                 onChanged: (value) => setState(() => _operand = value),
               ),
+          if (invalidReason != null)
+            Text(
+              invalidReason,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
         ],
       ),
     );

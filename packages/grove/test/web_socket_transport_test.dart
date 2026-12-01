@@ -132,4 +132,68 @@ void main() {
     expect(transport.connectionState, GroveConnectionState.connected);
     expect(connections, 1);
   });
+
+  test(
+    'mid-session unauthenticated error refreshes token and reconnects',
+    () async {
+      var tokens = <String>[];
+      final uri = await _server((socket, message) {
+        if (message['op'] == 'authenticate') {
+          tokens.add(message['token'] as String);
+          _reply(socket, {'op': 'ready', 'heartbeat': true});
+        } else if (message['op'] == 'query') {
+          if (tokens.last == 'initial') {
+            _reply(socket, {
+              'op': 'error',
+              'id': message['id'],
+              'code': 'unauthenticated',
+              'message': 'Expired',
+            });
+          } else {
+            _reply(socket, {
+              'op': 'result',
+              'id': message['id'],
+              'result': {'records': <Json>[], 'revision': 1},
+            });
+          }
+        }
+      });
+      var refreshes = 0;
+      final transport = WebSocketGroveTransport(
+        uri: uri,
+        accessToken: () async => 'initial',
+        refreshAccessToken: () async {
+          refreshes++;
+          return 'refreshed';
+        },
+        reconnectDelay: const Duration(milliseconds: 10),
+      );
+      addTearDown(transport.close);
+      await transport.connect();
+      await expectLater(
+        transport.fetch(QueryDescription(type: 'sample')),
+        throwsA(isA<GroveException>()),
+      );
+      await transport
+          .watchConnection()
+          .firstWhere((state) => state == GroveConnectionState.connected)
+          .timeout(const Duration(seconds: 2));
+      final result = await transport.fetch(QueryDescription(type: 'sample'));
+      expect(result.revision, 1);
+      expect(refreshes, 1);
+    },
+  );
+
+  test('watch and watchPresence close cleanly after transport close', () async {
+    final transport = WebSocketGroveTransport(
+      uri: Uri.parse('ws://127.0.0.1:1'),
+      accessToken: () async => 'token',
+    );
+    await transport.close();
+    await expectLater(
+      transport.watch(QueryDescription(type: 'sample')),
+      emitsError(isA<GroveOffline>()),
+    );
+    await expectLater(transport.watchPresence('sample', '1'), emitsDone);
+  });
 }

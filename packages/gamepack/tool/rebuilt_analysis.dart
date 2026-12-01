@@ -9,17 +9,17 @@ const rebuiltRankings = [
   ('mechanical_stability', 'Mechanical Stability'),
 ];
 
-GameGraphOutputRef _scout(String field) =>
+GamePackResultRef _scout(String field) =>
     gamePackFieldRef(gamePackScoutFieldId('match', field));
-GameGraphOutputRef _pit(String field) =>
+GamePackResultRef _pit(String field) =>
     gamePackFieldRef(gamePackScoutFieldId('pit', field));
-GameGraphOutputRef _strategy(String field) =>
+GamePackResultRef _strategy(String field) =>
     gamePackFieldRef(gamePackScoutFieldId('strategy', field));
 
 ({
   List<GamePackTbaField> tbaFields,
   List<GamePackCalculation> calculations,
-  GamePackResults results,
+  GamePackOutputs outputs,
 })
 buildRebuiltAnalysis(List<GamePackField> fields, List<GamePackForm> forms) {
   const event = GamePackGrain.event;
@@ -61,7 +61,7 @@ buildRebuiltAnalysis(List<GamePackField> fields, List<GamePackForm> forms) {
       ),
   ];
 
-  GameGraphOutputRef field(String id) => gamePackFieldRef(id);
+  GamePackResultRef field(String id) => gamePackFieldRef(id);
   void sort(String id, String label) {
     sorts.add(GamePackTeamSort(id: id, label: label, output: field(id)));
   }
@@ -70,11 +70,11 @@ buildRebuiltAnalysis(List<GamePackField> fields, List<GamePackForm> forms) {
     GamePackWorksheetColumn(id: id, heading: label, output: field(id)),
   );
 
-  GameGraphOutputRef recipe(
+  GamePackResultRef recipe(
     String id,
     String label,
     GamePackRecipe operation,
-    Map<String, GameGraphOutputRef> inputs, {
+    Map<String, GamePackResultRef> inputs, {
     GamePackGrain grain = team,
     GamePackGrain? rowGrain,
     bool missingAsZero = false,
@@ -97,11 +97,11 @@ buildRebuiltAnalysis(List<GamePackField> fields, List<GamePackForm> forms) {
     return field(id);
   }
 
-  GameGraphOutputRef aggregate(
+  GamePackResultRef aggregate(
     String id,
     String label,
     GamePackRecipe operation,
-    GameGraphOutputRef source, {
+    GamePackResultRef source, {
     GamePackGrain grain = team,
     bool missingAsZero = false,
   }) => recipe(
@@ -121,7 +121,7 @@ buildRebuiltAnalysis(List<GamePackField> fields, List<GamePackForm> forms) {
     ('poached', 'Avg Fuel Poached', 'tele_fuel_poached', null),
   ];
 
-  final fuelSources = <String, GameGraphOutputRef>{};
+  final fuelSources = <String, GamePackResultRef>{};
   for (final (id, label, input, phase) in fuelStats) {
     final scouted = _scout(input);
     final source = phase == null
@@ -360,7 +360,7 @@ buildRebuiltAnalysis(List<GamePackField> fields, List<GamePackForm> forms) {
   recipe('latest_note', 'Latest note', GamePackRecipe.latestNote, {
     'match': _scout('endgame_notes'),
     'pit': _pit('pit_notes'),
-    'team_note': gamePackFieldRef('observation.observation_note'),
+    'team_note': gamePackFieldRef('notes.field_note'),
   });
   recipe(
     'trench',
@@ -428,7 +428,7 @@ buildRebuiltAnalysis(List<GamePackField> fields, List<GamePackForm> forms) {
   return (
     tbaFields: tbaFields,
     calculations: calculation,
-    results: GamePackResults(
+    outputs: GamePackOutputs(
       layouts: _rebuiltCardLayouts(
         extraStats: summaries,
         pitFields: fields.where(
@@ -462,7 +462,7 @@ buildRebuiltAnalysis(List<GamePackField> fields, List<GamePackForm> forms) {
             ])
               metadata(info),
             GamePackWorksheetColumn(
-              id: 'observation_id',
+              id: 'report_id',
               heading: 'Report ID',
               output: field('report_id'),
             ),

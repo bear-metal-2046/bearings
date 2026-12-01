@@ -94,19 +94,24 @@ void main() {
       );
       var store = open();
 
-      Future<void> save(String match, int count, {bool complete = true}) {
+      Future<void> save(
+        String match,
+        int count, {
+        bool complete = true,
+        bool practice = false,
+      }) {
         final answers = {'count': count};
         return store.save(
           match,
-          subject: {
-            'event': 'event',
-            'match': match,
-            'gamePack': 'pack',
-            'station': 0,
-            'form': 'match',
-          },
+          subject: ScoutingSubject(
+            event: 'event',
+            match: match,
+            gamePack: 'pack',
+            station: 0,
+            form: 'match',
+          ),
           answers: answers,
-          training: false,
+          practice: practice,
           working: answers,
           defaults: const {'count': 0},
           ready: complete ? answers : null,
@@ -118,26 +123,30 @@ void main() {
         await save('one', 2);
         await save('one', 3);
         await save('draft', 4, complete: false);
+        await save('practice-entry', 9, practice: true);
+        await box.put('corrupt-entry', '{not valid json');
         expect(await grove.pendingMutationCount, 0);
 
         store.close();
         await box.close();
         box = await hive.openBox<String>(scoutingBoxName);
         store = open();
-        expect((await store.read('draft'))?['answers'], {'count': 4});
-        expect(isScoutingDraft((await store.read('draft'))!), isTrue);
+        expect((await store.read('draft'))?.answers, {'count': 4});
+        expect((await store.read('draft'))?.isDraft, isTrue);
         final beforeReconnect = (await store.read('one'))!;
-        expect(beforeReconnect['flight'], isNull);
+        expect(beforeReconnect.flight, isNull);
 
         transport.pause = Completer<void>();
         transport.setOnline(true);
         await eventually(
           'The first upload did not start',
-          () => transport.attempted.length == 1,
+          () => transport.attempted.isNotEmpty,
         );
-        final first = transport.attempted.single;
+        final first = transport.attempted.firstWhere(
+          (item) => item.data?['match'] == 'one',
+        );
         expect(first.data?['answers'], {'count': 3});
-        expect(first.data?['capturedAt'], beforeReconnect['approvedAt']);
+        expect(first.data?['capturedAt'], beforeReconnect.approvedAt);
 
         // These operations must finish even while Grove awaits the first reply.
         await save('one', 5).timeout(const Duration(seconds: 1));
@@ -150,16 +159,16 @@ void main() {
 
         await eventually(
           'The unrelated upload was not confirmed',
-          () async => (await store.read('other'))?['head'] != null,
+          () async => (await store.read('other'))?.head != null,
         );
         await eventually(
           'The in-flight edit did not become a revision',
           () async =>
-              (await store.read('one'))?['confirmedAnswers']?['count'] == 5,
+              (await store.read('one'))?.confirmedAnswers?['count'] == 5,
         );
-        expect((await store.read('bad'))?['error'], contains('Invalid count'));
-        expect((await store.read('bad'))?['answers'], {'count': -1});
-        expect(isScoutingDraft((await store.read('draft'))!), isTrue);
+        expect((await store.read('bad'))?.error, contains('Invalid count'));
+        expect((await store.read('bad'))?.answers, {'count': -1});
+        expect((await store.read('draft'))?.isDraft, isTrue);
 
         final uploads = transport.attempted
             .where((item) => item.data?['match'] == 'one')
@@ -180,7 +189,7 @@ void main() {
         await eventually(
           'The offline revision was not confirmed after reconnect',
           () async =>
-              (await store.read('one'))?['confirmedAnswers']?['count'] == 8,
+              (await store.read('one'))?.confirmedAnswers?['count'] == 8,
         );
         final latest = transport.attempted.last;
         expect(latest.data?['supersedes'], confirmedHead);
@@ -188,6 +197,19 @@ void main() {
           transport.attempted.where((item) => item.data?['match'] == 'one'),
           hasLength(4),
         );
+
+        await save('defaults', 0);
+        await eventually(
+          'The default-valued upload was not confirmed',
+          () async =>
+              (await store.read('defaults'))?.confirmedAnswers?['count'] == 0,
+        );
+        await store.discardRecord('bad');
+        expect(await store.read('bad'), isNull);
+        final cleared = await store.clearSyncedAndPractice();
+        expect(cleared, greaterThanOrEqualTo(3));
+        expect((await store.read('draft'))?.isDraft, isTrue);
+        expect(await store.read('practice-entry'), isNull);
       } finally {
         if (transport.pause case final pause?) pause.complete();
         store.close();

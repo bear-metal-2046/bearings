@@ -4,7 +4,7 @@ import 'package:core/core.dart'
 export 'package:core/core.dart' show Scout, ScoutPosition;
 
 /// Local-only event key used to isolate practice records from real events.
-const trainingEventKey = practiceGamePackKey;
+const practiceEventKey = practiceGamePackKey;
 
 /// The selected event is kept in preferences for offline startup.
 class ScoutingEventSelection {

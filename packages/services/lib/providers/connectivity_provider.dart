@@ -13,7 +13,18 @@ String _apiUrl(String url) {
   return base.endsWith('/api') ? base : '$base/api';
 }
 
-enum HoneycombEndpointMode { azure, cloudflare, custom }
+bool isValidCustomHoneycombUrl(String raw) {
+  final parsed = Uri.tryParse(raw.trim());
+  if (parsed == null || parsed.host.isEmpty) return false;
+  if (parsed.scheme == 'https') return true;
+  if (parsed.scheme == 'http') {
+    final host = parsed.host.toLowerCase();
+    return host == 'localhost' || host == '127.0.0.1' || host == '::1';
+  }
+  return false;
+}
+
+enum HoneycombEndpointMode { azure, custom }
 
 class HoneycombEndpointSelection {
   final HoneycombEndpointMode mode;
@@ -29,12 +40,9 @@ class HoneycombEndpointSelection {
     switch (mode) {
       case HoneycombEndpointMode.azure:
         return _apiUrl(_primaryHoneycombUrl);
-      case HoneycombEndpointMode.cloudflare:
-        return 'https://honeycomb.bearings.workers.dev/api';
       case HoneycombEndpointMode.custom:
         final url = customUrl?.trim();
-        if (url == null || url.isEmpty) {
-          // fallback to azure if custom is invalid
+        if (url == null || url.isEmpty || !isValidCustomHoneycombUrl(url)) {
           return _apiUrl(_primaryHoneycombUrl);
         }
         return _apiUrl(url);
@@ -48,10 +56,8 @@ const _endpointCustomUrlKey = 'honeycomb_endpoint_custom_url';
 @Riverpod(keepAlive: true)
 class HoneycombEndpointPreference extends _$HoneycombEndpointPreference {
   @override
-  HoneycombEndpointSelection build() {
-    // Synchronously return default, then async load will update
-    return const HoneycombEndpointSelection.azure();
-  }
+  HoneycombEndpointSelection build() =>
+      const HoneycombEndpointSelection.azure();
 
   Future<void> initialize() async {
     final prefs = await SharedPreferences.getInstance();
@@ -75,26 +81,18 @@ class HoneycombEndpointPreference extends _$HoneycombEndpointPreference {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_endpointModeKey, mode.name);
 
-    if (customUrl != null && customUrl.trim().isNotEmpty) {
-      await prefs.setString(_endpointCustomUrlKey, customUrl.trim());
+    final trimmed = customUrl?.trim();
+    if (trimmed != null && trimmed.isNotEmpty) {
+      await prefs.setString(_endpointCustomUrlKey, trimmed);
     } else {
       await prefs.remove(_endpointCustomUrlKey);
     }
 
-    state = HoneycombEndpointSelection(
-      mode: mode,
-      customUrl: customUrl?.trim(),
-    );
+    state = HoneycombEndpointSelection(mode: mode, customUrl: trimmed);
   }
-
-  Future<void> setBest() => setSelection(HoneycombEndpointMode.azure);
 
   Future<void> setAzure() => setSelection(HoneycombEndpointMode.azure);
 
-  Future<void> setCloudflare() =>
-      setSelection(HoneycombEndpointMode.cloudflare);
-
-  Future<void> setCustomUrl(String? value) {
-    return setSelection(HoneycombEndpointMode.custom, customUrl: value);
-  }
+  Future<void> setCustomUrl(String? value) =>
+      setSelection(HoneycombEndpointMode.custom, customUrl: value);
 }

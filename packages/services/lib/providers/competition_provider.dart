@@ -129,14 +129,9 @@ final competitionMediaProvider = Provider.autoDispose
     });
 
 final _historicalMatchesProvider = FutureProvider.autoDispose
-    .family<QueryResult<CompetitionMatch>, String>((ref, event) async {
-      final result = await ref.watch(competitionProvider).matchResults(event);
-      if (ref.mounted) {
-        final timer = Timer(const Duration(minutes: 1), ref.invalidateSelf);
-        ref.onDispose(timer.cancel);
-      }
-      return result;
-    });
+    .family<QueryResult<CompetitionMatch>, String>(
+      (ref, event) => ref.watch(competitionProvider).matchResults(event),
+    );
 
 final _historicalTeamsProvider = FutureProvider.autoDispose
     .family<QueryResult<CompetitionTeam>, String>(

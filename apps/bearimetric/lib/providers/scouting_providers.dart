@@ -55,10 +55,10 @@ final practiceScheduleProvider = Provider.autoDispose<AsyncValue<String?>>((
 
 @Riverpod(keepAlive: true)
 AsyncValue<List<CompetitionMatch>> matches(Ref ref, String eventKey) {
-  if (eventKey == trainingEventKey) {
+  if (eventKey == practiceEventKey) {
     return ref.watch(practiceScheduleProvider).flatMap((event) {
       if (event == null) {
-        throw StateError('No event is available for training schedules');
+        throw StateError('No event is available for practice schedules');
       }
       return ref.watch(matchesProvider(event));
     });

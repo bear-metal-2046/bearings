@@ -21,17 +21,15 @@ class _CurrentEvent extends CurrentEvent {
   String build() => '2026test';
 }
 
-class _ObservationCount extends ConsumerWidget {
-  const _ObservationCount();
+class _ReportCount extends ConsumerWidget {
+  const _ReportCount();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final reports = ref
-        .watch(
-          gamePackObservationHistoryProvider(ref.watch(currentEventProvider)),
-        )
+        .watch(gamePackReportHistoryProvider(ref.watch(currentEventProvider)))
         .whenData((result) => result.requireAvailable().items);
-    return Text('Observations: ${reports.asData?.value.length ?? 'loading'}');
+    return Text('Reports: ${reports.asData?.value.length ?? 'loading'}');
   }
 }
 
@@ -135,18 +133,18 @@ void main() {
             container: container,
             child: const Directionality(
               textDirection: TextDirection.ltr,
-              child: _ObservationCount(),
+              child: _ReportCount(),
             ),
           ),
         );
         await waitForValue(
           container,
-          gamePackObservationHistoryProvider('2026test'),
+          gamePackReportHistoryProvider('2026test'),
         );
         await tester.pump();
-        expect(find.text('Observations: 0'), findsOneWidget);
-        final observation = GamePackObservation(
-          id: 'server-observation',
+        expect(find.text('Reports: 0'), findsOneWidget);
+        final report = GamePackReport(
+          id: 'server-report',
           gamePack: const EntityRef('pack'),
           event: const EntityRef('2026test'),
           capturedAt: DateTime.utc(2026),
@@ -155,20 +153,20 @@ void main() {
         store.mutate(
           EntityMutation(
             mutationId: 'server-create',
-            type: gamePackObservationEntity.type,
-            id: observation.id,
-            version: gamePackObservationEntity.version,
+            type: gamePackReportEntity.type,
+            id: report.id,
+            version: gamePackReportEntity.version,
             kind: MutationKind.create,
-            data: gamePackObservationEntity.encode(observation),
+            data: gamePackReportEntity.encode(report),
           ),
           'server',
         );
         for (var i = 0; i < 40; i++) {
           await Future<void>.delayed(const Duration(milliseconds: 10));
           await tester.pump();
-          if (find.text('Observations: 1').evaluate().isNotEmpty) break;
+          if (find.text('Reports: 1').evaluate().isNotEmpty) break;
         }
-        expect(find.text('Observations: 1'), findsOneWidget);
+        expect(find.text('Reports: 1'), findsOneWidget);
       });
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());

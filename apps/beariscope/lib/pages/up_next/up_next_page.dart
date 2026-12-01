@@ -187,12 +187,14 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
           mode: LaunchMode.externalApplication,
         );
       case _EventAction.openFrcEvents:
-        launchUrl(
-          Uri.parse(
-            'https://frc-events.firstinspires.org/${eventKey.substring(0, 4)}/${eventKey.substring(4)}',
-          ),
-          mode: LaunchMode.externalApplication,
-        );
+        final year = eventKey.length >= 4 ? eventKey.substring(0, 4) : '';
+        final code = eventKey.length > 4 ? eventKey.substring(4) : '';
+        if (year.isNotEmpty && code.isNotEmpty) {
+          launchUrl(
+            Uri.parse('https://frc-events.firstinspires.org/$year/$code'),
+            mode: LaunchMode.externalApplication,
+          );
+        }
     }
   }
 }

@@ -20,9 +20,9 @@ void main() {
       output: (graph: gamePackFieldNamespace, output: 'team_number'),
       test: GamePackFilterTest.reported,
     );
-    final results = GamePackResults(sorts: [sort], filters: [filter]);
+    final results = GamePackOutputs(sorts: [sort], filters: [filter]);
     final document = results.toJson();
-    expect(GamePackResults.fromJson(document).toJson(), document);
+    expect(GamePackOutputs.fromJson(document).toJson(), document);
     expect(sort.toJson(), isNot(contains('list')));
     expect(filter.toJson(), isNot(contains('list')));
     expect(
@@ -103,7 +103,7 @@ void main() {
           inputs: {'left': raw, 'right': average},
         ),
       ],
-      results: GamePackResults(sheets: [sheet]),
+      outputs: GamePackOutputs(sheets: [sheet]),
     );
 
     final json = pack.toJson();
@@ -144,7 +144,7 @@ void main() {
       -5,
     );
     expect(
-      reloaded.results.sheets.single
+      reloaded.outputs.sheets.single
           .values(runtime, teams: {_team})
           .map((row) => row.map((cell) => cell.plainValue).toList()),
       [

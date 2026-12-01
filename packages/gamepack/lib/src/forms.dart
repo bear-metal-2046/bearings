@@ -1,6 +1,8 @@
+import 'json_helpers.dart';
 import 'value.dart';
 
 final _formIdentifier = RegExp(r'^[a-z][a-z0-9_]{0,63}$');
+const maxGamePackTextAnswerLength = 4000;
 
 class GamePackField {
   const GamePackField(
@@ -23,20 +25,27 @@ class GamePackField {
   final num? maximum;
   final List<String> choices;
 
-  factory GamePackField.fromJson(Map<String, dynamic> json) => GamePackField(
-    json['id'] as String,
-    json['label'] as String,
-    isRequired: json['required'] as bool,
-    type: json.containsKey('type')
-        ? GamePackType.fromJson(json['type'])
-        : GamePackType.number,
-    defaultValue: json['defaultValue'],
-    minimum: json['minimum'] as num?,
-    maximum: json['maximum'] as num?,
-    choices: List.unmodifiable(
-      (json['choices'] as List<dynamic>? ?? []).cast<String>(),
-    ),
-  );
+  factory GamePackField.fromJson(Map<String, dynamic> json) {
+    final rawDefault = json['defaultValue'];
+    return GamePackField(
+      readRequiredString(json, 'id'),
+      readRequiredString(json, 'label'),
+      isRequired: json.containsKey('required')
+          ? readRequiredBool(json, 'required')
+          : true,
+      type: json.containsKey('type')
+          ? GamePackType.fromJson(json['type'])
+          : GamePackType.number,
+      defaultValue: rawDefault is List
+          ? List<Object?>.unmodifiable(rawDefault)
+          : rawDefault,
+      minimum: readOptionalNum(json, 'minimum'),
+      maximum: readOptionalNum(json, 'maximum'),
+      choices: List<String>.unmodifiable(
+        readStringList(json['choices'], context: 'field choices'),
+      ),
+    );
+  }
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -67,7 +76,11 @@ class GamePackField {
         (!GamePackType.number.accepts(type) ||
             minimum?.isFinite == false ||
             maximum?.isFinite == false ||
-            (minimum != null && maximum != null && minimum! > maximum!))) {
+            (minimum != null && maximum != null && minimum! > maximum!) ||
+            (type == GamePackType.integer &&
+                minimum != null &&
+                maximum != null &&
+                minimum!.ceil() > maximum!.floor()))) {
       throw FormatException('Invalid bounds for $label.');
     }
     if (choices.isNotEmpty &&
@@ -87,6 +100,7 @@ class GamePackField {
     final value = GamePackValue.of(raw);
     if (!value.isKnown) throw FormatException('$label needs a value.');
     if (!type.acceptsValue(value) ||
+        (raw is String && raw.length > maxGamePackTextAnswerLength) ||
         (raw is List &&
             (raw.length > 64 ||
                 raw.toSet().length != raw.length ||
@@ -96,6 +110,11 @@ class GamePackField {
                       item.trim().isEmpty ||
                       item.length > 80,
                 )))) {
+      if (raw is String && raw.length > maxGamePackTextAnswerLength) {
+        throw FormatException(
+          '$label must be at most $maxGamePackTextAnswerLength characters.',
+        );
+      }
       throw FormatException('$label expects $type.');
     }
     if (raw is num &&
@@ -122,7 +141,7 @@ enum GamePackFormKind {
   match('Match scouting'),
   strategy('Strategy scouting'),
   pit('Pit scouting'),
-  observation('Observations');
+  notes('Field notes');
 
   const GamePackFormKind(this.label);
   final String label;
@@ -177,10 +196,10 @@ class GamePackPlacement {
 
   factory GamePackPlacement.fromJson(Map<String, dynamic> json) =>
       GamePackPlacement(
-        json['x'] as int,
-        json['y'] as int,
-        json['width'] as int,
-        json['height'] as int,
+        readRequiredInt(json, 'x'),
+        readRequiredInt(json, 'y'),
+        readRequiredInt(json, 'width'),
+        readRequiredInt(json, 'height'),
       );
 
   Map<String, int> toJson() => {
@@ -210,8 +229,13 @@ class GamePackVisibility {
   final String field;
   final Object equals;
 
-  factory GamePackVisibility.fromJson(Map<String, dynamic> json) =>
-      GamePackVisibility(json['field'] as String, json['equals'] as Object);
+  factory GamePackVisibility.fromJson(Map<String, dynamic> json) {
+    final equals = json['equals'];
+    if (equals == null) {
+      throw const FormatException('Missing visibility comparison value.');
+    }
+    return GamePackVisibility(readRequiredString(json, 'field'), equals);
+  }
 
   Map<String, Object> toJson() => {'field': field, 'equals': equals};
 }
@@ -241,13 +265,13 @@ class GamePackControl {
   final GamePackVisibility? visibleWhen;
 
   factory GamePackControl.fromJson(Map<String, dynamic> json) {
-    final placement = json['placement'] as Map<String, dynamic>?;
-    final visibility = json['visibleWhen'] as Map<String, dynamic>?;
+    final placement = readOptionalJsonMap(json['placement'], 'placement');
+    final visibility = readOptionalJsonMap(json['visibleWhen'], 'visibility');
     return GamePackControl(
-      field: json['field'] as String,
-      type: _enumValue(GamePackControlType.values, json['type']),
+      field: readRequiredString(json, 'field'),
+      type: readEnumValue(GamePackControlType.values, json['type']),
       appearance: json.containsKey('appearance')
-          ? _enumValue(GamePackControlAppearance.values, json['appearance'])
+          ? readEnumValue(GamePackControlAppearance.values, json['appearance'])
           : GamePackControlAppearance.automatic,
       placement: placement == null
           ? null
@@ -294,10 +318,16 @@ class GamePackListItem {
   factory GamePackListItem.fromJson(Map<String, dynamic> json) =>
       switch (json['kind']) {
         'control' => GamePackListItem.control(
-          GamePackControl.fromJson(json['control'] as Map<String, dynamic>),
+          GamePackControl.fromJson(
+            readJsonMap(json['control'], 'scrolling control'),
+          ),
         ),
         'row' => GamePackListItem.row(
-          _decodeList(json['controls'], GamePackControl.fromJson),
+          readDecodedList(
+            json['controls'],
+            GamePackControl.fromJson,
+            context: 'row controls',
+          ),
         ),
         _ => throw const FormatException('Unsupported scrolling item.'),
       };
@@ -335,9 +365,13 @@ class GamePackSection {
 
   factory GamePackSection.fromJson(Map<String, dynamic> json) =>
       GamePackSection(
-        id: json['id'] as String,
-        label: json['label'] as String,
-        items: _decodeList(json['items'], GamePackListItem.fromJson),
+        id: readRequiredString(json, 'id'),
+        label: readRequiredString(json, 'label'),
+        items: readDecodedList(
+          json['items'],
+          GamePackListItem.fromJson,
+          context: 'section items',
+        ),
       );
 
   Map<String, Object> toJson() => {
@@ -383,8 +417,8 @@ class GamePackFormPage {
   bool get usesGrid => layout == GamePackPageLayout.grid;
 
   factory GamePackFormPage.fromJson(Map<String, dynamic> json) {
-    final id = json['id'] as String;
-    final label = json['label'] as String;
+    final id = readRequiredString(json, 'id');
+    final label = readRequiredString(json, 'label');
     return switch (json['layout']) {
       'scrolling'
           when !json.containsKey('columns') &&
@@ -393,14 +427,22 @@ class GamePackFormPage {
         GamePackFormPage.scrolling(
           id: id,
           label: label,
-          sections: _decodeList(json['sections'], GamePackSection.fromJson),
+          sections: readDecodedList(
+            json['sections'],
+            GamePackSection.fromJson,
+            context: 'page sections',
+          ),
         ),
       'grid' when !json.containsKey('sections') => GamePackFormPage.grid(
         id: id,
         label: label,
-        columns: json['columns'] as int,
-        rows: json['rows'] as int,
-        controls: _decodeList(json['controls'], GamePackControl.fromJson),
+        columns: readRequiredInt(json, 'columns'),
+        rows: readRequiredInt(json, 'rows'),
+        controls: readDecodedList(
+          json['controls'],
+          GamePackControl.fromJson,
+          context: 'grid controls',
+        ),
       ),
       _ => throw const FormatException(
         'Choose a scrolling list or grid layout for each page.',
@@ -438,10 +480,14 @@ class GamePackForm {
       pages.expand((page) => page.controls);
 
   factory GamePackForm.fromJson(Map<String, dynamic> json) => GamePackForm(
-    id: json['id'] as String,
-    label: json['label'] as String,
-    kind: _enumValue(GamePackFormKind.values, json['kind']),
-    pages: _decodeList(json['pages'], GamePackFormPage.fromJson),
+    id: readRequiredString(json, 'id'),
+    label: readRequiredString(json, 'label'),
+    kind: readEnumValue(GamePackFormKind.values, json['kind']),
+    pages: readDecodedList(
+      json['pages'],
+      GamePackFormPage.fromJson,
+      context: 'form pages',
+    ),
   );
 
   Map<String, Object> toJson() => {
@@ -495,8 +541,9 @@ class GamePackForm {
     final completed = <String>{};
     void validateVisibility(String field) {
       if (completed.contains(field)) return;
-      if (!visiting.add(field))
+      if (!visiting.add(field)) {
         throw FormatException('Visibility cycle at $field.');
+      }
       final rule = controlsByField[field]!.visibleWhen;
       if (rule != null) {
         if (!controlsByField.containsKey(rule.field)) {
@@ -525,11 +572,20 @@ class GamePackForm {
   Set<String> visibleFields(Map<String, Object?> answers) {
     final bindings = {for (final control in controls) control.field: control};
     final results = <String, bool>{};
-    bool visible(String id) => results.putIfAbsent(id, () {
-      final rule = bindings[id]?.visibleWhen;
-      return rule == null ||
-          (answers[rule.field] == rule.equals && visible(rule.field));
-    });
+    final visiting = <String>{};
+    bool visible(String id) {
+      if (results[id] case final cached?) return cached;
+      if (!visiting.add(id)) return false;
+      try {
+        final rule = bindings[id]?.visibleWhen;
+        return results[id] =
+            rule == null ||
+            (answers[rule.field] == rule.equals && visible(rule.field));
+      } finally {
+        visiting.remove(id);
+      }
+    }
+
     return bindings.keys.where(visible).toSet();
   }
 
@@ -636,12 +692,3 @@ void validateGamePackLabel(String label) {
     throw const FormatException('Use a name of 1–80 characters.');
   }
 }
-
-List<T> _decodeList<T>(Object? raw, T Function(Map<String, dynamic>) decode) =>
-    (raw as List<dynamic>)
-        .map((item) => decode(item as Map<String, dynamic>))
-        .toList();
-
-T _enumValue<T extends Enum>(List<T> choices, Object? name) =>
-    choices.where((choice) => choice.name == name).firstOrNull ??
-    (throw FormatException('Unsupported option: $name.'));

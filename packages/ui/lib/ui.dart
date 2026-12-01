@@ -18,10 +18,10 @@ export 'widgets/bearings_modal.dart'
         BearingsModalPrimaryAction,
         BearingsModalScrolling,
         BearingsModalSize;
+export 'widgets/bearings_navigation_motion.dart' show navigationSpring;
 export 'widgets/bearings_popup_menu.dart'
     show BearingsMenuItem, BearingsPopupMenu, BearingsSubmenu;
-export 'widgets/bearings_search_bar.dart'
-    show BearingsCenteredAppBarSearch, BearingsSearchBar;
+export 'widgets/bearings_search_bar.dart' show BearingsSearchBar;
 export 'widgets/bearings_scaffold.dart'
     show
         BearingsAction,
@@ -39,4 +39,5 @@ export 'widgets/bearings_status_view.dart' show BearingsStatusView;
 export 'widgets/bearings_step_flow.dart' show BearingsStepFlow;
 export 'widgets/bearings_step_layout.dart' show BearingsStepLayout;
 export 'widgets/flutter_material_scope.dart' show FlutterMaterialScope;
+export 'widgets/forms/gamepack_form_view.dart' show GamePackFormView;
 export 'widgets/text_divider.dart' show TextDivider;

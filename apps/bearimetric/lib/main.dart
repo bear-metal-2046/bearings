@@ -109,11 +109,14 @@ final routerProvider = Provider<GoRouter>((ref) {
           final target = state.extra;
           if (target is ScoutingUploadTarget) {
             return GamePackScoutPage(
-              key: ValueKey(target.match),
+              key: ValueKey(
+                '${target.event}:${target.match}:${target.station}:${target.gamePackId}:${target.formId}',
+              ),
               event: target.event,
               position: ScoutPosition.fromPosIndex(target.station)!,
               scoutId: target.scout,
               initialMatchId: target.match,
+              overrideGamePackId: target.gamePackId,
               onChooseMatch: () => context.go('/config'),
               onBack: () => context.go('/config'),
             );

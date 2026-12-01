@@ -28,6 +28,18 @@ final gamePackProvider = Provider.autoDispose
           });
     });
 
+final gamePackFixtureProvider = Provider.autoDispose
+    .family<AsyncValue<GamePackFixture?>, String>((ref, gamePackId) {
+      final grove = ref.watch(bearingsGroveProvider);
+      return ref
+          .watch(
+            groveQueryProvider(grove.query<GamePackFixture>().byId(gamePackId)),
+          )
+          .whenData(
+            (snapshot) => snapshot.requireAvailable().items.singleOrNull,
+          );
+    });
+
 final eventGamePackProvider = Provider.autoDispose
     .family<AsyncValue<GamePack?>, String>((ref, event) {
       return ref
@@ -59,9 +71,10 @@ final eventGamePackHasDataProvider = Provider.autoDispose
       return ref
           .watch(
             groveQueryProvider(
-              grove.query<GamePackObservation>().where(
-                GamePackObservationFields.event.equals(EntityRef(event)),
-              ),
+              grove
+                  .query<GamePackReport>()
+                  .where(GamePackReportFields.event.equals(EntityRef(event)))
+                  .limit(1),
             ),
           )
           .whenData((snapshot) => snapshot.requireAvailable().items.isNotEmpty);
@@ -70,6 +83,14 @@ final eventGamePackHasDataProvider = Provider.autoDispose
 final gamePackFormsLockedProvider = Provider.autoDispose
     .family<AsyncValue<bool>, String>((ref, gamePack) {
       final grove = ref.watch(bearingsGroveProvider);
+      final direct = ref.watch(
+        groveQueryProvider(
+          grove
+              .query<GamePackReport>()
+              .where(GamePackReportFields.gamePack.equals(EntityRef(gamePack)))
+              .limit(1),
+        ),
+      );
       final bindings = ref.watch(
         groveQueryProvider(
           grove.query<EventGamePack>().where(
@@ -77,21 +98,29 @@ final gamePackFormsLockedProvider = Provider.autoDispose
           ),
         ),
       );
-      final observations = ref.watch(
-        groveQueryProvider(grove.query<GamePackObservation>()),
-      );
-      return bindings.flatMap((snapshot) {
-        final events = snapshot
-            .requireAvailable()
-            .items
-            .map((binding) => binding.id)
-            .toSet();
-        if (events.isEmpty) return const AsyncData(false);
-        return observations.whenData(
-          (rows) => rows.requireAvailable().items.any(
-            (row) => events.contains(row.event.id),
-          ),
-        );
+      return direct.flatMap((directSnapshot) {
+        if (directSnapshot.requireAvailable().items.isNotEmpty) {
+          return const AsyncData(true);
+        }
+        return bindings.flatMap((snapshot) {
+          final events = snapshot
+              .requireAvailable()
+              .items
+              .map((binding) => binding.id)
+              .toSet();
+          if (events.isEmpty) return const AsyncData(false);
+          for (final event in events) {
+            final hasData = ref.watch(eventGamePackHasDataProvider(event));
+            if (hasData.hasError) {
+              return AsyncError<bool>(hasData.error!, hasData.stackTrace!);
+            }
+            if (hasData.isLoading && !hasData.hasValue) {
+              return const AsyncLoading<bool>();
+            }
+            if (hasData.value == true) return const AsyncData(true);
+          }
+          return const AsyncData(false);
+        });
       });
     });
 

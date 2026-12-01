@@ -1,6 +1,6 @@
 import 'analysis.dart';
 import 'forms.dart';
-import 'graph.dart';
+import 'json_helpers.dart';
 import 'value.dart';
 import 'views.dart';
 
@@ -41,8 +41,13 @@ class GamePackTeamCardLayout {
 
   factory GamePackTeamCardLayout.fromJson(Map<String, dynamic> json) =>
       GamePackTeamCardLayout(
-        kind: GamePackTeamCardKind.values.byName(json['kind'] as String),
-        sections: _read(json['sections'], GamePackCardSection.fromJson),
+        kind: readEnumValue(GamePackTeamCardKind.values, json['kind']),
+        sections: readDecodedList(
+          json['sections'],
+          GamePackCardSection.fromJson,
+          optional: true,
+          context: 'card sections',
+        ),
       );
 
   Map<String, Object> toJson() => {
@@ -59,8 +64,9 @@ class GamePackTeamCardLayout {
     final sectionIds = <String>{};
     for (final section in sections) {
       validateGamePackIdentifier(section.id);
-      if (!sectionIds.add(section.id))
+      if (!sectionIds.add(section.id)) {
         throw FormatException('Duplicate card section: ${section.id}.');
+      }
       if (section.title case final title?) validateGamePackLabel(title);
       if (section.blocks.isEmpty || section.blocks.length > 24) {
         throw FormatException(
@@ -69,8 +75,9 @@ class GamePackTeamCardLayout {
       }
       final ids = <String>{};
       for (final block in section.blocks) {
-        if (!ids.add(block.id))
+        if (!ids.add(block.id)) {
           throw FormatException('Duplicate card block: ${block.id}.');
+        }
         if (kind == GamePackTeamCardKind.compact &&
             block.kind == GamePackCardBlockKind.table) {
           throw const FormatException('Tables belong in Team Details.');
@@ -94,14 +101,19 @@ class GamePackCardSection {
 
   factory GamePackCardSection.fromJson(Map<String, dynamic> json) =>
       GamePackCardSection(
-        id: json['id'] as String,
-        title: json['title'] as String?,
-        blocks: _read(json['blocks'], GamePackCardBlock.fromJson),
+        id: readRequiredString(json, 'id'),
+        title: readOptionalString(json, 'title'),
+        blocks: readDecodedList(
+          json['blocks'],
+          GamePackCardBlock.fromJson,
+          optional: true,
+          context: 'section blocks',
+        ),
       );
 
   Map<String, Object> toJson() => {
     'id': id,
-    if (title case final title?) 'title': title,
+    'title': ?title,
     'blocks': blocks.map((block) => block.toJson()).toList(),
   };
 }
@@ -123,24 +135,28 @@ class GamePackCardBlock {
   final GamePackCardChart? chart;
   final GamePackCardTable? table;
 
-  factory GamePackCardBlock.fromJson(Map<String, dynamic> json) =>
-      GamePackCardBlock(
-        id: json['id'] as String,
-        kind: GamePackCardBlockKind.values.byName(json['kind'] as String),
-        title: json['title'] as String?,
-        metrics: _read(json['metrics'], GamePackCardMetric.fromJson),
-        chart: json['chart'] == null
-            ? null
-            : GamePackCardChart.fromJson(json['chart'] as Map<String, dynamic>),
-        table: json['table'] == null
-            ? null
-            : GamePackCardTable.fromJson(json['table'] as Map<String, dynamic>),
-      );
+  factory GamePackCardBlock.fromJson(Map<String, dynamic> json) {
+    final chart = readOptionalJsonMap(json['chart'], 'chart');
+    final table = readOptionalJsonMap(json['table'], 'table');
+    return GamePackCardBlock(
+      id: readRequiredString(json, 'id'),
+      kind: readEnumValue(GamePackCardBlockKind.values, json['kind']),
+      title: readOptionalString(json, 'title'),
+      metrics: readDecodedList(
+        json['metrics'],
+        GamePackCardMetric.fromJson,
+        optional: true,
+        context: 'block metrics',
+      ),
+      chart: chart == null ? null : GamePackCardChart.fromJson(chart),
+      table: table == null ? null : GamePackCardTable.fromJson(table),
+    );
+  }
 
   Map<String, Object> toJson() => {
     'id': id,
     'kind': kind.name,
-    if (title case final title?) 'title': title,
+    'title': ?title,
     if (metrics.isNotEmpty)
       'metrics': metrics.map((metric) => metric.toJson()).toList(),
     if (chart case final chart?) 'chart': chart.toJson(),
@@ -150,22 +166,25 @@ class GamePackCardBlock {
   void validate(GamePackAnalysis analysis) {
     validateGamePackIdentifier(id);
     if (title case final title?) validateGamePackLabel(title);
-    if (kind != GamePackCardBlockKind.table && table != null)
+    if (kind != GamePackCardBlockKind.table && table != null) {
       throw const FormatException('Tables require a table block.');
+    }
     switch (kind) {
       case GamePackCardBlockKind.table:
-        if (table == null || chart != null || metrics.isNotEmpty)
+        if (table == null || chart != null || metrics.isNotEmpty) {
           throw const FormatException('Configure the table.');
+        }
         table!.validate(analysis, title ?? kind.label);
-
       case GamePackCardBlockKind.eventRank:
-        if (chart != null || metrics.isNotEmpty)
+        if (chart != null || metrics.isNotEmpty) {
           throw const FormatException(
             'Official event rank uses the competition standings.',
           );
+        }
       case GamePackCardBlockKind.trend:
-        if (chart == null || metrics.isNotEmpty)
+        if (chart == null || metrics.isNotEmpty) {
           throw const FormatException('Configure the trend chart.');
+        }
         chart!.validate(analysis, title ?? kind.label);
       case GamePackCardBlockKind.metrics:
       case GamePackCardBlockKind.chips:
@@ -190,19 +209,20 @@ class GamePackCardTable {
     required Map<String, String> columns,
   }) : columns = Map.unmodifiable(columns);
 
-  final GameGraphOutputRef output;
+  final GamePackResultRef output;
   final Map<String, String> columns;
 
   factory GamePackCardTable.fromJson(Map<String, dynamic> json) =>
       GamePackCardTable(
         output: readGamePackResult(json),
-        columns: (json['columns'] as Map<String, dynamic>)
-            .cast<String, String>(),
+        columns: readStringMap(json['columns'], context: 'table columns'),
       );
+
   Map<String, Object> toJson() => {
     ...writeGamePackResult(output),
     'columns': columns,
   };
+
   static bool supports(GamePackType type) =>
       GamePackCardChart.columns(type).isNotEmpty;
 
@@ -238,7 +258,7 @@ class GamePackCardMetric {
   });
 
   final String label;
-  final GameGraphOutputRef output;
+  final GamePackResultRef output;
   final int? decimals;
   final String prefix;
   final String suffix;
@@ -248,16 +268,15 @@ class GamePackCardMetric {
 
   factory GamePackCardMetric.fromJson(Map<String, dynamic> json) =>
       GamePackCardMetric(
-        label: json['label'] as String,
+        label: readRequiredString(json, 'label'),
         output: readGamePackResult(json),
-        decimals: json['decimals'] as int?,
-        prefix: json['prefix'] as String? ?? '',
-        suffix: json['suffix'] as String? ?? '',
-        tone: GamePackCardTone.values.byName(
-          json['tone'] as String? ?? 'neutral',
-        ),
-        missing: GamePackCardMissing.values.byName(
-          json['missing'] as String? ?? 'dash',
+        decimals: readOptionalInt(json, 'decimals'),
+        prefix: readOptionalString(json, 'prefix') ?? '',
+        suffix: readOptionalString(json, 'suffix') ?? '',
+        tone: readEnumValue(GamePackCardTone.values, json['tone'] ?? 'neutral'),
+        missing: readEnumValue(
+          GamePackCardMissing.values,
+          json['missing'] ?? 'dash',
         ),
         onlyWhenTrue: json['onlyWhenTrue'] == true,
       );
@@ -265,7 +284,7 @@ class GamePackCardMetric {
   Map<String, Object> toJson() => {
     'label': label,
     ...writeGamePackResult(output),
-    if (decimals case final decimals?) 'decimals': decimals,
+    'decimals': ?decimals,
     if (prefix.isNotEmpty) 'prefix': prefix,
     if (suffix.isNotEmpty) 'suffix': suffix,
     if (tone != GamePackCardTone.neutral) 'tone': tone.name,
@@ -289,8 +308,9 @@ class GamePackCardMetric {
       label,
       scope: GamePackGrain.team,
     );
-    if (!supports(type))
+    if (!supports(type)) {
       throw FormatException('$label needs a number, text, or yes/no output.');
+    }
     if (decimals case final digits?) {
       if (!GamePackType.number.accepts(type) || digits < 0 || digits > 6) {
         throw FormatException(
@@ -298,8 +318,9 @@ class GamePackCardMetric {
         );
       }
     }
-    if (prefix.length > 24 || suffix.length > 24)
+    if (prefix.length > 24 || suffix.length > 24) {
       throw FormatException('Shorten the units for $label.');
+    }
     if (onlyWhenTrue && (!allowFlag || type != GamePackType.boolean)) {
       throw FormatException(
         '$label needs a yes/no output to appear only when true.',
@@ -319,7 +340,7 @@ class GamePackCardChart {
   }) : series = List.unmodifiable(series),
        markers = List.unmodifiable(markers);
 
-  final GameGraphOutputRef output;
+  final GamePackResultRef output;
   final String x;
   final List<GamePackCardSeries> series;
   final List<GamePackCardMarker> markers;
@@ -329,11 +350,21 @@ class GamePackCardChart {
   factory GamePackCardChart.fromJson(Map<String, dynamic> json) =>
       GamePackCardChart(
         output: readGamePackResult(json),
-        x: json['x'] as String,
-        series: _read(json['series'], GamePackCardSeries.fromJson),
-        markers: _read(json['markers'], GamePackCardMarker.fromJson),
+        x: readRequiredString(json, 'x'),
+        series: readDecodedList(
+          json['series'],
+          GamePackCardSeries.fromJson,
+          optional: true,
+          context: 'chart series',
+        ),
+        markers: readDecodedList(
+          json['markers'],
+          GamePackCardMarker.fromJson,
+          optional: true,
+          context: 'chart markers',
+        ),
         sharedScale: json['sharedScale'] == true,
-        minimumPoints: json['minimumPoints'] as int? ?? 1,
+        minimumPoints: readOptionalInt(json, 'minimumPoints') ?? 1,
       );
 
   Map<String, Object> toJson() => {
@@ -391,8 +422,9 @@ class GamePackCardChart {
       ),
     );
     final xType = fields[x];
-    if (xType == null || !supportsX(xType))
+    if (xType == null || !supportsX(xType)) {
       throw FormatException('$label needs a text or numeric x-axis field.');
+    }
     if (series.isEmpty ||
         series.length > 8 ||
         markers.length > 8 ||
@@ -436,11 +468,9 @@ class GamePackCardSeries {
 
   factory GamePackCardSeries.fromJson(Map<String, dynamic> json) =>
       GamePackCardSeries(
-        field: json['field'] as String,
-        label: json['label'] as String,
-        tone: GamePackCardTone.values.byName(
-          json['tone'] as String? ?? 'accent',
-        ),
+        field: readRequiredString(json, 'field'),
+        label: readRequiredString(json, 'label'),
+        tone: readEnumValue(GamePackCardTone.values, json['tone'] ?? 'accent'),
       );
 
   Map<String, Object> toJson() => {
@@ -464,14 +494,13 @@ class GamePackCardMarker {
 
   factory GamePackCardMarker.fromJson(Map<String, dynamic> json) =>
       GamePackCardMarker(
-        field: json['field'] as String,
-        label: json['label'] as String,
-        icon: GamePackCardMarkerIcon.values.byName(
-          json['icon'] as String? ?? 'flag',
+        field: readRequiredString(json, 'field'),
+        label: readRequiredString(json, 'label'),
+        icon: readEnumValue(
+          GamePackCardMarkerIcon.values,
+          json['icon'] ?? 'flag',
         ),
-        tone: GamePackCardTone.values.byName(
-          json['tone'] as String? ?? 'neutral',
-        ),
+        tone: readEnumValue(GamePackCardTone.values, json['tone'] ?? 'neutral'),
       );
 
   Map<String, Object> toJson() => {
@@ -481,8 +510,3 @@ class GamePackCardMarker {
     'tone': tone.name,
   };
 }
-
-List<T> _read<T>(Object? raw, T Function(Map<String, dynamic>) decode) =>
-    (raw as List<dynamic>? ?? const [])
-        .map((item) => decode(item as Map<String, dynamic>))
-        .toList();

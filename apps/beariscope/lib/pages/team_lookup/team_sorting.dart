@@ -8,15 +8,15 @@ import 'package:ui/widgets/bearings_popup_menu.dart';
 import 'package:services/providers/gamepack_analysis_provider.dart';
 
 Iterable<GamePackTeamSort> teamSortMetrics(GamePackEventAnalysis? analysis) =>
-    analysis?.analysis.definition.results.sorts ?? const [];
+    analysis?.gamePack.definition.outputs.sorts ?? const [];
 
 Iterable<GamePackTeamFilter> teamFilters(GamePackEventAnalysis? analysis) =>
-    analysis?.analysis.definition.results.filters ?? const [];
+    analysis?.gamePack.definition.outputs.filters ?? const [];
 
 GamePackValue teamListValue(
   GamePackAnalysisSession session,
   String team,
-  GameGraphOutputRef field,
+  GamePackResultRef field,
 ) {
   try {
     return session
@@ -25,7 +25,7 @@ GamePackValue teamListValue(
           scope: GamePackScope(event: session.event, team: team),
         )
         .result;
-  } on GameGraphLimitExceeded {
+  } on GamePackLimitExceeded {
     return GamePackValue.unknown;
   }
 }
@@ -104,7 +104,7 @@ Map<String, GamePackValue> sortTeamsByMetric(
   GamePackTeamSort binding, {
   required bool ascending,
 }) {
-  final session = analysis.session(analysis.analysis.definition.analysis);
+  final session = analysis.session(analysis.gamePack.definition.analysis);
   final values = {
     for (final team in teams)
       team.key: teamListValue(session, team.key, binding.output),

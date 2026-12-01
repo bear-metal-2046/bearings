@@ -1,14 +1,13 @@
 import 'analysis.dart';
 import 'forms.dart';
-import 'graph.dart';
-import 'program.dart';
+import 'json_helpers.dart';
 import 'sources.dart';
 import 'team_cards.dart';
 import 'value.dart';
 import 'views.dart';
 
-class GamePackResults {
-  GamePackResults({
+class GamePackOutputs {
+  GamePackOutputs({
     List<GamePackTeamCardLayout> layouts = const [],
     List<GamePackTeamSort> sorts = const [],
     List<GamePackTeamFilter> filters = const [],
@@ -23,12 +22,32 @@ class GamePackResults {
   final List<GamePackTeamFilter> filters;
   final List<GamePackWorksheet> sheets;
 
-  factory GamePackResults.fromJson(Map<String, dynamic> json) =>
-      GamePackResults(
-        layouts: _read(json['layouts'], GamePackTeamCardLayout.fromJson),
-        sorts: _read(json['sorts'], GamePackTeamSort.fromJson),
-        filters: _read(json['filters'], GamePackTeamFilter.fromJson),
-        sheets: _read(json['sheets'], GamePackWorksheet.fromJson),
+  factory GamePackOutputs.fromJson(Map<String, dynamic> json) =>
+      GamePackOutputs(
+        layouts: readDecodedList(
+          json['layouts'],
+          GamePackTeamCardLayout.fromJson,
+          optional: true,
+          context: 'layouts',
+        ),
+        sorts: readDecodedList(
+          json['sorts'],
+          GamePackTeamSort.fromJson,
+          optional: true,
+          context: 'sorts',
+        ),
+        filters: readDecodedList(
+          json['filters'],
+          GamePackTeamFilter.fromJson,
+          optional: true,
+          context: 'filters',
+        ),
+        sheets: readDecodedList(
+          json['sheets'],
+          GamePackWorksheet.fromJson,
+          optional: true,
+          context: 'sheets',
+        ),
       );
 
   Map<String, Object> toJson() => {
@@ -41,16 +60,18 @@ class GamePackResults {
   void validate(GamePackAnalysis analysis, List<GamePackForm> forms) {
     final kinds = <GamePackTeamCardKind>{};
     for (final layout in layouts) {
-      if (!kinds.add(layout.kind))
+      if (!kinds.add(layout.kind)) {
         throw FormatException('Duplicate ${layout.kind.label} layout.');
+      }
       layout.validate(analysis);
     }
     final ids = <String>{};
     void check(String id, String label) {
       validateGamePackIdentifier(id);
       validateGamePackLabel(label);
-      if (!ids.add(id))
-        throw FormatException('Duplicate Results identifier $id.');
+      if (!ids.add(id)) {
+        throw FormatException('Duplicate output identifier $id.');
+      }
     }
 
     for (final sort in sorts) {
@@ -62,12 +83,14 @@ class GamePackResults {
       filter.validate(analysis);
     }
     final names = <String>{};
-    if (sheets.length > 32)
+    if (sheets.length > 32) {
       throw const FormatException('A workbook supports up to 32 sheets.');
+    }
     for (final sheet in sheets) {
       check(sheet.id, sheet.name);
-      if (!names.add(sheet.name.toLowerCase()))
+      if (!names.add(sheet.name.toLowerCase())) {
         throw FormatException('Duplicate sheet name ${sheet.name}.');
+      }
       sheet.validate(analysis, forms);
     }
   }
@@ -83,7 +106,7 @@ class GamePackTeamSort {
 
   final String id;
   final String label;
-  final GameGraphOutputRef output;
+  final GamePackResultRef output;
   final bool ascending;
 
   factory GamePackTeamSort.fromJson(Map<String, dynamic> json) {
@@ -93,8 +116,8 @@ class GamePackTeamSort {
       );
     }
     return GamePackTeamSort(
-      id: json['id'] as String,
-      label: json['label'] as String,
+      id: readRequiredString(json, 'id'),
+      label: readRequiredString(json, 'label'),
       output: readGamePackResult(json),
       ascending: json['ascending'] == true,
     );
@@ -114,8 +137,9 @@ class GamePackTeamSort {
       label,
       scope: GamePackGrain.team,
     );
-    if (!GamePackCardMetric.supports(type))
+    if (!GamePackCardMetric.supports(type)) {
       throw FormatException('$label needs a number, text, or yes/no field.');
+    }
   }
 }
 
@@ -152,7 +176,7 @@ class GamePackTeamFilter {
 
   final String id;
   final String label;
-  final GameGraphOutputRef output;
+  final GamePackResultRef output;
   final GamePackFilterTest test;
   final Object? value;
 
@@ -163,10 +187,10 @@ class GamePackTeamFilter {
       );
     }
     return GamePackTeamFilter(
-      id: json['id'] as String,
-      label: json['label'] as String,
+      id: readRequiredString(json, 'id'),
+      label: readRequiredString(json, 'label'),
       output: readGamePackResult(json),
-      test: GamePackFilterTest.values.byName(json['test'] as String),
+      test: readEnumValue(GamePackFilterTest.values, json['test']),
       value: json['value'],
     );
   }
@@ -176,7 +200,7 @@ class GamePackTeamFilter {
     'label': label,
     ...writeGamePackResult(output),
     'test': test.name,
-    if (value case final operand?) 'value': operand,
+    'value': ?value,
   };
 
   void validate(GamePackAnalysis analysis) {
@@ -186,9 +210,11 @@ class GamePackTeamFilter {
       label,
       scope: GamePackGrain.team,
     );
+    final parsed = value == null
+        ? GamePackValue.missing
+        : GamePackValue.of(value);
     if (!test.supports(type) ||
-        test.needsValue &&
-            (value == null || !type.acceptsValue(GamePackValue.of(value)))) {
+        test.needsValue && (!parsed.isKnown || !type.acceptsValue(parsed))) {
       throw FormatException(
         'Choose a compatible condition and value for $label.',
       );
@@ -256,7 +282,7 @@ enum GamePackColumnInfo {
   station('Station'),
   reportId('Report ID'),
   capturedAt('Captured at (UTC)'),
-  scout('Scout ID');
+  scout('Scout');
 
   const GamePackColumnInfo(this.label);
   final String label;
@@ -273,7 +299,7 @@ enum GamePackColumnInfo {
                   [
                     GamePackFormKind.match,
                     GamePackFormKind.strategy,
-                    GamePackFormKind.observation,
+                    GamePackFormKind.notes,
                   ].contains(form),
         alliance || station =>
           rows == GamePackSheetRows.matches ||
@@ -298,18 +324,18 @@ class GamePackWorksheetColumn {
   final String id;
   final String heading;
   final GamePackColumnInfo? info;
-  final GameGraphOutputRef? output;
+  final GamePackResultRef? output;
   final String? path;
 
   factory GamePackWorksheetColumn.fromJson(Map<String, dynamic> json) =>
       GamePackWorksheetColumn(
-        id: json['id'] as String,
-        heading: json['heading'] as String,
+        id: readRequiredString(json, 'id'),
+        heading: readRequiredString(json, 'heading'),
         info: json['info'] == null
             ? null
-            : GamePackColumnInfo.values.byName(json['info'] as String),
+            : readEnumValue(GamePackColumnInfo.values, json['info']),
         output: json['result'] == null ? null : readGamePackResult(json),
-        path: json['path'] as String?,
+        path: readOptionalString(json, 'path'),
       );
 
   Map<String, Object> toJson() => {
@@ -317,9 +343,15 @@ class GamePackWorksheetColumn {
     'heading': heading,
     if (info case final field?) 'info': field.name,
     if (output case final ref?) ...writeGamePackResult(ref),
-    if (path case final field?) 'path': field,
+    'path': ?path,
   };
 }
+
+typedef GamePackWorksheetRow = ({
+  GamePackScope? scope,
+  GamePackValue? report,
+  List<GamePackValue> cells,
+});
 
 class GamePackWorksheet {
   GamePackWorksheet({
@@ -337,7 +369,7 @@ class GamePackWorksheet {
   final GamePackSheetRows rows;
   final List<GamePackWorksheetColumn> columns;
   final String? form;
-  final GameGraphOutputRef? table;
+  final GamePackResultRef? table;
   final bool includeUnscouted;
 
   static bool validName(String name) =>
@@ -351,11 +383,16 @@ class GamePackWorksheet {
 
   factory GamePackWorksheet.fromJson(Map<String, dynamic> json) =>
       GamePackWorksheet(
-        id: json['id'] as String,
-        name: json['name'] as String,
-        rows: GamePackSheetRows.values.byName(json['rows'] as String),
-        columns: _read(json['columns'], GamePackWorksheetColumn.fromJson),
-        form: json['form'] as String?,
+        id: readRequiredString(json, 'id'),
+        name: readRequiredString(json, 'name'),
+        rows: readEnumValue(GamePackSheetRows.values, json['rows']),
+        columns: readDecodedList(
+          json['columns'],
+          GamePackWorksheetColumn.fromJson,
+          optional: true,
+          context: 'worksheet columns',
+        ),
+        form: readOptionalString(json, 'form'),
         table: json['table'] == null
             ? null
             : readGamePackResult(json, key: 'table'),
@@ -367,7 +404,7 @@ class GamePackWorksheet {
     'name': name,
     'rows': rows.name,
     'columns': columns.map((column) => column.toJson()).toList(),
-    if (form case final form?) 'form': form,
+    'form': ?form,
     if (table case final ref?) ...writeGamePackResult(ref, key: 'table'),
     if (includeUnscouted) 'includeUnscouted': true,
   };
@@ -378,16 +415,21 @@ class GamePackWorksheet {
       info.type.element!.kind == GamePackTypeKind.record;
 
   void validate(GamePackAnalysis analysis, List<GamePackForm> forms) {
-    if (!validName(name))
+    if (!validName(name)) {
       throw FormatException(
         'Choose an Excel sheet name of 1–31 characters for $name.',
       );
-    if (columns.isEmpty || columns.length > 256)
+    }
+    if (columns.isEmpty || columns.length > 256) {
       throw FormatException('Add 1–256 columns to $name.');
+    }
     final selected = forms.where((item) => item.id == form).firstOrNull;
-    if (rows == GamePackSheetRows.reports && selected == null)
+    if (rows == GamePackSheetRows.reports && selected == null) {
       throw FormatException('$name needs a scouting form.');
-    final tableInfo = table == null ? null : analysis.resultInfo(table!);
+    }
+    final tableInfo = rows == GamePackSheetRows.calculation && table != null
+        ? analysis.resultInfo(table!)
+        : null;
     if (rows == GamePackSheetRows.calculation &&
         (tableInfo == null || !supportsTable(tableInfo))) {
       throw FormatException(
@@ -407,8 +449,9 @@ class GamePackWorksheet {
       }
       if (column.output case final ref?) {
         final scope = rows.scope;
-        if (scope == null)
+        if (scope == null) {
           throw FormatException('${column.heading} needs team or match rows.');
+        }
         validateGamePackViewOutput(analysis, ref, column.heading, scope: scope);
       } else if (column.path case final key?) {
         final allowed = switch (rows) {
@@ -420,10 +463,11 @@ class GamePackWorksheet {
           ).containsKey(key),
           _ => false,
         };
-        if (!allowed)
+        if (!allowed) {
           throw FormatException(
             'Unknown column source for ${column.heading} in $name.',
           );
+        }
       } else if (!column.info!.canUse(rows, form: selected?.kind)) {
         throw FormatException(
           '${column.heading} is unavailable for this type of sheet.',
@@ -435,6 +479,21 @@ class GamePackWorksheet {
   Iterable<List<GamePackValue>> values(
     GamePackAnalysisSession session, {
     Map<String, String> teamNames = const {},
+    Map<String, String> scoutNames = const {},
+    Set<String> teams = const {},
+    bool includeScout = false,
+  }) => valuesWithContext(
+    session,
+    teamNames: teamNames,
+    scoutNames: scoutNames,
+    teams: teams,
+    includeScout: includeScout,
+  ).map((row) => row.cells);
+
+  Iterable<GamePackWorksheetRow> valuesWithContext(
+    GamePackAnalysisSession session, {
+    Map<String, String> teamNames = const {},
+    Map<String, String> scoutNames = const {},
     Set<String> teams = const {},
     bool includeScout = false,
   }) sync* {
@@ -442,24 +501,74 @@ class GamePackWorksheet {
         teams.isEmpty || team == null || teams.contains(team);
     if (rows == GamePackSheetRows.reports) {
       for (final report in session.reportsFor(form!)) {
-        if (!includes(report.atPath('team').data)) continue;
-        yield [
-          for (final column in columns)
-            if (column.path case final field?)
-              report.atPath('answers.$field')
-            else
-              _reportInfo(column.info!, report, teamNames, includeScout),
-        ];
+        final team = report.atPath('team').data;
+        final match = report.atPath('match').data as String?;
+        final alliance = report.atPath('alliance').data as String?;
+        if (team != null) {
+          if (!includes(team)) continue;
+        } else if (teams.isNotEmpty && match != null && alliance != null) {
+          final allianceTeams = session.teamsForAlliance(match, alliance);
+          if (!allianceTeams.any(teams.contains)) continue;
+        }
+        final scope = match == null && team == null
+            ? null
+            : GamePackScope(
+                event: session.event,
+                match: match,
+                team: team as String?,
+                alliance: alliance,
+                station: report.atPath('station').data as int?,
+              );
+        yield (
+          scope: scope,
+          report: report,
+          cells: [
+            for (final column in columns)
+              if (column.path case final field?)
+                report.atPath('answers.$field')
+              else
+                _reportInfo(
+                  column.info!,
+                  session,
+                  report,
+                  teamNames,
+                  scoutNames,
+                  includeScout,
+                ),
+          ],
+        );
       }
       return;
     }
     if (rows == GamePackSheetRows.calculation) {
-      final value = session.evaluate(table!).result;
+      final value = _safeEvaluate(
+        session,
+        table!,
+        GamePackScope(event: session.event),
+      );
       if (value.data case final List<GamePackValue> items) {
         for (final item in items) {
-          final team = item.atPath('team').data ?? item.atPath('team_key').data;
-          if (!includes(team)) continue;
-          yield [for (final column in columns) item.atPath(column.path!)];
+          final rawTeam =
+              item.atPath('team').data ?? item.atPath('team_key').data;
+          if (!includes(rawTeam)) continue;
+          final team = rawTeam is String ? rawTeam : null;
+          final rawMatch = item.atPath('match').data;
+          final match = rawMatch is String ? rawMatch : null;
+          final rawAlliance = item.atPath('alliance').data;
+          final alliance = rawAlliance is String ? rawAlliance : null;
+          final scope = match == null && team == null
+              ? null
+              : GamePackScope(
+                  event: session.event,
+                  match: match,
+                  team: team,
+                  alliance: alliance,
+                );
+          yield (
+            scope: scope,
+            report: null,
+            cells: [for (final column in columns) item.atPath(column.path!)],
+          );
         }
       }
       return;
@@ -478,25 +587,29 @@ class GamePackWorksheet {
           );
     for (final scope in scopes) {
       if (!includes(scope.team)) continue;
-      yield [
-        for (final column in columns)
-          if (column.output case final ref?)
-            _safeEvaluate(session, ref, scope)
-          else
-            _contextInfo(column.info!, session, scope, teamNames),
-      ];
+      yield (
+        scope: scope,
+        report: null,
+        cells: [
+          for (final column in columns)
+            if (column.output case final ref?)
+              _safeEvaluate(session, ref, scope)
+            else
+              _contextInfo(column.info!, session, scope, teamNames),
+        ],
+      );
     }
   }
 }
 
 GamePackValue _safeEvaluate(
   GamePackAnalysisSession session,
-  GameGraphOutputRef ref,
+  GamePackResultRef ref,
   GamePackScope scope,
 ) {
   try {
     return session.evaluate(ref, scope: scope).result;
-  } on GameGraphLimitExceeded {
+  } on GamePackLimitExceeded {
     return GamePackValue.unknown;
   }
 }
@@ -524,19 +637,35 @@ GamePackValue _contextInfo(
 
 GamePackValue _reportInfo(
   GamePackColumnInfo info,
+  GamePackAnalysisSession session,
   GamePackValue report,
   Map<String, String> names,
+  Map<String, String> scoutNames,
   bool includeScout,
 ) => switch (info) {
   GamePackColumnInfo.teamNumber => _teamNumber(report.atPath('team').data),
   GamePackColumnInfo.teamName => _optional(names[report.atPath('team').data]),
   GamePackColumnInfo.teamKey => report.atPath('team'),
-  GamePackColumnInfo.match => report.atPath('match'),
+  GamePackColumnInfo.match => switch (report.atPath('match').data) {
+    final String matchId =>
+      session
+          .evaluate(
+            gamePackFieldRef('match_label'),
+            scope: GamePackScope(event: session.event, match: matchId),
+          )
+          .result,
+    _ => GamePackValue.missing,
+  },
   GamePackColumnInfo.alliance => report.atPath('alliance'),
   GamePackColumnInfo.station => _station(report.atPath('station').data),
   GamePackColumnInfo.reportId => report.atPath('id'),
   GamePackColumnInfo.scout =>
-    includeScout ? report.atPath('scout') : GamePackValue.missing,
+    !includeScout
+        ? GamePackValue.missing
+        : switch (report.atPath('scout').data) {
+            final String id => GamePackValue.of(scoutNames[id] ?? id),
+            _ => GamePackValue.missing,
+          },
   GamePackColumnInfo.capturedAt => switch (report.atPath('captured_at').data) {
     final int timestamp => GamePackValue.of(
       DateTime.fromMillisecondsSinceEpoch(
@@ -554,8 +683,3 @@ GamePackValue _station(Object? index) => index is int && index >= 0 && index < 6
 
 GamePackValue _optional(Object? value) =>
     value == null ? GamePackValue.missing : GamePackValue.of(value);
-
-List<T> _read<T>(Object? data, T Function(Map<String, dynamic>) read) =>
-    ((data as List?) ?? const [])
-        .map((row) => read(row as Map<String, dynamic>))
-        .toList();

@@ -61,7 +61,7 @@ melos:
 
     test:dart:
       description: Run tests for pure Dart packages.
-      run: melos exec --scope=core --scope=gamepack --scope=grove --scope=honeycomb --dir-exists=test --fail-fast -- "dart test"
+      run: melos exec --scope=core --scope=gamepack --scope=grove --scope=grove_generator --scope=honeycomb --dir-exists=test --fail-fast -- "dart test"
 
     test:flutter:
       description: Run tests for Flutter packages and apps.

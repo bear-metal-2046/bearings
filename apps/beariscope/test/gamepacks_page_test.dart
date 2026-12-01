@@ -137,7 +137,7 @@ void main() {
                 permissions: {
                   gamePackReadPermission,
                   gamePackManagePermission,
-                  gamePackObservationReadPermission,
+                  gamePackReportReadPermission,
                 },
               ),
             ),
@@ -156,46 +156,55 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      Future<void> assign(String name, String action) async {
-        await tapCardAction(name, action);
-        expect(find.text('Assign this GamePack?'), findsOneWidget);
-        await tester.tap(find.text('Assign GamePack'));
-        await tester.pumpAndSettle();
-      }
-
       expect(find.text('Alternate scoring'), findsOneWidget);
       expect(find.text('Problem GamePack'), findsOneWidget);
       expect(find.text('Corrected scoring'), findsOneWidget);
 
       expect(find.byTooltip('Practice settings'), findsNothing);
       expect(find.text('Bearimetric practice'), findsNothing);
+      expect(find.text('Change event'), findsNothing);
+      expect(find.text('Analysis preview'), findsNothing);
+      expect(find.text('Choose field or calculation'), findsNothing);
 
-      await assign('Corrected scoring', 'Assign to event');
+      // Instant assign via card menu + Undo snackbar.
+      await tapCardAction('Corrected scoring', 'Use for Pilot District Event');
       expect(
         (await grove.query<EventGamePack>().byId(event).one()).gamePack!.id,
         'analysis',
       );
+      expect(
+        find.text('Assigned Corrected scoring to Pilot District Event'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(
+        (await grove.query<EventGamePack>().byId(event).one()).gamePack,
+        isNull,
+      );
       ScaffoldMessenger.of(tester.element(find.byType(GamePacksPage)))
           .hideCurrentSnackBar();
       await tester.pumpAndSettle();
-      final field = find.text('Choose field or calculation');
-      await tester.ensureVisible(field);
-      await tester.tap(field);
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.widgetWithText(TextField, 'Search questions and metrics'),
-        'Points',
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Points').hitTestable().last);
-      await tester.pumpAndSettle();
-      expect(find.text('27'), findsOneWidget);
 
-      await assign('Alternate scoring', 'Replace assignment');
+      // Re-assign from top card Assign picker, then Swap to Alternate scoring.
+      await tester.tap(find.text('Assign'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Corrected scoring').hitTestable().last);
+      await tester.pumpAndSettle();
+      expect(
+        (await grove.query<EventGamePack>().byId(event).one()).gamePack!.id,
+        'analysis',
+      );
+
+      await tester.tap(find.text('Swap'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Alternate scoring').hitTestable().last);
+      await tester.pumpAndSettle();
       expect(
         (await grove.query<EventGamePack>().byId(event).one()).gamePack!.id,
         'alternate',
       );
+
       await tapCardAction('Broken entry', 'Delete GamePack');
       await tester.tap(find.text('Delete GamePack'));
       await tester.pumpAndSettle();
@@ -205,24 +214,22 @@ void main() {
         unorderedEquals(['analysis', 'alternate']),
       );
 
-      final unassign = find.text('Unassign from event');
-      await tester.tap(unassign);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Unassign'));
+      // Instant unassign from top card + Undo restores assignment.
+      await tester.tap(find.byTooltip('Unassign from event'));
       await tester.pumpAndSettle();
       expect(
         (await grove.query<EventGamePack>().byId(event).one()).gamePack,
         isNull,
       );
-
-      await assign('Alternate scoring', 'Assign to event');
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
       expect(
         (await grove.query<EventGamePack>().byId(event).one()).gamePack!.id,
         'alternate',
       );
       await grove.create(
-        GamePackObservation(
-          id: 'saved-observation',
+        GamePackReport(
+          id: 'saved-report',
           event: const EntityRef(event),
           gamePack: const EntityRef('alternate'),
           form: 'match',
@@ -230,12 +237,9 @@ void main() {
           answers: const {'count': 5},
         ),
       );
-      expect(
-        (await grove.query<GamePackObservation>().result()).items,
-        hasLength(1),
-      );
       await tester.pumpAndSettle();
-      expect(find.text('Unassign from event'), findsNothing);
+      expect(find.byTooltip('Unassign from event'), findsNothing);
+      expect(find.text('Locked').hitTestable(), findsOneWidget);
       await tapCardAction('Alternate scoring', 'Edit other sections');
       expect(
         find.textContaining('Forms are locked because an event assigned'),
@@ -255,7 +259,6 @@ void main() {
       );
       addTearDown(settingsContainer.dispose);
       final router = settingsContainer.read(routerProvider);
-      addTearDown(router.dispose);
       router.go('/settings');
       await tester.pumpWidget(
         UncontrolledProviderScope(

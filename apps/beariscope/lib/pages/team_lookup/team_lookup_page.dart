@@ -39,6 +39,14 @@ class _TeamLookupPageState extends ConsumerState<TeamLookupPage> {
     super.initState();
     _searchController = ref.read(searchControllerProvider);
     _searchController.addListener(_handleSearchChanged);
+    ref.listenManual(currentEventProvider, (previous, next) {
+      if (previous != next && mounted) {
+        setState(() {
+          _metricId = null;
+          _filterIds = {};
+        });
+      }
+    });
   }
 
   void _handleSearchChanged() {
@@ -67,7 +75,7 @@ class _TeamLookupPageState extends ConsumerState<TeamLookupPage> {
     final enabled = filters
         .where((rule) => _filterIds.contains(rule.id))
         .toList();
-    final session = analysis?.session(analysis.analysis.definition.analysis);
+    final session = analysis?.session(analysis.gamePack.definition.analysis);
     final metric = metrics
         .where((binding) => binding.id == _metricId)
         .firstOrNull;
@@ -101,50 +109,75 @@ class _TeamLookupPageState extends ConsumerState<TeamLookupPage> {
           controller: searchController,
           hintText: 'Team name or number',
         ),
-        bodyBuilder: (context, layout) => teamsAsync.when(
-          loading: () => const Center(child: BearingsSpinner()),
-          error: (error, _) => BearingsStatusView(
-            icon: LucideIcons.circleAlert,
-            iconColor: Theme.of(context).colorScheme.error,
-            title: 'Teams unavailable',
-            subtitle: groveLoadMessage(error),
-          ),
-          data: (rawTeams) {
-            final teams = rawTeams
-                .map(Team.fromCompetition)
-                .where(
-                  (team) =>
-                      teamMatchesSearch(team, searchController.text) &&
-                      (session == null ||
-                          teamPassesFilters(session, team.key, enabled)),
-                )
-                .toList();
-            if (metric == null) {
-              sortTeams(teams, selectedSort, rankings);
-            } else {
-              sortTeamsByMetric(
-                teams,
-                analysis!,
-                metric,
-                ascending: _ascending,
-              );
-            }
-            if (teams.isEmpty) {
-              return const BearingsStatusView(
-                icon: LucideIcons.users,
-                title: 'No teams found',
-                subtitle:
-                    'Try adjusting your search or selecting another event.',
-              );
-            }
-
-            return BearingsCardList(
-              padding: layout.scrollPadding,
-              children: teams
-                  .map((team) => TeamCard(teamKey: team.key, eventKey: event))
-                  .toList(),
+        bodyBuilder: (context, layout) => RefreshIndicator(
+          onRefresh: () async {
+            retryCompetitionTeams(
+              ProviderScope.containerOf(context, listen: false),
+              event,
             );
           },
+          child: teamsAsync.when(
+            loading: () => const Center(child: BearingsSpinner()),
+            error: (error, _) => ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: layout.scrollPadding,
+              children: [
+                SizedBox(
+                  height: 360,
+                  child: BearingsStatusView(
+                    icon: LucideIcons.circleAlert,
+                    iconColor: Theme.of(context).colorScheme.error,
+                    title: 'Teams unavailable',
+                    subtitle: groveLoadMessage(error),
+                  ),
+                ),
+              ],
+            ),
+            data: (rawTeams) {
+              final teams = rawTeams
+                  .map(Team.fromCompetition)
+                  .where(
+                    (team) =>
+                        teamMatchesSearch(team, searchController.text) &&
+                        (session == null ||
+                            teamPassesFilters(session, team.key, enabled)),
+                  )
+                  .toList();
+              if (metric == null) {
+                sortTeams(teams, selectedSort, rankings);
+              } else {
+                sortTeamsByMetric(
+                  teams,
+                  analysis!,
+                  metric,
+                  ascending: _ascending,
+                );
+              }
+              if (teams.isEmpty) {
+                return ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: layout.scrollPadding,
+                  children: const [
+                    SizedBox(
+                      height: 360,
+                      child: BearingsStatusView(
+                        icon: LucideIcons.users,
+                        title: 'No teams found',
+                        subtitle: 'Try adjusting your search or selecting another event.',
+                      ),
+                    ),
+                  ],
+                );
+              }
+
+              return BearingsCardList(
+                padding: layout.scrollPadding,
+                children: teams
+                    .map((team) => TeamCard(teamKey: team.key, eventKey: event))
+                    .toList(),
+              );
+            },
+          ),
         ),
       ),
     );

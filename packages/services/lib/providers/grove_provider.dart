@@ -18,12 +18,15 @@ const _previousBoxName = 'grove_v1';
 /// Call after the app initializes Hive. Browser persistence is opt-in.
 Future<void> initializeGroveStorage({bool persistOnWeb = false}) async {
   if (!kIsWeb || persistOnWeb) {
-    // The GamePack cutover changes the binding and offline observation shape.
-    // Drop old snapshots and queued submissions instead of replaying them.
-    if (!kIsWeb && await Hive.boxExists(_previousBoxName)) {
+    if (await Hive.boxExists(_previousBoxName)) {
       await Hive.deleteBoxFromDisk(_previousBoxName);
     }
-    await Hive.openBox<String>(_boxName);
+    try {
+      await Hive.openBox<String>(_boxName);
+    } catch (_) {
+      await Hive.deleteBoxFromDisk(_boxName);
+      await Hive.openBox<String>(_boxName);
+    }
   }
 }
 
@@ -73,7 +76,12 @@ final bearingsGroveProvider = Provider<Grove>((ref) {
         }
         return token(forceRefresh: false);
       },
-      refreshAccessToken: () => token(forceRefresh: true),
+      refreshAccessToken: () {
+        if (status != AuthStatus.authenticated) {
+          throw const GroveException('unauthenticated', 'Sign in to use Grove');
+        }
+        return token(forceRefresh: true);
+      },
     ),
   );
   ref.onDispose(() => unawaited(grove.close()));
@@ -122,10 +130,13 @@ final honeycombSessionProvider = Provider<void>((ref) {
     }
   });
   final lifecycle = AppLifecycleListener(onResume: transport.checkConnection);
-  final network = Connectivity().onConnectivityChanged.listen(
-    (_) => transport.checkConnection(),
-    onError: (Object _, StackTrace _) {},
-  );
+  final network = Connectivity().onConnectivityChanged.listen((results) {
+    final hasNetwork = results.any((r) => r != ConnectivityResult.none);
+    if (hasNetwork ||
+        transport.connectionState == GroveConnectionState.connected) {
+      transport.checkConnection();
+    }
+  }, onError: (Object _, StackTrace _) {});
   ref.onDispose(() {
     unawaited(connection.cancel());
     unawaited(network.cancel());
@@ -180,6 +191,7 @@ class _HiveGroveCache implements GroveCache {
   final String endpoint;
   final Future<String?> subject;
   final _fallback = MemoryGroveCache();
+
   Future<String?> _key(String key) async {
     final id = await subject;
     if (id == null) return null;
@@ -194,7 +206,16 @@ class _HiveGroveCache implements GroveCache {
     final scoped = await _key(key);
     if (scoped == null) return _fallback.read(key);
     final value = box.get(scoped);
-    return value == null ? null : jsonDecode(value) as Json;
+    if (value == null) return null;
+    try {
+      final decoded = jsonDecode(value);
+      if (decoded is Map) return Map<String, dynamic>.from(decoded);
+      if (key != 'pending') await box.delete(scoped);
+      return null;
+    } on FormatException {
+      if (key != 'pending') await box.delete(scoped);
+      return null;
+    }
   }
 
   @override
@@ -213,15 +234,18 @@ class _HiveGroveCache implements GroveCache {
 
   @override
   Future<void> clearQuerySnapshots() async {
-    final keys = box.keys.whereType<String>().where(_isQuerySnapshot).toList();
+    final activeSubject = await subject;
+    final keys = box.keys
+        .whereType<String>()
+        .where((key) => _isQuerySnapshot(key, activeSubject))
+        .toList();
     await box.deleteAll(keys);
     await _fallback.clearQuerySnapshots();
   }
 
-  bool _isQuerySnapshot(String key) {
+  bool _isQuerySnapshot(String key, String? activeSubject) {
     try {
       if (key.startsWith('sha256:')) {
-        // Long keys hide the entry type. QuerySnapshot has only these fields.
         final value = jsonDecode(box.get(key) ?? 'null');
         return value is Map &&
             (value['_download'] == 'competition' ||
@@ -230,11 +254,13 @@ class _HiveGroveCache implements GroveCache {
                     value['revision'] is int));
       }
       return switch (jsonDecode(key)) {
-        [String _, String _, String entry] =>
+        [final String ep, final String subj, final String entry]
+            when ep == endpoint &&
+                (activeSubject == null || subj == activeSubject) =>
           entry.startsWith('query:') || entry.startsWith('competition:'),
         _ => false,
       };
-    } on FormatException {
+    } on Object {
       return false;
     }
   }

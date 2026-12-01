@@ -42,7 +42,9 @@ void _seedCollection(EntityStore store) {
   final release = GamePack(
     id: 'rebuilt',
     document: jsonDecode(
-      File('../../gamepacks/2026-rebuilt.json').readAsStringSync(),
+      File(
+        '../../packages/gamepack/test/fixtures/example_rebuilt_gamepack.json',
+      ).readAsStringSync(),
     ) as Json,
   );
   EntityRecord record<T>(T value) {
@@ -186,7 +188,7 @@ void main() {
 
       await expectLater(transport.connect(), throwsA(isA<GroveOffline>()));
       await grove.stageCreate(
-        GamePackObservation(
+        GamePackReport(
           id: 'queued-match',
           event: const EntityRef('2026marea'),
           match: const EntityRef('2026marea_qm1'),
@@ -205,7 +207,7 @@ void main() {
       transport.checkConnection();
       await synced.timeout(const Duration(seconds: 2));
       expect(
-        store.get(gamePackObservationEntity.type, 'queued-match'),
+        store.get(gamePackReportEntity.type, 'queued-match'),
         isNotNull,
       );
 

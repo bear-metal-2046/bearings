@@ -1,5 +1,6 @@
 name: gamepack
-description: Declarative scouting forms and graph evaluation for Bearings
+description: Declarative scouting forms and analysis evaluation for Bearings
+version: 26.6.3+24
 publish_to: none
 resolution: workspace
 environment:

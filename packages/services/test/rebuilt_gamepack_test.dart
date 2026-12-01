@@ -7,17 +7,18 @@ import 'package:grove/grove.dart';
 import 'package:services/providers/gamepack_analysis_provider.dart';
 
 void main() {
-  final release = GamePack(
+  final gamePack = GamePack(
     id: 'rebuilt-2026',
     document: jsonDecode(
-      File('../../gamepacks/2026-rebuilt.json').readAsStringSync(),
+      File('../gamepack/test/fixtures/example_rebuilt_gamepack.json')
+          .readAsStringSync(),
     ) as Json,
   );
 
   test(
     '2026 forms retain their capture workflows and use the scheduled roster',
     () {
-      final pack = release.definition;
+      final pack = gamePack.definition;
       expect(pack.season, 2026);
       expect(pack.forms.map((form) => form.kind), GamePackFormKind.values);
       final match = pack.formFor(GamePackFormKind.match)!;
@@ -80,19 +81,19 @@ void main() {
           payload: match,
         ),
     ];
-    GamePackObservation record(
+    GamePackReport record(
       String id,
       int station,
       String? team,
       Json answers, {
       String? previous,
       String matchKey = match,
-    }) => GamePackObservation(
+    }) => GamePackReport(
       id: id,
       event: const EntityRef(event),
       match: EntityRef(matchKey),
       team: team == null ? null : EntityRef(team),
-      gamePack: EntityRef(release.id),
+      gamePack: EntityRef(gamePack.id),
       station: station,
       capturedAt: timestamp,
       form: team == null ? 'strategy' : 'match',
@@ -100,9 +101,9 @@ void main() {
       supersedes: previous == null ? null : EntityRef(previous),
     );
 
-    final strategy = release.definition.formFor(GamePackFormKind.strategy)!;
+    final strategy = gamePack.definition.formFor(GamePackFormKind.strategy)!;
     final strategyDefaults = strategy.defaults(
-      release.definition.fieldById,
+      gamePack.definition.fieldById,
       roster: ['frc2877', 'frc6201', 'frc4169'],
     );
     final history = [
@@ -141,33 +142,32 @@ void main() {
         'auto_fuel_scored': 100,
         'tele_fuel_scored': 20,
       }, matchKey: '${event}_qm2'),
-      GamePackObservation(
+      GamePackReport(
         id: 'pit-target',
         event: const EntityRef(event),
         team: const EntityRef('frc2877'),
         form: 'pit',
-        gamePack: EntityRef(release.id),
+        gamePack: EntityRef(gamePack.id),
         capturedAt: timestamp,
         answers: {
           'pit_trench_capability': 'Trench Capable',
           'pit_climb_method': 'Arm',
         },
       ),
-      GamePackObservation(
+      GamePackReport(
         id: 'recent-note',
         event: const EntityRef(event),
         team: const EntityRef('frc2877'),
-        form: 'observation',
-        gamePack: EntityRef(release.id),
+        form: 'notes',
+        gamePack: EntityRef(gamePack.id),
         capturedAt: timestamp.add(const Duration(minutes: 1)),
-        answers: {'observation_note': 'New bumper fitted'},
+        answers: {'field_note': 'New bumper fitted'},
       ),
     ];
     final analysis = GamePackEventAnalysis(
       event: event,
-      capture: release,
-      analysis: release,
-      observations: history,
+      gamePack: gamePack,
+      reports: history,
       revisions: revisions,
     );
     const target = GamePackScope(event: event, team: 'frc2877');
@@ -179,7 +179,7 @@ void main() {
     // Scored fuel uses the official total divided by the teams' and human player's counts.
     expect(auto.data, closeTo(10 * (21 / (10 + 5 + 2)), 1e-10));
     expect(tele.data, closeTo(20 * (59 / (20 + 9 + 6)), 1e-10));
-    final matches = release.definition.results.sheets.singleWhere(
+    final matches = gamePack.definition.outputs.sheets.singleWhere(
       (sheet) => sheet.id == 'normalized_matches',
     );
     const targetMatch = GamePackScope(
@@ -212,8 +212,8 @@ void main() {
     );
     expect(value('adjusted_auto_fuel', second).data, closeTo(41, 1e-10));
     expect(value('adjusted_tele_fuel', second).data, closeTo(315, 1e-10));
-    expect(release.document.containsKey('graphs'), isFalse);
-    final calculation = release.definition.analysis.calculationById(
+    expect(gamePack.document.containsKey('graphs'), isFalse);
+    final calculation = gamePack.definition.analysis.calculationById(
       'auto_fuel',
     )!;
     expect(calculation.nodes, hasLength(2));
@@ -231,7 +231,7 @@ void main() {
         .evaluate(gamePackFieldRef('driver_skill'), scope: target)
         .result;
     expect(driver.data, closeTo(1.22474487139, 1e-10));
-    final card = release.definition.teamCards.first;
+    final card = gamePack.definition.teamCards.first;
     final chart = card.sections.single.blocks
         .singleWhere((block) => block.kind == GamePackCardBlockKind.trend)
         .chart!;
@@ -260,7 +260,7 @@ void main() {
           .data,
       1,
     );
-    final quickView = release.definition.teamCards.last;
+    final quickView = gamePack.definition.teamCards.last;
     expect(quickView.sections.map((section) => section.title).nonNulls, [
       'Scoring',
       'Endgame',

@@ -6,25 +6,24 @@ import 'competition_provider.dart';
 import 'gamepack_provider.dart';
 import 'grove_provider.dart';
 
-final gamePackObservationHistoryProvider = Provider.autoDispose
-    .family<AsyncValue<QueryResult<GamePackObservation>>, String>((ref, event) {
+final gamePackReportHistoryProvider = Provider.autoDispose
+    .family<AsyncValue<QueryResult<GamePackReport>>, String>((ref, event) {
       final grove = ref.watch(bearingsGroveProvider);
       return ref.watch(
         groveQueryProvider(
-          grove.query<GamePackObservation>().where(
-            GamePackObservationFields.event.equals(EntityRef(event)),
+          grove.query<GamePackReport>().where(
+            GamePackReportFields.event.equals(EntityRef(event)),
           ),
         ),
       );
     });
 
-final activeGamePackObservationsProvider = Provider.autoDispose
-    .family<AsyncValue<List<GamePackObservation>>, String>((ref, event) {
-      return ref.watch(gamePackObservationHistoryProvider(event)).whenData((
+final activeGamePackReportsProvider = Provider.autoDispose
+    .family<AsyncValue<List<GamePackReport>>, String>((ref, event) {
+      return ref.watch(gamePackReportHistoryProvider(event)).whenData((
         snapshot,
       ) {
-        return activeGamePackObservations(snapshot.requireAvailable().items)
-            .toList()
+        return activeGamePackReports(snapshot.requireAvailable().items).toList()
           ..sort((a, b) {
             final chronological = b.capturedAt.compareTo(a.capturedAt);
             return chronological == 0 ? b.id.compareTo(a.id) : chronological;
@@ -39,20 +38,21 @@ final gamePackEventAnalysisProvider = Provider.autoDispose
         if (binding?.gamePack == null) return const AsyncData(null);
         final gamePack = ref.watch(gamePackProvider(binding!.gamePack!.id));
         return gamePack.flatMap((gamePack) {
-          final observations = ref.watch(
-            gamePackObservationHistoryProvider(event),
-          );
+          final reportsAsync = ref.watch(gamePackReportHistoryProvider(event));
           final official = ref.watch(eventTbaRevisionsProvider(event));
-          final schedule =
-              ref.watch(competitionMatchesProvider(event)).value?.items ??
-              const [];
-          return observations.flatMap(
+          final scheduleAsync = ref.watch(competitionMatchesProvider(event));
+          if (scheduleAsync.isLoading &&
+              !scheduleAsync.hasValue &&
+              !scheduleAsync.hasError) {
+            return const AsyncLoading<GamePackEventAnalysis?>();
+          }
+          final schedule = scheduleAsync.value?.items ?? const [];
+          return reportsAsync.flatMap(
             (reports) => official.whenData(
               (archive) => GamePackEventAnalysis(
                 event: event,
-                capture: gamePack,
-                analysis: gamePack,
-                observations: reports.requireAvailable().items,
+                gamePack: gamePack,
+                reports: reports.requireAvailable().items,
                 revisions: archive.requireAvailable().items,
                 schedule: schedule,
                 offline: reports.offline || archive.offline,
@@ -63,28 +63,36 @@ final gamePackEventAnalysisProvider = Provider.autoDispose
       });
     });
 
-/// Projects immutable Grove records into the shared graph value model.
+typedef _SessionKey = (GamePackAnalysis, int, double?, bool, double, double?);
+
+/// Projects immutable Grove records into the shared analysis value model.
 class GamePackEventAnalysis {
   GamePackEventAnalysis({
     required this.event,
-    required this.capture,
-    required this.analysis,
-    required List<GamePackObservation> observations,
+    required this.gamePack,
+    required List<GamePackReport> reports,
     required List<TbaMatchRevision> revisions,
     List<CompetitionMatch> schedule = const [],
     this.offline = false,
-  }) : _observations = List.unmodifiable(observations),
+  }) : _reports = List.unmodifiable(reports),
        _revisions = List.unmodifiable(revisions),
        _schedule = List.unmodifiable(schedule);
 
   final String event;
-  final GamePack capture;
-  final GamePack analysis;
+  final GamePack gamePack;
   final bool offline;
-  final List<GamePackObservation> _observations;
+  final List<GamePackReport> _reports;
   final List<TbaMatchRevision> _revisions;
   final List<CompetitionMatch> _schedule;
-  final _sessions = <(GamePackAnalysis, int), GamePackAnalysisSession>{};
+
+  List<GamePackReport> get reports => _reports;
+  List<TbaMatchRevision> get revisions => _revisions;
+  List<CompetitionMatch> get schedule => _schedule;
+
+  final _sessions = <_SessionKey, GamePackAnalysisSession>{};
+  late final _analysisDefinition = gamePack.definition.analysis;
+  late final _reportsById = {for (final row in _reports) row.id: row};
+  late final _revisionsById = {for (final row in _revisions) row.id: row};
   late final _scheduled = {
     for (final match in _schedule)
       if (match.event.id == event)
@@ -111,20 +119,14 @@ class GamePackEventAnalysis {
           },
         }),
   };
-  late final _sources = _buildSources(
-    event,
-    capture,
-    _observations,
-    _revisions,
-  );
+  late final _sources = _buildSources(event, gamePack, _reports, _revisions);
 
   GamePackEventAnalysis filterMatches(bool Function(String match) include) =>
       GamePackEventAnalysis(
         event: event,
-        capture: capture,
-        analysis: analysis,
+        gamePack: gamePack,
         offline: offline,
-        observations: _observations
+        reports: _reports
             .where((row) => row.match == null || include(row.match!.id))
             .toList(),
         revisions: _revisions.where((row) => include(row.match.id)).toList(),
@@ -132,34 +134,39 @@ class GamePackEventAnalysis {
       );
 
   Json? evidenceDocument(GamePackEvidenceRef source) {
-    if (source.type == gamePackObservationEntity.type) {
-      final observation = _observations
-          .where((row) => row.id == source.id)
-          .firstOrNull;
-      return observation == null
-          ? null
-          : gamePackObservationEntity.encode(observation);
+    if (source.type == gamePackReportEntity.type) {
+      final report = _reportsById[source.id];
+      return report == null ? null : gamePackReportEntity.encode(report);
     }
     if (source.type == tbaMatchRevisionEntity.type) {
-      final revision = _revisions
-          .where((row) => row.id == source.id)
-          .firstOrNull;
+      final revision = _revisionsById[source.id];
       return revision == null ? null : tbaMatchRevisionEntity.encode(revision);
     }
     return null;
   }
 
-  GameGraphEvaluation evaluate(
-    GameGraphOutputRef output, {
+  GamePackEvaluation evaluate(
+    GamePackResultRef output, {
     GamePackScope? scope,
     int seed = 0,
-  }) => session(
-    analysis.definition.analysis,
-    seed: seed,
-  ).evaluate(output, scope: scope);
+  }) => session(_analysisDefinition, seed: seed).evaluate(output, scope: scope);
 
-  GamePackAnalysisSession session(GamePackAnalysis definition, {int seed = 0}) {
-    final key = (definition, seed);
+  GamePackAnalysisSession session(
+    GamePackAnalysis definition, {
+    int seed = 0,
+    double? compareThresholdOverride,
+    bool compareIncludeUnflagged = false,
+    double scaleMinDeviation = 0.0,
+    double? scaleMaxScalar,
+  }) {
+    final key = (
+      definition,
+      seed,
+      compareThresholdOverride,
+      compareIncludeUnflagged,
+      scaleMinDeviation,
+      scaleMaxScalar,
+    );
     if (_sessions[key] case final existing?) return existing;
     if (_sessions.length >= 8) _sessions.remove(_sessions.keys.first);
     return _sessions[key] = GamePackAnalysisSession(
@@ -168,20 +175,25 @@ class GamePackEventAnalysis {
       sources: _sources,
       schedule: _scheduled,
       seed: seed,
+      compareThresholdOverride: compareThresholdOverride,
+      compareIncludeUnflagged: compareIncludeUnflagged,
+      scaleMinDeviation: scaleMinDeviation,
+      scaleMaxScalar: scaleMaxScalar,
     );
   }
 }
 
 Map<String, GamePackValue> _buildSources(
   String event,
-  GamePack capture,
-  List<GamePackObservation> observations,
+  GamePack gamePack,
+  List<GamePackReport> reports,
   List<TbaMatchRevision> revisions,
 ) {
+  final definition = gamePack.definition;
   final history =
-      observations
+      reports
           .where(
-            (row) => row.event.id == event && row.gamePack.id == capture.id,
+            (row) => row.event.id == event && row.gamePack.id == gamePack.id,
           )
           .toList()
         ..sort((a, b) {
@@ -190,7 +202,7 @@ Map<String, GamePackValue> _buildSources(
         });
   final byId = {for (final row in history) row.id: row};
   final rows = {
-    for (final row in history) row.id: _observationValue(row, capture, byId),
+    for (final row in history) row.id: _reportValue(row, definition, byId),
   };
   final orderedRevisions =
       revisions.where((revision) => revision.event.id == event).toList()
@@ -207,30 +219,28 @@ Map<String, GamePackValue> _buildSources(
   }
   return {
     'observations': GamePackValue.list(
-      activeGamePackObservations(history).map((row) => rows[row.id]!),
+      activeGamePackReports(history).map((row) => rows[row.id]!),
     ),
-    'observation_history': GamePackValue.list(rows.values),
     'tba': GamePackValue.list(current.values),
-    'tba_history': GamePackValue.list(archive),
   };
 }
 
-GamePackValue _observationValue(
-  GamePackObservation row,
-  GamePack capture,
-  Map<String, GamePackObservation> byId,
+GamePackValue _reportValue(
+  GamePackReport row,
+  GamePackDefinition definition,
+  Map<String, GamePackReport> byId,
 ) {
   final evidence = <GamePackEvidenceRef>{};
-  GamePackObservation? parent = row;
+  GamePackReport? parent = row;
   while (parent != null) {
-    if (!evidence.add((type: gamePackObservationEntity.type, id: parent.id))) {
+    if (!evidence.add((type: gamePackReportEntity.type, id: parent.id))) {
       break;
     }
     parent = byId[parent.supersedes?.id];
   }
   final answers = row.isRetraction
       ? const <String, GamePackValue>{}
-      : capture.definition.decodeAnswers(row.answers, formId: row.formId);
+      : definition.decodeAnswers(row.answers, formId: row.formId);
   return GamePackValue.of({
     'id': row.id,
     'event': row.event.id,
@@ -241,7 +251,7 @@ GamePackValue _observationValue(
       'alliance': station < 3 || station == 6 ? 'red' : 'blue',
     },
     'form': row.formId,
-    'kind': capture.definition.formById(row.formId).kind.name,
+    'kind': definition.formById(row.formId).kind.name,
     'gamepack': row.gamePack.id,
     if (row.scout case final scout?) 'scout': scout.id,
     if (row.author case final author?) 'author': author,

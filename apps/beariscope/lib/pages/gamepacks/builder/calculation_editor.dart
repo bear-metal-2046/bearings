@@ -97,7 +97,7 @@ class _CalculationEditorState extends State<_CalculationEditor> {
       );
     } on FormatException catch (error) {
       return (value: null, explanation: null, issue: error.message);
-    } on GameGraphLimitExceeded catch (error) {
+    } on GamePackLimitExceeded catch (error) {
       return (value: null, explanation: null, issue: error.message);
     }
   }
@@ -147,7 +147,7 @@ class _CalculationEditorState extends State<_CalculationEditor> {
         entry.key: entry.value,
   };
 
-  Future<GameGraphOutputRef?> _chooseField(
+  Future<GamePackResultRef?> _chooseField(
     String title, [
     bool Function(GamePackResultInfo)? test,
   ]) => pickGamePackResult(
@@ -168,7 +168,7 @@ class _CalculationEditorState extends State<_CalculationEditor> {
     final canConnect =
         info != null &&
         op != GamePackRecipe.constant &&
-        _accepts(op, _firstPort(op), info);
+        acceptsRecipeInput(op, recipeMetadata(op).firstPort, info);
     final step = _makeStep(
       op,
       source: canConnect ? previous : null,
@@ -190,7 +190,7 @@ class _CalculationEditorState extends State<_CalculationEditor> {
     GamePackResultInfo? info,
   }) {
     final reference = info?.grain;
-    final scope = _defaultScope(op, reference, widget.scope);
+    final scope = defaultRecipeScope(op, reference, widget.scope);
     final needsTeamMatches =
         (op.reducesRows || op == GamePackRecipe.rows) &&
         scope == GamePackGrain.team &&
@@ -199,7 +199,9 @@ class _CalculationEditorState extends State<_CalculationEditor> {
       id: _id(op.name.toLowerCase()),
       operation: op,
       grain: scope,
-      inputs: source == null ? const {} : {_firstPort(op): source},
+      inputs: source == null
+          ? const {}
+          : {recipeMetadata(op).firstPort: source},
       rowGrain: needsTeamMatches ? GamePackGrain.teamMatch : null,
       comparisonValue: switch (op) {
         GamePackRecipe.constant => 0,
@@ -231,7 +233,7 @@ class _CalculationEditorState extends State<_CalculationEditor> {
       for (final node in _nodes)
         if (node.id != step.inputs[port] && !_dependsOn(node.id, step.id))
           if (_info(node.id) case final info?
-              when _accepts(step.operation, port, info))
+              when acceptsRecipeInput(step.operation, port, info))
             node,
     ];
     String? choice;
@@ -279,7 +281,7 @@ class _CalculationEditorState extends State<_CalculationEditor> {
 
     final ref = await _chooseField(
       label,
-      (info) => _accepts(step.operation, port, info),
+      (info) => acceptsRecipeInput(step.operation, port, info),
     );
     if (!mounted || ref == null) return;
     final existing = _nodes
@@ -309,7 +311,7 @@ class _CalculationEditorState extends State<_CalculationEditor> {
   void _wire(GamePackStepNode step, String port, String from) {
     final info = _info(from);
     if (info == null ||
-        !_accepts(step.operation, port, info) ||
+        !acceptsRecipeInput(step.operation, port, info) ||
         _dependsOn(from, step.id)) {
       setState(
         () =>
@@ -327,7 +329,7 @@ class _CalculationEditorState extends State<_CalculationEditor> {
     GamePackResultInfo info,
   ) {
     var inferred = step.inputs.isEmpty
-        ? _defaultScope(step.operation, info.grain, widget.scope)
+        ? defaultRecipeScope(step.operation, info.grain, widget.scope)
         : step.grain;
     final fixed =
         [
@@ -699,106 +701,6 @@ class _CalculationEditorState extends State<_CalculationEditor> {
   }
 }
 
-String _firstPort(GamePackRecipe operation) => switch (operation) {
-  GamePackRecipe.scale || GamePackRecipe.compare => 'scouted',
-  GamePackRecipe.subtract ||
-  GamePackRecipe.divide ||
-  GamePackRecipe.less => 'left',
-  GamePackRecipe.choose => 'condition',
-  _ => 'value',
-};
-
-GamePackGrain _defaultScope(
-  GamePackRecipe operation,
-  GamePackGrain? source,
-  GamePackGrain? destination,
-) {
-  switch (operation) {
-    case GamePackRecipe.scale:
-      return GamePackGrain.teamMatch;
-    case GamePackRecipe.compare:
-      return GamePackGrain.event;
-    case GamePackRecipe.ballotRank ||
-        GamePackRecipe.ballotScore ||
-        GamePackRecipe.latestNote:
-      return GamePackGrain.team;
-    case GamePackRecipe.constant:
-      return GamePackGrain.event;
-    default:
-      break;
-  }
-  if (operation.reducesRows || operation == GamePackRecipe.rows) {
-    if (destination != null &&
-        (source == null ||
-            source.canRead(destination) ||
-            source == GamePackGrain.allianceMatch &&
-                destination == GamePackGrain.team)) {
-      return destination;
-    }
-    return switch (source) {
-      GamePackGrain.teamMatch => GamePackGrain.team,
-      GamePackGrain.allianceMatch => GamePackGrain.match,
-      GamePackGrain.match ||
-      GamePackGrain.team ||
-      GamePackGrain.event => GamePackGrain.event,
-      _ => GamePackGrain.team,
-    };
-  }
-  if (source != null) return source;
-  return destination ?? GamePackGrain.team;
-}
-
-bool _accepts(GamePackRecipe op, String port, GamePackResultInfo info) {
-  final kind = info.type.kind;
-  final numeric = GamePackType.number.accepts(info.type);
-  return switch (op) {
-    GamePackRecipe.scale || GamePackRecipe.compare =>
-      numeric &&
-          switch (port) {
-            'scouted' ||
-            'scouted_other' => info.grain == GamePackGrain.teamMatch,
-            'official' || 'extra' => info.grain == GamePackGrain.allianceMatch,
-            _ => true,
-          },
-    GamePackRecipe.average ||
-    GamePackRecipe.sum ||
-    GamePackRecipe.add ||
-    GamePackRecipe.subtract ||
-    GamePackRecipe.multiply ||
-    GamePackRecipe.divide ||
-    GamePackRecipe.less ||
-    GamePackRecipe.meanOf ||
-    GamePackRecipe.bernoulli => numeric,
-    GamePackRecipe.rate ||
-    GamePackRecipe.any ||
-    GamePackRecipe.all ||
-    GamePackRecipe.not => kind == GamePackTypeKind.boolean,
-    GamePackRecipe.choose when port == 'condition' =>
-      kind == GamePackTypeKind.boolean,
-    GamePackRecipe.ballotRank || GamePackRecipe.ballotScore =>
-      info.grain == GamePackGrain.allianceMatch &&
-          info.type == const GamePackType.list(GamePackType.text),
-    GamePackRecipe.text =>
-      info.type == const GamePackType.list(GamePackType.text),
-    GamePackRecipe.latestNote =>
-      info.origin == GamePackResultOrigin.scouting &&
-          kind == GamePackTypeKind.text,
-    GamePackRecipe.flagged ||
-    GamePackRecipe.countRows ||
-    GamePackRecipe.empirical => kind == GamePackTypeKind.list,
-    GamePackRecipe.quantile => const GamePackType.list(
-      GamePackType.number,
-    ).accepts(info.type),
-    GamePackRecipe.sample => kind == GamePackTypeKind.distribution,
-    GamePackRecipe.countLabel => kind == GamePackTypeKind.integer,
-    GamePackRecipe.mostCommon =>
-      numeric ||
-          kind == GamePackTypeKind.text ||
-          kind == GamePackTypeKind.boolean,
-    _ => true,
-  };
-}
-
 class _StepPicker extends StatefulWidget {
   const _StepPicker();
   @override
@@ -825,57 +727,51 @@ class _StepPickerState extends State<_StepPicker> {
         return rank(a).compareTo(rank(b));
       });
     final found = ordered.where(
-      (op) => op.label.toLowerCase().contains(_query),
+      (op) =>
+          op.label.toLowerCase().contains(_query) ||
+          recipeMetadata(op).description.toLowerCase().contains(_query),
     );
     return BearingsModal(
       title: 'Add step',
       actions: const [],
       size: BearingsModalSize.tall,
       scrolling: BearingsModalScrolling.content,
-      content: SizedBox(
-        height: 338,
-        width: 455,
-        child: Column(
-          children: [
-            TextField(
-              autofocus: true,
-              decoration: const InputDecoration(
-                prefixIcon: Icon(LucideIcons.search),
-                labelText: 'Find a step',
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 455, maxHeight: 338),
+        child: SizedBox(
+          height: 338,
+          width: double.maxFinite,
+          child: Column(
+            children: [
+              TextField(
+                autofocus: true,
+                decoration: const InputDecoration(
+                  prefixIcon: Icon(LucideIcons.search),
+                  labelText: 'Find a step',
+                ),
+                onChanged: (value) =>
+                    setState(() => _query = value.trim().toLowerCase()),
               ),
-              onChanged: (value) =>
-                  setState(() => _query = value.trim().toLowerCase()),
-            ),
-            Expanded(
-              child: ListView(
-                children: [
-                  for (final op in found)
-                    ListTile(
-                      title: Text(op.label),
-                      subtitle: switch (op) {
-                        GamePackRecipe.average => const Text(
-                          'Combine values across matches or teams',
+              Expanded(
+                child: ListView(
+                  children: [
+                    for (final op in found)
+                      ListTile(
+                        title: Text(op.label),
+                        subtitle: Text(recipeMetadata(op).description),
+                        leading: Icon(
+                          op == GamePackRecipe.scale
+                              ? LucideIcons.scale
+                              : LucideIcons.calculator,
+                          size: 18,
                         ),
-                        GamePackRecipe.scale => const Text(
-                          'Adjust team counts using the official alliance total',
-                        ),
-                        GamePackRecipe.rate => const Text(
-                          'Show the percentage of answers that are Yes',
-                        ),
-                        _ => null,
-                      },
-                      leading: Icon(
-                        op == GamePackRecipe.scale
-                            ? LucideIcons.scale
-                            : LucideIcons.calculator,
-                        size: 18,
+                        onTap: () => BearingsModal.complete(context, op),
                       ),
-                      onTap: () => BearingsModal.complete(context, op),
-                    ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

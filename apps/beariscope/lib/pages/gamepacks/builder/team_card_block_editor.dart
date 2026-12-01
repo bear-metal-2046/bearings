@@ -31,7 +31,7 @@ class GamePackCardBlockEditor extends StatefulWidget {
 
   final String id;
   final GamePackCardBlockKind kind;
-  final Map<GameGraphOutputRef, GamePackType> outputs;
+  final Map<GamePackResultRef, GamePackType> outputs;
   final GamePackOptions options;
   final Map<String, String> questionPaths;
   final GamePackCardBlock? current;
@@ -45,10 +45,10 @@ class _GamePackCardBlockEditorState extends State<GamePackCardBlockEditor> {
   late String _title = widget.current?.title ?? '';
   late List<GamePackCardMetric> _metrics = [...?widget.current?.metrics];
   late final _tableOutputs = _filterOutputs(GamePackCardTable.supports);
-  late GameGraphOutputRef? _table = widget.current?.table?.output;
+  late GamePackResultRef? _table = widget.current?.table?.output;
   late Map<String, String> _tableColumns = {...?widget.current?.table?.columns};
   late final _chartOutputs = _filterOutputs(GamePackCardChart.supports);
-  late GameGraphOutputRef? _chart =
+  late GamePackResultRef? _chart =
       widget.current?.chart?.output ?? _chartOutputs.keys.firstOrNull;
   late String? _x = widget.current?.chart?.x ?? _defaultX;
   late final List<GamePackCardSeries> _series = [
@@ -60,7 +60,7 @@ class _GamePackCardBlockEditorState extends State<GamePackCardBlockEditor> {
   late bool _shared = widget.current?.chart?.sharedScale ?? false;
   late int? _minimum = widget.current?.chart?.minimumPoints ?? 1;
 
-  Map<GameGraphOutputRef, GamePackType> _filterOutputs(
+  Map<GamePackResultRef, GamePackType> _filterOutputs(
     bool Function(GamePackType) supports,
   ) => Map.fromEntries(
     widget.outputs.entries.where((entry) => supports(entry.value)),
@@ -524,11 +524,11 @@ class _OutputMenu extends StatelessWidget {
     required this.onChanged,
   });
   final String label;
-  final Map<GameGraphOutputRef, GamePackType> outputs;
+  final Map<GamePackResultRef, GamePackType> outputs;
   final GamePackOptions options;
   final Map<String, String> questionPaths;
-  final GameGraphOutputRef? selected;
-  final ValueChanged<GameGraphOutputRef?> onChanged;
+  final GamePackResultRef? selected;
+  final ValueChanged<GamePackResultRef?> onChanged;
 
   @override
   Widget build(BuildContext context) => ListTile(
@@ -564,7 +564,7 @@ class _MetricEditor extends StatefulWidget {
     this.current,
     required this.allowFlag,
   });
-  final Map<GameGraphOutputRef, GamePackType> outputs;
+  final Map<GamePackResultRef, GamePackType> outputs;
   final GamePackOptions options;
   final Map<String, String> questionPaths;
   final GamePackCardMetric? current;
@@ -575,7 +575,7 @@ class _MetricEditor extends StatefulWidget {
 }
 
 class _MetricEditorState extends State<_MetricEditor> {
-  late GameGraphOutputRef? _output =
+  late GamePackResultRef? _output =
       widget.current?.output ?? widget.outputs.keys.firstOrNull;
   late String _label = widget.current?.label ?? '';
   late String _prefix = widget.current?.prefix ?? '';
@@ -716,6 +716,15 @@ class _MetricEditorState extends State<_MetricEditor> {
   }
 }
 
+Color _toneSwatch(ColorScheme colors, GamePackCardTone tone) => switch (tone) {
+  GamePackCardTone.neutral => colors.outline,
+  GamePackCardTone.accent => colors.primary,
+  GamePackCardTone.positive => Colors.green,
+  GamePackCardTone.warning => Colors.orange,
+  GamePackCardTone.danger => colors.error,
+  GamePackCardTone.info => Colors.blue,
+};
+
 BearingsSelect<GamePackCardTone> _toneMenu(
   GamePackCardTone tone,
   ValueChanged<GamePackCardTone> onChanged,
@@ -724,7 +733,25 @@ BearingsSelect<GamePackCardTone> _toneMenu(
   decoration: const InputDecoration(labelText: 'Color'),
   items: [
     for (final tone in GamePackCardTone.values)
-      BearingsSelectItem(value: tone, child: Text(gamePackKeyLabel(tone.name))),
+      BearingsSelectItem(
+        value: tone,
+        child: Builder(
+          builder: (context) => Row(
+            spacing: 8,
+            children: [
+              Container(
+                width: 12,
+                height: 12,
+                decoration: BoxDecoration(
+                  color: _toneSwatch(Theme.of(context).colorScheme, tone),
+                  shape: BoxShape.circle,
+                ),
+              ),
+              Text(gamePackKeyLabel(tone.name)),
+            ],
+          ),
+        ),
+      ),
   ],
   onChanged: (value) {
     if (value != null) onChanged(value);
@@ -810,7 +837,23 @@ class _ChartFieldEditorState extends State<_ChartFieldEditor> {
                 for (final icon in GamePackCardMarkerIcon.values)
                   BearingsSelectItem(
                     value: icon,
-                    child: Text(gamePackKeyLabel(icon.name)),
+                    child: Row(
+                      spacing: 8,
+                      children: [
+                        Icon(switch (icon) {
+                          GamePackCardMarkerIcon.alert =>
+                            LucideIcons.triangleAlert,
+                          GamePackCardMarkerIcon.breakdown =>
+                            LucideIcons.wrench,
+                          GamePackCardMarkerIcon.defense => LucideIcons.shield,
+                          GamePackCardMarkerIcon.absent =>
+                            LucideIcons.circleOff,
+                          GamePackCardMarkerIcon.star => LucideIcons.star,
+                          GamePackCardMarkerIcon.flag => LucideIcons.flag,
+                        }, size: 16),
+                        Text(gamePackKeyLabel(icon.name)),
+                      ],
+                    ),
                   ),
               ],
               onChanged: (value) => setState(() => _icon = value ?? _icon),

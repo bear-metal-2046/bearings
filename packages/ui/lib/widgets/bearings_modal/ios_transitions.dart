@@ -189,17 +189,15 @@ abstract class _IosModalTransitions {
     required Color backgroundColor,
     Widget? child,
   }) {
+    final viewportHeight = MediaQuery.sizeOf(context).height;
+    final slideBackOffset = viewportHeight == 0
+        ? 0.0
+        : -_iosSheetPaddingToPrevious / viewportHeight;
     return SlideTransition(
       position: secondaryAnimation
           .remapped(start: slideBackRange.$1, end: slideBackRange.$2)
           .drive(
-            Tween<Offset>(
-              begin: Offset(0, 0),
-              end: Offset(
-                0,
-                -_iosSheetPaddingToPrevious / MediaQuery.sizeOf(context).height,
-              ),
-            ),
+            Tween<Offset>(begin: Offset(0, 0), end: Offset(0, slideBackOffset)),
           ),
       transformHitTests: false,
       child: ScaleTransition(

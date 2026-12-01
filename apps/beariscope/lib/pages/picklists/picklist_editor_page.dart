@@ -8,6 +8,7 @@ import 'package:beariscope/pages/picklists/picklist_emoji.dart';
 import 'dart:async';
 
 import 'package:beariscope/pages/picklists/picklist_options_sheet.dart';
+import 'package:beariscope/pages/picklists/picklist_presence.dart';
 import 'package:beariscope/pages/picklists/picklist_team_quick_view_sheet.dart';
 
 import 'package:beariscope/pages/picklists/picklist_presence_stack.dart';
@@ -86,6 +87,8 @@ class _PicklistEditorPageState extends ConsumerState<PicklistEditorPage>
 
   double get _collapsedSheetExtent => _collapsedSheetHeight + _safeAreaBottom;
 
+  PicklistPresence? _presence;
+
   @override
   void initState() {
     super.initState();
@@ -97,6 +100,23 @@ class _PicklistEditorPageState extends ConsumerState<PicklistEditorPage>
     _sheetController.addListener(() {
       if (!_draggingSheet) _sheetHeight.value = _sheetAnimation.value;
     });
+    _library = ref.read(picklistLibraryProvider.notifier);
+    _presence = _library!.open(widget.picklistId);
+    ref.listenManual(picklistLibraryProvider, (_, _) {
+      final updated = _library?.open(widget.picklistId);
+      if (!identical(updated, _presence) && mounted) {
+        setState(() => _presence = updated);
+      }
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant PicklistEditorPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.picklistId != widget.picklistId) {
+      _library?.close(oldWidget.picklistId);
+      _presence = _library?.open(widget.picklistId);
+    }
   }
 
   @override
@@ -135,8 +155,8 @@ class _PicklistEditorPageState extends ConsumerState<PicklistEditorPage>
       return ScreenshotGuard(child: _missingPicklist());
     }
 
-    _library = ref.read(picklistLibraryProvider.notifier);
-    final presence = _library!.open(picklist.id);
+    _library ??= ref.read(picklistLibraryProvider.notifier);
+    final presence = _presence;
     final canEdit = _library!.canEdit(picklist);
     final sharedOffline =
         picklist.mode == PicklistMode.multiplayer &&
@@ -719,6 +739,14 @@ class _TeamLibraryState extends ConsumerState<_TeamLibrary> {
   void initState() {
     super.initState();
     _searchController.addListener(_searchChanged);
+    ref.listenManual(currentEventProvider, (previous, next) {
+      if (previous != next && mounted) {
+        setState(() {
+          _metricId = null;
+          _filterIds = {};
+        });
+      }
+    });
   }
 
   void _searchChanged() => setState(() {});
@@ -745,7 +773,7 @@ class _TeamLibraryState extends ConsumerState<_TeamLibrary> {
     final enabled = filters
         .where((rule) => _filterIds.contains(rule.id))
         .toList();
-    final session = analysis?.session(analysis.analysis.definition.analysis);
+    final session = analysis?.session(analysis.gamePack.definition.analysis);
     final selectedMetric = metrics
         .where((binding) => binding.id == _metricId)
         .firstOrNull;

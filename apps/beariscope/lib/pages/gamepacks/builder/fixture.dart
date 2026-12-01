@@ -296,8 +296,7 @@ class GamePackBuilderFixture {
             match: switch (form.kind) {
               GamePackFormKind.match ||
               GamePackFormKind.strategy => match ?? '${event}_qm1',
-              GamePackFormKind.observation
-                  when raw['observationInMatch'] == true =>
+              GamePackFormKind.notes when raw['observationInMatch'] == true =>
                 match ?? '${event}_qm1',
               _ => null,
             },
@@ -357,16 +356,21 @@ class GamePackBuilderFixture {
     }
   }
 
+  final _sessionCache = <(GamePackDesign, bool), GamePackAnalysisSession>{};
+
   GamePackAnalysisSession analysisFor(
     GamePackDesign design, {
     bool trace = false,
-  }) => GamePackAnalysisSession(
-    analysis: design.catalog,
-    event: event,
-    sources: _sourcesFor(design),
-    schedule: data?.schedule ?? const {},
-    seed: seed,
-    trace: trace,
+  }) => _sessionCache.putIfAbsent(
+    (design, trace),
+    () => GamePackAnalysisSession(
+      analysis: design.catalog,
+      event: event,
+      sources: _sourcesFor(design),
+      schedule: data?.schedule ?? const {},
+      seed: seed,
+      trace: trace,
+    ),
   );
 
   Map<String, GamePackValue> _sourcesFor(GamePackDesign design) {
@@ -423,7 +427,6 @@ class GamePackBuilderFixture {
     }
     final collection = GamePackValue.list(observations);
     return {
-      'context': scope.toValue(),
       'observations': collection,
       'observation_history': collection,
       'tba': data?._official ?? GamePackValue.list(const []),

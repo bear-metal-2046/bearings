@@ -34,7 +34,7 @@ from typing import Callable
 # ── Project constants ──────────────────────────────────────────────────────────
 
 SCRIPT_DIR  = Path(__file__).parent.resolve()
-APK_PATH    = SCRIPT_DIR / "build" / "app" / "outputs" / "flutter-apk" / "app-release.apk"
+APK_PATH    = SCRIPT_DIR / "build" / "app" / "outputs" / "apk" / "releaseDebuggable" / "app-releaseDebuggable.apk"
 PACKAGE_ID  = "org.tahomarobotics.bearimetric"
 # Flutter's getApplicationSupportDirectory() on Android. Hive lives here;
 # pending provisioning credentials remain in the documents directory.
@@ -286,7 +286,7 @@ def parse_hive_box(raw: bytes) -> dict[str | int, object]:
             # ── Read value ────────────────────────────────────────────────────
             data_end = frame_end - 4  # CRC occupies the last 4 bytes
             if pos >= data_end:
-                entries[key] = None   # deleted/tombstone frame
+                entries.pop(key, None)   # deleted/tombstone frame
             else:
                 val, _ = _read_value(raw, pos)
                 entries[key] = val
@@ -313,13 +313,21 @@ def op_install(serial: str) -> None:
     global _apk_built
 
     if not _apk_built:
-        log("Building release APK…")
-        r = subprocess.run(
-            ["flutter", "build", "apk", "--release"],
+        log("Building releaseDebuggable APK…")
+        config = subprocess.run(
+            ["flutter", "build", "apk", "--config-only", "--release"],
             cwd=SCRIPT_DIR,
         )
+        if config.returncode != 0:
+            log("ERROR: flutter build --config-only failed — skipping install")
+            return
+        gradlew = "gradlew.bat" if sys.platform.startswith("win") else "./gradlew"
+        r = subprocess.run(
+            [gradlew, "assembleReleaseDebuggable"],
+            cwd=SCRIPT_DIR / "android",
+        )
         if r.returncode != 0:
-            log("ERROR: flutter build failed — skipping install")
+            log("ERROR: Gradle assembleReleaseDebuggable failed — skipping install")
             return
         if not APK_PATH.exists():
             log(f"ERROR: APK not found at {APK_PATH}")

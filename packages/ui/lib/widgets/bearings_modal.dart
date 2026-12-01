@@ -130,8 +130,6 @@ class BearingsModal extends StatefulWidget {
             TargetPlatform.windows => _ModalPresentation.desktop,
           };
 
-    // final presentation = _ModalPresentation.ios;
-
     final navigator = Navigator.of(context, rootNavigator: useRootNavigator);
     final themes = InheritedTheme.capture(from: context, to: navigator.context);
     final policy = _ModalPolicy();
@@ -589,15 +587,23 @@ class _BearingsModalState extends State<BearingsModal> {
         ? const SizedBox.shrink()
         : FilledButton(
             onPressed: canPressPrimary ? primary.onPressed : null,
-            child: primary.loading
-                ? const SizedBox.square(
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Opacity(
+                  opacity: primary.loading ? 0 : 1,
+                  child: Text(primary.label),
+                ),
+                if (primary.loading)
+                  const SizedBox.square(
                     dimension: 18,
                     child: BearingsSpinner(
                       strokeWidth: 2,
                       useForegroundColor: true,
                     ),
-                  )
-                : Text(primary.label),
+                  ),
+              ],
+            ),
           );
     final onClose = widget.canDismiss ? _close : null;
     final showGrabber = scope?.policy.showGrabber ?? false;

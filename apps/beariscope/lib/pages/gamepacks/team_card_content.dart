@@ -18,7 +18,7 @@ typedef GamePackCardRank = ({
   double? rankingScore,
 });
 typedef GamePackCardRange = ({double min, double max});
-typedef GamePackCardOutput = GamePackValue Function(GameGraphOutputRef);
+typedef GamePackCardOutput = GamePackValue Function(GamePackResultRef);
 
 /// The same card content is rendered by the builder preview and live screens.
 class GamePackTeamCardContent extends StatelessWidget {
@@ -178,11 +178,14 @@ class GamePackTeamCardContent extends StatelessWidget {
       GamePackCardBlockKind.text => Text.rich(
         TextSpan(
           children: [
-            TextSpan(
-              text: '${values.single.$1.label} ',
-              style: const TextStyle(fontWeight: FontWeight.w600),
-            ),
-            TextSpan(text: values.single.$2),
+            for (final (index, (metric, text)) in values.indexed) ...[
+              if (index > 0) const TextSpan(text: ' · '),
+              TextSpan(
+                text: '${metric.label} ',
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              TextSpan(text: text),
+            ],
           ],
         ),
         maxLines: 3,
@@ -433,11 +436,10 @@ final _cardCaches = Expando<_CardCache>();
 class _CardCache {
   _CardCache(this.analysis);
   final GamePackEventAnalysis analysis;
-  final _values = <(String, GameGraphOutputRef), GamePackValue>{};
-  final _scales =
-      <(GamePackCardChart, List<CompetitionTeam>), GamePackCardRange?>{};
+  final _values = <(String, GamePackResultRef), GamePackValue>{};
+  final _scales = <(GamePackCardChart, String), GamePackCardRange?>{};
 
-  GamePackValue value(String team, GameGraphOutputRef output) =>
+  GamePackValue value(String team, GamePackResultRef output) =>
       _values.putIfAbsent((team, output), () {
         try {
           return analysis
@@ -446,7 +448,7 @@ class _CardCache {
                 scope: GamePackScope(event: analysis.event, team: team),
               )
               .result;
-        } on GameGraphLimitExceeded {
+        } on GamePackLimitExceeded {
           return GamePackValue.unknown;
         }
       });
@@ -455,7 +457,7 @@ class _CardCache {
     GamePackCardChart chart,
     List<CompetitionTeam> roster,
   ) => _scales.putIfAbsent(
-    (chart, roster),
+    (chart, roster.map((team) => team.id).join(',')),
     () => _range(
       roster.expand((team) => _points(value(team.id, chart.output), chart)),
       chart,
@@ -508,7 +510,7 @@ class GamePackTeamCardStatistics extends ConsumerWidget {
           ? const Center(child: BearingsSpinner())
           : fallback;
     }
-    final layout = analysis.analysis.definition.teamCards
+    final layout = analysis.gamePack.definition.teamCards
         .where((card) => card.kind == kind)
         .firstOrNull;
     if (layout == null) return fallback;

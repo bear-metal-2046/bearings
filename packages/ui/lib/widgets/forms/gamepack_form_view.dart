@@ -5,6 +5,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../bearings_capsule_bar.dart';
+import '../bearings_popup_menu.dart';
+import '../bearings_select.dart';
 
 part 'gamepack_control_tile.dart';
 
@@ -51,6 +53,14 @@ class _GamePackFormViewState extends State<GamePackFormView> {
   @override
   Widget build(BuildContext context) {
     final pages = widget.form.pages;
+    if (pages.isEmpty) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: Text('This form has no questions configured yet.'),
+        ),
+      );
+    }
     final index = _pageIndex.clamp(0, pages.length - 1);
     final page = pages[index];
     final visible = widget.form.visibleFields(widget.answers);
@@ -142,17 +152,32 @@ class _GamePackFormViewState extends State<GamePackFormView> {
                                 padding: const EdgeInsets.only(bottom: 14),
                                 child: controls.length == 1
                                     ? field(controls.single)
-                                    : Row(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          for (final (index, control)
-                                              in controls.indexed) ...[
-                                            if (index > 0)
-                                              const SizedBox(width: 8),
-                                            Expanded(child: field(control)),
-                                          ],
-                                        ],
+                                    : LayoutBuilder(
+                                        builder: (context, bounds) {
+                                          if (bounds.maxWidth < 520) {
+                                            return Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.stretch,
+                                              spacing: 14,
+                                              children: [
+                                                for (final control in controls)
+                                                  field(control),
+                                              ],
+                                            );
+                                          }
+                                          return Row(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              for (final (index, control)
+                                                  in controls.indexed) ...[
+                                                if (index > 0)
+                                                  const SizedBox(width: 8),
+                                                Expanded(child: field(control)),
+                                              ],
+                                            ],
+                                          );
+                                        },
                                       ),
                               ),
                         ],
@@ -246,6 +271,26 @@ class _GamePackFieldView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    Widget withValidation(Widget input) => FormField<Object?>(
+      validator: (_) => _answerError(field, value),
+      builder: (state) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          input,
+          if (state.errorText case final error?)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                error,
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
+        ],
+      ),
+    );
+
     final Widget input = switch (control) {
       GamePackControlType.number ||
       GamePackControlType.text ||
@@ -256,37 +301,53 @@ class _GamePackFieldView extends StatelessWidget {
         change: change,
         autofocus: inDialog,
       ),
-      GamePackControlType.toggle => _choices([
-        _chip('Yes', value == true, true),
-        _chip('No', value == false, false),
-      ]),
-      GamePackControlType.choice => DropdownButtonFormField<String>(
-        isExpanded: true,
-        initialValue: field.choices.contains(value) ? value as String : null,
-        decoration: InputDecoration(
-          labelText: field.label,
-          border: const OutlineInputBorder(),
-        ),
-        items: [
-          for (final option in field.choices)
-            DropdownMenuItem(
-              value: option,
-              child: Text(option, overflow: TextOverflow.ellipsis),
-            ),
-        ],
-        onChanged: change,
+      GamePackControlType.toggle => withValidation(
+        _choices([
+          _chip('Yes', value == true, true),
+          _chip('No', value == false, false),
+        ]),
       ),
-      GamePackControlType.segmented => _choices([
-        for (final option in field.choices)
-          _chip(option, value == option, option),
-      ]),
-      GamePackControlType.multiChoice => _choices([
-        for (final option in field.choices) _filterChip(option),
-      ]),
-      GamePackControlType.ranking => _ranking(),
+      GamePackControlType.choice => FormField<String>(
+        validator: (_) => _answerError(field, value),
+        builder: (state) => field.choices.isEmpty
+            ? InputDecorator(
+                decoration: InputDecoration(
+                  labelText: field.label,
+                  border: const OutlineInputBorder(),
+                  errorText: state.errorText,
+                ),
+                child: const Text('No options available'),
+              )
+            : BearingsSelect<String>(
+                value: field.choices.contains(value) ? value as String : null,
+                onChanged: change,
+                decoration: InputDecoration(
+                  labelText: field.label,
+                  border: const OutlineInputBorder(),
+                  errorText: state.errorText,
+                ),
+                items: [
+                  for (final option in field.choices)
+                    BearingsSelectItem(
+                      value: option,
+                      child: Text(option, overflow: TextOverflow.ellipsis),
+                    ),
+                ],
+              ),
+      ),
+      GamePackControlType.segmented => withValidation(
+        _choices([
+          for (final option in field.choices)
+            _chip(option, value == option, option),
+        ]),
+      ),
+      GamePackControlType.multiChoice => withValidation(
+        _choices([for (final option in field.choices) _filterChip(option)]),
+      ),
+      GamePackControlType.ranking => withValidation(_ranking()),
       GamePackControlType.counter ||
-      GamePackControlType.stepper => _counter(context),
-      GamePackControlType.slider => _slider(),
+      GamePackControlType.stepper => withValidation(_counter(context)),
+      GamePackControlType.slider => withValidation(_slider()),
     };
     if (inDialog || field.isRequired) return input;
 
@@ -416,14 +477,30 @@ Widget _clearAnswerMenu(
   GamePackField field,
   VoidCallback clear, {
   Widget? child,
-}) => PopupMenuButton<void>(
-  tooltip: '${field.label} answer options',
-  icon: child == null ? const Icon(LucideIcons.ellipsis, size: 18) : null,
-  itemBuilder: (_) => [
-    PopupMenuItem<void>(onTap: clear, child: const Text('Clear answer')),
-  ],
-  child: child,
-);
+}) {
+  final tooltip = '${field.label} answer options';
+  final menuChildren = [
+    BearingsMenuItem(onPressed: clear, child: const Text('Clear answer')),
+  ];
+  if (child == null) {
+    return BearingsPopupMenu.icon(
+      tooltip: tooltip,
+      icon: const Icon(LucideIcons.ellipsis, size: 18),
+      menuChildren: menuChildren,
+    );
+  }
+  return Tooltip(
+    message: tooltip,
+    child: BearingsPopupMenu(
+      menuChildren: menuChildren,
+      triggerBuilder: (context, controller, focusNode) => InkWell(
+        focusNode: focusNode,
+        onTap: () => controller.isOpen ? controller.close() : controller.open(),
+        child: Center(child: child),
+      ),
+    ),
+  );
+}
 
 void _selectAnswer(
   GamePackField field,
@@ -474,19 +551,38 @@ Widget _answerSlider(
   Object? value,
   ValueChanged<Object?>? change,
 ) {
-  final minimum = field.minimum!;
-  final maximum = field.maximum!;
+  final minimum = field.minimum ?? 0;
+  final maximum = field.maximum ?? (minimum + 10);
   final isInteger = field.type == GamePackType.integer;
-  final low = isInteger ? minimum.ceilToDouble() : minimum.toDouble();
-  final high = isInteger ? maximum.floorToDouble() : maximum.toDouble();
+  var low = isInteger ? minimum.ceilToDouble() : minimum.toDouble();
+  var high = isInteger ? maximum.floorToDouble() : maximum.toDouble();
+  if (!low.isFinite) low = 0;
+  if (!high.isFinite || high < low) high = low;
+  final current = (value is num && value.isFinite ? value : low)
+      .toDouble()
+      .clamp(low, high);
   return Slider(
     min: low,
     max: high,
-    value: (value is num ? value : minimum).toDouble().clamp(low, high),
-    onChanged: change == null
+    value: current,
+    onChanged: change == null || low == high
         ? null
         : (number) => change(isInteger ? number.round() : number),
   );
+}
+
+String? _answerError(GamePackField field, Object? value) {
+  final empty =
+      value == null ||
+      (value is String && value.trim().isEmpty) ||
+      (value is List && value.isEmpty);
+  if (empty) return field.isRequired ? 'Required' : null;
+  try {
+    field.readAnswer(value);
+    return null;
+  } on FormatException catch (error) {
+    return error.message;
+  }
 }
 
 String? _textAnswerError(GamePackField field, Object? value) {

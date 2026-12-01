@@ -19,53 +19,57 @@ class _GamePackControlTile extends StatelessWidget {
     final answer = await showDialog<(Object?,)>(
       context: context,
       builder: (context) => StatefulBuilder(
-        builder: (context, setState) => AlertDialog(
-          title: Text(field.label),
-          scrollable: true,
-          content: SizedBox(
-            width: 360,
-            child: _GamePackFieldView(
-              field: field,
-              control: control,
-              value: draft,
-              change: (value) => setState(() => draft = value),
-              inDialog: true,
+        builder: (context, setState) {
+          final invalid = _answerError(field, draft) != null;
+          final dialogWidth = math.min(
+            360.0,
+            math.max(220.0, MediaQuery.sizeOf(context).width - 64),
+          );
+          return AlertDialog(
+            title: Text(field.label),
+            scrollable: true,
+            content: SizedBox(
+              width: dialogWidth,
+              child: _GamePackFieldView(
+                field: field,
+                control: control,
+                value: draft,
+                change: (value) => setState(() => draft = value),
+                inDialog: true,
+              ),
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: field.isRequired && draft == null
-                  ? null
-                  : () => Navigator.pop(context, (draft,)),
-              child: const Text('Done'),
-            ),
-          ],
-        ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: invalid
+                    ? null
+                    : () => Navigator.pop(context, (draft,)),
+                child: const Text('Done'),
+              ),
+            ],
+          );
+        },
       ),
     );
     if (context.mounted && answer != null) change?.call(answer.$1);
   }
 
   @override
-  Widget build(BuildContext context) => switch (control) {
-    GamePackControlType.number ||
-    GamePackControlType.text ||
-    GamePackControlType.multiline => FormField<Object?>(
-      validator: (_) => _textAnswerError(field, value),
-      builder: (state) => _tile(state.errorText),
-    ),
-    _ => _tile(),
-  };
+  Widget build(BuildContext context) => FormField<Object?>(
+    validator: (_) => _answerError(field, value),
+    builder: (state) => _tile(state.errorText),
+  );
 
   Widget _tile([String? error]) => LayoutBuilder(
     builder: (context, bounds) {
       final size = bounds.biggest;
       final colors = Theme.of(context).colorScheme;
-      final menuSize = (size.shortestSide * .35).clamp(0.0, 36.0);
+      final menuSize = size.shortestSide >= 48
+          ? (size.shortestSide * .35).clamp(32.0, 48.0)
+          : (size.shortestSide * .35).clamp(0.0, 36.0);
       final Widget input = switch (control) {
         GamePackControlType.toggle => _TileFace(
           label: field.label,
@@ -73,13 +77,13 @@ class _GamePackControlTile extends StatelessWidget {
           emphasized: value == true,
           onTap: change == null ? null : () => change!(value != true),
         ),
-        GamePackControlType.choice => _choiceMenu(),
+        GamePackControlType.choice => _choiceMenu(error: error),
         GamePackControlType.counter ||
-        GamePackControlType.stepper => _counter(size),
-        GamePackControlType.segmented ||
-        GamePackControlType.multiChoice => _choices(context, size),
+        GamePackControlType.stepper => _counter(size, error: error),
+        GamePackControlType.segmented || GamePackControlType.multiChoice =>
+          _choices(context, size, error: error),
         GamePackControlType.slider when size.width >= 56 && size.height >= 40 =>
-          _slider(),
+          _slider(error: error),
         _ => _editFace(context, error: error),
       };
 
@@ -132,23 +136,27 @@ class _GamePackControlTile extends StatelessWidget {
     onTap: change == null ? null : () => _edit(context),
   );
 
-  Widget _choiceMenu() => PopupMenuButton<String>(
-    tooltip: field.label,
-    enabled: change != null,
-    initialValue: value is String ? value as String : null,
-    onSelected: change,
-    itemBuilder: (_) => [
+  Widget _choiceMenu({String? error}) => BearingsPopupMenu(
+    menuChildren: [
       for (final option in field.choices)
-        PopupMenuItem(value: option, child: Text(option)),
+        BearingsMenuItem(
+          selected: value == option,
+          onPressed: change == null
+              ? null
+              : () => _selectAnswer(field, option, value == option, change!),
+          child: Text(option),
+        ),
     ],
-    child: _TileFace(
+    triggerBuilder: (context, controller, focusNode) => _TileFace(
       label: field.label,
-      detail: _answerSummary(value) ?? 'Select',
-      onTap: null,
+      detail: error ?? _answerSummary(value) ?? 'Select',
+      onTap: change == null || field.choices.isEmpty
+          ? null
+          : () => controller.isOpen ? controller.close() : controller.open(),
     ),
   );
 
-  Widget _counter(Size size) {
+  Widget _counter(Size size, {String? error}) {
     final sideRail = size.width > size.height * 1.35;
     return Flex(
       direction: sideRail ? Axis.horizontal : Axis.vertical,
@@ -158,7 +166,7 @@ class _GamePackControlTile extends StatelessWidget {
           flex: 2,
           child: _TileFace(
             label: field.label,
-            detail: _answerSummary(value) ?? '—',
+            detail: _answerSummary(value) ?? error ?? '—',
             semanticLabel: 'Increment ${field.label}',
             onTap: _counterAction(field, value, 1, change),
           ),
@@ -186,14 +194,17 @@ class _GamePackControlTile extends StatelessWidget {
     );
   }
 
-  Widget _choices(BuildContext context, Size size) {
+  Widget _choices(BuildContext context, Size size, {String? error}) {
     final options = field.choices;
+    if (options.isEmpty) {
+      return _editFace(context, error: error);
+    }
     final columns = (size.width / 48).floor().clamp(1, options.length);
     final rows = (options.length / columns).ceil();
     if (size.height * .75 / rows < 36 || size.width < 48) {
       return control == GamePackControlType.segmented
-          ? _choiceMenu()
-          : _editFace(context);
+          ? _choiceMenu(error: error)
+          : _editFace(context, error: error);
     }
     final multiple = control == GamePackControlType.multiChoice;
     return Column(
@@ -202,6 +213,7 @@ class _GamePackControlTile extends StatelessWidget {
         Expanded(
           child: _TileFace(
             label: field.label,
+            detail: error,
             onTap: change == null ? null : () => _edit(context),
           ),
         ),
@@ -250,7 +262,7 @@ class _GamePackControlTile extends StatelessWidget {
     );
   }
 
-  Widget _slider() => Stack(
+  Widget _slider({String? error}) => Stack(
     fit: StackFit.expand,
     children: [
       Semantics(label: field.label, child: _answerSlider(field, value, change)),
@@ -261,7 +273,7 @@ class _GamePackControlTile extends StatelessWidget {
             children: [
               Expanded(child: _TileText(field.label, bold: true)),
               const Spacer(),
-              Expanded(child: _TileText(_answerSummary(value) ?? '—')),
+              Expanded(child: _TileText(_answerSummary(value) ?? error ?? '—')),
             ],
           ),
         ),

@@ -4,7 +4,6 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:services/providers/competition_provider.dart';
 import 'package:ui/ui.dart';
-import 'package:ui/widgets/forms/gamepack_form_view.dart';
 
 import 'design.dart';
 import 'event_picker.dart';
@@ -383,7 +382,7 @@ class _FixtureReportEditorState extends State<_FixtureReportEditor> {
   bool get _strategy => _form.kind == GamePackFormKind.strategy;
   bool get _matchRequired => _strategy || _form.kind == GamePackFormKind.match;
   bool get _matchSupported => _form.kind != GamePackFormKind.pit;
-  bool get _observation => _form.kind == GamePackFormKind.observation;
+  bool get _observation => _form.kind == GamePackFormKind.notes;
   String? get _reportMatch => _matchSupported && _match != '' ? _match : null;
   Map<String, ({String alliance, int station})>? get _lineup =>
       _reportMatch == null ? null : _data.lineup(_reportMatch!);

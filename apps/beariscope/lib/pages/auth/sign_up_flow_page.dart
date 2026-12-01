@@ -77,19 +77,10 @@ class _SignUpFlowPageState extends ConsumerState<SignUpFlowPage> {
       buttonIcon: LucideIcons.arrowRight,
       onButtonPressed: () async {
         if (_teamFormKey.currentState?.validate() ?? false) {
-          // TODO: Replace with your actual database/API check
-          bool dummyTeamExists =
-              _signupData.teamNumber == '254' ||
-              _signupData.teamNumber == '1114';
-          _signupData.teamExists = dummyTeamExists;
+          _signupData.teamExists = false;
 
           setState(() => _currentStep = 2);
-
-          if (dummyTeamExists) {
-            _nestedNavKey.currentState?.pushNamed('join_team');
-          } else {
-            _nestedNavKey.currentState?.pushNamed('confirm_team');
-          }
+          _nestedNavKey.currentState?.pushNamed('confirm_team');
         }
       },
       body: Form(

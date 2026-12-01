@@ -19,14 +19,27 @@ class Auth0DirectorySync {
   final String? _webhookToken;
   Timer? _timer;
   Future<void>? _pending;
+  bool _closed = false;
 
   /// Starts importing users separately from Grove client connections.
   void start() {
-    if (!_accounts.managementEnabled || _timer != null) return;
+    if (_closed || !_accounts.managementEnabled || _timer != null) return;
     _timer = Timer(Duration.zero, _poll);
   }
 
+  /// Stops polling and waits for any in-flight reconciliation pass.
+  Future<void> close() async {
+    _closed = true;
+    _timer?.cancel();
+    try {
+      await _pending;
+    } catch (_) {
+      // Shutdown should still finish closing remaining services.
+    }
+  }
+
   Future<void> _poll() async {
+    if (_closed) return;
     var delay = const Duration(minutes: 5);
     try {
       await reconcile();
@@ -38,7 +51,7 @@ class Auth0DirectorySync {
       stderr.writeln('Auth0 directory reconciliation failed: $detail');
       delay = const Duration(minutes: 1);
     }
-    _timer = Timer(delay, _poll);
+    if (!_closed) _timer = Timer(delay, _poll);
   }
 
   /// Synchronizes one catalog pass, sharing any pass already in flight.
@@ -47,6 +60,7 @@ class Auth0DirectorySync {
   );
 
   Future<void> _reconcile() async {
+    if (_closed) return;
     final missing = _accounts.importedUserIds;
     final users = <String, String?>{};
     await _list(
@@ -54,20 +68,23 @@ class Auth0DirectorySync {
       DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
       DateTime.now().toUtc().add(const Duration(hours: 1)),
     );
+    if (_closed) return;
     for (final user in users.entries) {
+      if (_closed) return;
       missing.remove(user.key);
       final fetched = await _accounts.refreshUser(
         user.key,
         catalogVersion: user.value,
       );
-      if (fetched) {
+      if (fetched && !_closed) {
         await Future<void>.delayed(const Duration(milliseconds: 500));
       }
     }
     // Search is eventually consistent. Confirm missing users by ID.
     for (final id in missing) {
+      if (_closed) return;
       final fetched = await _accounts.refreshUser(id, confirmDeletion: true);
-      if (fetched) {
+      if (fetched && !_closed) {
         await Future<void>.delayed(const Duration(milliseconds: 500));
       }
     }
@@ -79,7 +96,9 @@ class Auth0DirectorySync {
     DateTime end, {
     String? query,
   }) async {
+    if (_closed) return;
     var result = await _accounts.listUsers(0, query: query);
+    if (_closed) return;
     final total = result['total'] as int;
     if (total >= 1000) {
       // Auth0 caps the results of any one search, even with pagination.
@@ -97,12 +116,13 @@ class Auth0DirectorySync {
     }
 
     for (var page = 0; ; page++) {
+      if (_closed) return;
       final rows = result['users'] as List;
       for (final row in rows.cast<Json>()) {
         final id = row['user_id'] as String;
         if (id.isNotEmpty) users[id] = row['updated_at'] as String?;
       }
-      if (rows.length < 100 || (page + 1) * 100 >= total) return;
+      if (rows.length < 100 || (page + 1) * 100 >= total || _closed) return;
       result = await _accounts.listUsers(page + 1, query: query);
     }
   }
@@ -126,15 +146,29 @@ class Auth0DirectorySync {
     final Json event;
     try {
       final bytes = <int>[];
-      await for (final chunk in request.bytes()) {
-        if (bytes.length + chunk.length > 256 * 1024) {
-          return Response(statusCode: 413);
+      final deadline = DateTime.now().add(const Duration(seconds: 10));
+      final iterator = StreamIterator(request.bytes());
+      try {
+        while (true) {
+          final remaining = deadline.difference(DateTime.now());
+          if (remaining <= Duration.zero) {
+            return Response(statusCode: 408);
+          }
+          if (!await iterator.moveNext().timeout(remaining)) break;
+          final chunk = iterator.current;
+          if (bytes.length + chunk.length > 256 * 1024) {
+            return Response(statusCode: 413);
+          }
+          bytes.addAll(chunk);
         }
-        bytes.addAll(chunk);
+      } finally {
+        unawaited(iterator.cancel());
       }
       final decoded = jsonDecode(utf8.decode(bytes));
       if (decoded is! Json) return Response(statusCode: 400);
       event = decoded;
+    } on TimeoutException {
+      return Response(statusCode: 408);
     } on FormatException {
       return Response(statusCode: 400);
     }
@@ -173,9 +207,12 @@ class Auth0DirectorySync {
   }
 
   bool _tokenMatches(String? supplied, String expected) {
-    if (supplied == null || supplied.length != expected.length) return false;
-    var difference = 0;
-    for (var i = 0; i < expected.length; i++) {
+    if (supplied == null) return false;
+    var difference = supplied.length ^ expected.length;
+    final length = supplied.length < expected.length
+        ? supplied.length
+        : expected.length;
+    for (var i = 0; i < length; i++) {
       difference |= supplied.codeUnitAt(i) ^ expected.codeUnitAt(i);
     }
     return difference == 0;

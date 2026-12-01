@@ -1,7 +1,12 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart'
-    show defaultTargetPlatform, kIsWeb, listEquals, precisionErrorTolerance;
+    show
+        defaultTargetPlatform,
+        kIsWeb,
+        listEquals,
+        mapEquals,
+        precisionErrorTolerance;
 import 'package:material_ui/material_ui.dart';
 
 import 'bearings_scaffold_content.dart';

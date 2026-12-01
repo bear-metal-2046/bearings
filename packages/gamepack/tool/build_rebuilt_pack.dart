@@ -5,33 +5,43 @@ import 'package:gamepack/gamepack.dart';
 
 import 'rebuilt_analysis.dart';
 
-typedef _Json = Map<String, dynamic>;
+typedef RebuiltPackJson = Map<String, dynamic>;
 
 void main(List<String> arguments) {
-  if (arguments.length != 1) {
+  final root = File.fromUri(Platform.script).parent.parent.parent.parent;
+  final outputPath = arguments.isEmpty
+      ? '${root.path}/packages/gamepack/test/fixtures/example_rebuilt_gamepack.json'
+      : arguments.length == 1
+      ? arguments.single
+      : null;
+  if (outputPath == null) {
     stderr.writeln(
-      'Usage: dart run packages/gamepack/tool/build_rebuilt_pack.dart <output.json>',
+      'Usage: dart run packages/gamepack/tool/build_rebuilt_pack.dart [output.json]',
     );
     exitCode = 64;
     return;
   }
-  final root = File.fromUri(Platform.script).parent.parent.parent.parent;
   final pack = buildRebuiltPack(
     jsonDecode(
       File('${root.path}/packages/gamepack/tool/fixtures/match_layout.json')
           .readAsStringSync(),
-    ) as _Json,
+    ) as RebuiltPackJson,
     jsonDecode(
       File('${root.path}/packages/gamepack/tool/fixtures/pit_layout.json')
           .readAsStringSync(),
-    ) as _Json,
+    ) as RebuiltPackJson,
   );
-  File(arguments.single).writeAsStringSync(
-    '${const JsonEncoder.withIndent('  ').convert(pack.toJson())}\n',
-  );
+  File(outputPath)
+    ..createSync(recursive: true)
+    ..writeAsStringSync(
+      '${const JsonEncoder.withIndent('  ').convert(pack.toJson())}\n',
+    );
 }
 
-GamePackDefinition buildRebuiltPack(_Json matchSchema, _Json pitSchema) {
+GamePackDefinition buildRebuiltPack(
+  RebuiltPackJson matchSchema,
+  RebuiltPackJson pitSchema,
+) {
   final fields = <GamePackField>[];
   final forms = <GamePackForm>[];
   GamePackControl bind(
@@ -48,17 +58,18 @@ GamePackDefinition buildRebuiltPack(_Json matchSchema, _Json pitSchema) {
       id: 'match',
       label: 'Match scouting',
       kind: GamePackFormKind.match,
-      pages: (matchSchema['pages'] as List).cast<_Json>().map((page) {
+      pages: (matchSchema['pages'] as List).cast<RebuiltPackJson>().map((page) {
         final pageId = page['sectionId'] as String;
         final label = page['title'] as String;
         final rowScale = pageId == 'tele' ? 2 : 1;
         final controls = <GamePackControl>[];
-        for (final component in (page['components'] as List).cast<_Json>()) {
+        for (final component
+            in (page['components'] as List).cast<RebuiltPackJson>()) {
           if (component['fieldId'] == '') continue;
           final id = '${pageId}_${component['fieldId']}';
           final title = component['alias'] as String;
-          final params = component['parameters'] as _Json;
-          final grid = component['layout'] as _Json;
+          final params = component['parameters'] as RebuiltPackJson;
+          final grid = component['layout'] as RebuiltPackJson;
           final location = GamePackPlacement(
             (grid['x'] as num).toInt(),
             ((grid['y'] as num) * rowScale).toInt(),
@@ -146,7 +157,7 @@ GamePackDefinition buildRebuiltPack(_Json matchSchema, _Json pitSchema) {
         if (pageId == 'endgame') {
           controls.add(
             bind(
-              const GamePackField(
+              GamePackField(
                 'endgame_fouls',
                 'Fouls',
                 type: GamePackType.integer,
@@ -230,13 +241,14 @@ GamePackDefinition buildRebuiltPack(_Json matchSchema, _Json pitSchema) {
           id: 'pit',
           label: 'Pit scouting',
           sections: [
-            for (final section in (pitSchema['sections'] as List).cast<_Json>())
+            for (final section
+                in (pitSchema['sections'] as List).cast<RebuiltPackJson>())
               GamePackSection.controls(
                 id: section['id'] as String,
                 label: section['displayName'] as String,
                 controls: [
                   for (final control
-                      in (section['fields'] as List).cast<_Json>())
+                      in (section['fields'] as List).cast<RebuiltPackJson>())
                     _pitControl(control, bind),
                 ],
               ),
@@ -248,24 +260,20 @@ GamePackDefinition buildRebuiltPack(_Json matchSchema, _Json pitSchema) {
 
   forms.add(
     GamePackForm(
-      id: 'observation',
-      label: 'Observations',
-      kind: GamePackFormKind.observation,
+      id: 'notes',
+      label: 'Field notes',
+      kind: GamePackFormKind.notes,
       pages: [
         GamePackFormPage.scrolling(
-          id: 'observation',
-          label: 'Observation',
+          id: 'notes',
+          label: 'Field notes',
           sections: [
             GamePackSection.controls(
               id: 'notes',
               label: 'Notes',
               controls: [
                 bind(
-                  GamePackField(
-                    'observation_note',
-                    'Notes',
-                    type: GamePackType.text,
-                  ),
+                  GamePackField('field_note', 'Notes', type: GamePackType.text),
                   GamePackControlType.multiline,
                 ),
               ],
@@ -284,18 +292,18 @@ GamePackDefinition buildRebuiltPack(_Json matchSchema, _Json pitSchema) {
     forms: forms,
     tbaFields: analysis.tbaFields,
     calculations: analysis.calculations,
-    results: analysis.results,
+    outputs: analysis.outputs,
   );
 }
 
 GamePackControl _pitControl(
-  _Json control,
+  RebuiltPackJson control,
   GamePackControl Function(GamePackField, GamePackControlType) bind,
 ) {
   final legacyId = control['id'] as String;
   final fieldId =
       'pit_${legacyId.replaceAllMapped(RegExp('[A-Z]'), (match) => '_${match[0]!.toLowerCase()}')}';
-  final params = control['params'] as _Json;
+  final params = control['params'] as RebuiltPackJson;
   final (type, widget) = switch (control['type']) {
     'number' => (GamePackType.number, GamePackControlType.number),
     'single_select' => (GamePackType.text, GamePackControlType.choice),

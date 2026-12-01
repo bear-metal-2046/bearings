@@ -4,16 +4,13 @@ List<GamePackTeamCardLayout> _rebuiltCardLayouts({
   required List<GamePackWorksheetColumn> extraStats,
   required Iterable<GamePackField> pitFields,
 }) {
-  const profile = 'profile';
-  const scoring = 'scoring';
-  const strategy = 'strategy';
   const hide = GamePackCardMissing.hide;
   const accent = GamePackCardTone.accent;
 
   GamePackCardMetric value(
-    String graph,
     String id,
     String label, {
+    bool pitField = false,
     int? decimals,
     String suffix = '',
     String prefix = '',
@@ -22,18 +19,7 @@ List<GamePackTeamCardLayout> _rebuiltCardLayouts({
     bool flag = false,
   }) => GamePackCardMetric(
     label: label,
-    output:
-        graph == profile &&
-            const {
-              'drivetrain_type',
-              'shooter',
-              'shooter_number',
-              'collector_type',
-              'trench_capability',
-              'average_accuracy',
-            }.contains(id)
-        ? _pit('pit_$id')
-        : gamePackFieldRef(id),
+    output: pitField ? _pit('pit_$id') : gamePackFieldRef(id),
     decimals: decimals,
     suffix: suffix,
     prefix: prefix,
@@ -103,7 +89,6 @@ List<GamePackTeamCardLayout> _rebuiltCardLayouts({
     bool percent = false,
     bool highlight = false,
   }) => value(
-    scoring,
     id,
     label,
     decimals: 1,
@@ -113,7 +98,7 @@ List<GamePackTeamCardLayout> _rebuiltCardLayouts({
   GamePackCardBlock text(String id, String label) => GamePackCardBlock(
     id: id,
     kind: GamePackCardBlockKind.text,
-    metrics: [value(profile, id, label, missing: hide)],
+    metrics: [value(id, label, missing: hide)],
   );
   final remainingPitFields = pitFields
       .where(
@@ -138,22 +123,14 @@ List<GamePackTeamCardLayout> _rebuiltCardLayouts({
               id: 'capabilities',
               kind: GamePackCardBlockKind.chips,
               metrics: [
+                value('play_style', 'Play style', missing: hide, tone: accent),
                 value(
-                  scoring,
-                  'play_style',
-                  'Play style',
-                  missing: hide,
-                  tone: accent,
-                ),
-                value(
-                  profile,
                   'trench',
                   'Trench',
                   flag: true,
                   tone: GamePackCardTone.info,
                 ),
                 value(
-                  profile,
                   'climb_method',
                   'Climb',
                   missing: hide,
@@ -169,13 +146,7 @@ List<GamePackTeamCardLayout> _rebuiltCardLayouts({
                 ('defense_resilience', 'Def. Resilience'),
                 ('mechanical_stability', 'Stability'),
               ])
-                value(
-                  strategy,
-                  '${id}_rank',
-                  label,
-                  prefix: '#',
-                  missing: hide,
-                ),
+                value('${id}_rank', label, prefix: '#', missing: hide),
             ]),
             metrics('scoring', [
               for (final (id, label) in [
@@ -184,7 +155,6 @@ List<GamePackTeamCardLayout> _rebuiltCardLayouts({
                 ('total_fuel', 'Total'),
               ])
                 value(
-                  scoring,
                   id,
                   label,
                   decimals: 1,
@@ -192,7 +162,6 @@ List<GamePackTeamCardLayout> _rebuiltCardLayouts({
                   missing: hide,
                 ),
               value(
-                profile,
                 'accuracy',
                 'Accuracy',
                 decimals: 1,
@@ -233,7 +202,7 @@ List<GamePackTeamCardLayout> _rebuiltCardLayouts({
           blocks: [
             metrics('climb', [
               stat('end_climb', 'Endgame Climb Rate', percent: true),
-              value(scoring, 'climb_level', 'Most Common Climb Level'),
+              value('climb_level', 'Most Common Climb Level'),
               stat('auto_climb', 'Auto L1 Climb Rate', percent: true),
             ]),
           ],
@@ -261,20 +230,20 @@ List<GamePackTeamCardLayout> _rebuiltCardLayouts({
           title: 'Robot',
           blocks: [
             metrics('robot', [
-              value(profile, 'drivetrain_type', 'Drivetrain'),
-              value(profile, 'shooter', 'Shooter Type'),
+              value('drivetrain_type', 'Drivetrain', pitField: true),
+              value('shooter', 'Shooter Type', pitField: true),
               value(
-                profile,
                 'shooter_number',
                 'Number of Shooters',
+                pitField: true,
                 decimals: 0,
               ),
-              value(profile, 'collector_type', 'Collector Type'),
-              value(profile, 'trench_capability', 'Trench Capable'),
+              value('collector_type', 'Collector Type', pitField: true),
+              value('trench_capability', 'Trench Capable', pitField: true),
               value(
-                profile,
                 'average_accuracy',
                 'Claimed Accuracy (Pits)',
+                pitField: true,
                 decimals: 1,
                 suffix: '%',
               ),

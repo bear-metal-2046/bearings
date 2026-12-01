@@ -16,8 +16,10 @@ class MatchCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final mKey = match.id;
-    final redScore = match.red?.score ?? 0;
-    final blueScore = match.blue?.score ?? 0;
+    final rawRed = match.red?.score;
+    final rawBlue = match.blue?.score;
+    final hasScores =
+        rawRed != null && rawBlue != null && rawRed >= 0 && rawBlue >= 0;
 
     final matchNum = match.matchNumber;
     final setNum = match.setNumber;
@@ -92,31 +94,44 @@ class MatchCard extends StatelessWidget {
                           color: theme.colorScheme.onSurface,
                         ),
                       ),
-                      RichText(
-                        text: TextSpan(
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: theme.colorScheme.onSurface,
-                          ),
-                          children: [
-                            TextSpan(
-                              text: '$redScore',
-                              style: TextStyle(color: Colors.red.shade700),
-                            ),
-                            TextSpan(
-                              text: ' – ',
+                      hasScores
+                          ? RichText(
+                              text: TextSpan(
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                  color: theme.colorScheme.onSurface,
+                                ),
+                                children: [
+                                  TextSpan(
+                                    text: '$rawRed',
+                                    style: TextStyle(
+                                      color: Colors.red.shade700,
+                                    ),
+                                  ),
+                                  TextSpan(
+                                    text: ' – ',
+                                    style: TextStyle(
+                                      color: theme.colorScheme.onSurface,
+                                    ),
+                                  ),
+                                  TextSpan(
+                                    text: '$rawBlue',
+                                    style: TextStyle(
+                                      color: Colors.blue.shade700,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            )
+                          : Text(
+                              '—',
                               style: TextStyle(
-                                color: theme.colorScheme.onSurface,
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                                color: theme.colorScheme.onSurfaceVariant,
                               ),
                             ),
-                            TextSpan(
-                              text: '$blueScore',
-                              style: TextStyle(color: Colors.blue.shade700),
-                            ),
-                          ],
-                        ),
-                      ),
                     ],
                   ),
                 ],

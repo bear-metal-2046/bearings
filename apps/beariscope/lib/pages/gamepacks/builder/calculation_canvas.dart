@@ -723,6 +723,14 @@ class _Wires extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_Wires oldDelegate) =>
-      oldDelegate.paths != paths || oldDelegate.color != color;
+  bool shouldRepaint(_Wires oldDelegate) {
+    if (oldDelegate.color != color ||
+        oldDelegate.paths.length != paths.length) {
+      return true;
+    }
+    for (var i = 0; i < paths.length; i++) {
+      if (oldDelegate.paths[i] != paths[i]) return true;
+    }
+    return false;
+  }
 }

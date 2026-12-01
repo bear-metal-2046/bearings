@@ -84,7 +84,9 @@ void main() {
       final release = GamePack(
         id: 'rebuilt-2026',
         document: jsonDecode(
-          File('../../gamepacks/2026-rebuilt.json').readAsStringSync(),
+          File(
+            '../../packages/gamepack/test/fixtures/example_rebuilt_gamepack.json',
+          ).readAsStringSync(),
         ) as Json,
       );
       await grove.create(release);
@@ -205,7 +207,7 @@ void main() {
         expect(find.text('Match 2 · Red Strat'), findsOneWidget);
         expect(find.text('133'), findsWidgets);
         await grove.synchronize();
-        final row = (await grove.query<GamePackObservation>().many()).single;
+        final row = (await grove.query<GamePackReport>().many()).single;
         expect(row.formId, 'strategy');
         expect(row.station, 6);
         expect(row.scout?.id, 'scout-a');
@@ -244,7 +246,7 @@ void main() {
             ],
             child: const MaterialApp(
               home: GamePackScoutPage(
-                event: trainingEventKey,
+                event: practiceEventKey,
                 position: ScoutPosition.redStrat,
                 initialMatchId: '2026marea_qm1',
               ),
@@ -265,7 +267,7 @@ void main() {
         expect(find.text('Match 1 · Red Strat'), findsOneWidget);
         expect(find.text('Practice observation saved'), findsNothing);
         expect(await grove.pendingMutationCount, 0);
-        expect(await grove.query<GamePackObservation>().many(), hasLength(1));
+        expect(await grove.query<GamePackReport>().many(), hasLength(1));
       } finally {
         await tester.pumpWidget(const SizedBox.shrink());
         router.dispose();
@@ -388,7 +390,7 @@ void main() {
         expect(find.text('Using the downloaded schedule'), findsOneWidget);
         expect(find.text('Match 4 · Blue 2 · Team 2046'), findsOneWidget);
         expect(find.text('Successful shots'), findsOneWidget);
-        expect(find.text('Save observation'), findsNothing);
+        expect(find.text('Submit report'), findsOneWidget);
         expect(await offline.pendingMutationCount, 0);
         final input = find.byKey(const ValueKey('successes'));
         await tester.enterText(input, '0');
@@ -398,38 +400,42 @@ void main() {
         await tester.pumpWidget(collector());
         await tester.pumpAndSettle();
         expect(tester.widget<TextFormField>(input).controller?.text, '0');
-        await tester.tap(find.text('Save observation'));
+        await tester.tap(find.text('Submit report'));
         await tester.pumpAndSettle();
-        expect(find.text('Observation saved'), findsNothing);
+        expect(find.text('Submitted'), findsOneWidget);
         expect(await offline.pendingMutationCount, 0);
         final record = (await store.records()).single;
-        final subject = record['subject'] as Json;
-        expect(record['ready'], {'successes': 0});
-        expect(subject['station'], 4);
-        expect(subject['match'], match.id);
-        expect(subject['team'], 'frc2046');
-        expect(subject['gamePack'], pack.id);
+        expect(record.ready, {'successes': 0});
+        expect(record.subject.station, 4);
+        expect(record.subject.match, match.id);
+        expect(record.subject.team, 'frc2046');
+        expect(record.subject.gamePack, pack.id);
         await tester.enterText(input, '1');
         await tester.pumpAndSettle();
+        expect(find.text('Submit report'), findsOneWidget);
         await tester.enterText(input, '0');
         await tester.pumpAndSettle();
-        expect(find.text('Save observation'), findsNothing);
-        expect((await store.records()).single['ready'], {'successes': 0});
+        expect(find.text('Submitted'), findsOneWidget);
+        expect((await store.records()).single.ready, {'successes': 0});
 
         await tester.enterText(input, '2');
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Save observation'));
+        await tester.tap(find.text('Submit report'));
         await tester.pumpAndSettle();
-        expect((await store.records()).single['ready'], {'successes': 2});
+        expect((await store.records()).single.ready, {'successes': 2});
         await tester.enterText(input, '');
         await tester.pumpAndSettle();
         await tester.tap(find.byTooltip('Select match'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Match 3 · Team 2046'));
         await tester.pumpAndSettle();
+        // Advancing with invalid fields warns instead of silently falling back.
+        expect(find.text('Incomplete answers'), findsOneWidget);
+        await tester.tap(find.text('Leave as Draft'));
+        await tester.pumpAndSettle();
         expect(find.text('Match 3 · Blue 2 · Team 2046'), findsOneWidget);
         expect(await offline.pendingMutationCount, 0);
-        expect(isScoutingDraft((await store.records()).single), isTrue);
+        expect((await store.records()).single.isDraft, isTrue);
         await tester.tap(find.byTooltip('Select match'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Match 4 · Team 2046 · Draft'));

@@ -4,13 +4,13 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:services/providers/gamepack_analysis_provider.dart';
 import 'package:services/providers/permissions_provider.dart';
-import 'package:ui/widgets/bearings_card.dart';
+import 'package:ui/ui.dart';
 
-import 'observation_list.dart';
-import 'observation_page.dart';
+import 'report_list.dart';
+import 'report_page.dart';
 
-class GamePackMatchObservationsPage extends ConsumerWidget {
-  const GamePackMatchObservationsPage({
+class GamePackMatchNotesPage extends ConsumerWidget {
+  const GamePackMatchNotesPage({
     super.key,
     required this.match,
     required this.release,
@@ -21,13 +21,23 @@ class GamePackMatchObservationsPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final form = release.definition.formFor(GamePackFormKind.observation)!;
+    final form = release.definition.formFor(GamePackFormKind.notes);
+    if (form == null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Match notes')),
+        body: const BearingsStatusView(
+          icon: LucideIcons.fileText,
+          title: 'Notes unavailable',
+          subtitle: 'This GamePack does not include a field notes form.',
+        ),
+      );
+    }
     final canRead =
         ref.watch(permissionCheckerProvider)?.canReadGamePackAnalysis == true;
     final history = canRead
-        ? ref.watch(activeGamePackObservationsProvider(match.event.id))
-        : const AsyncData(<GamePackObservation>[]);
-    final recorded = (history.value ?? const <GamePackObservation>[])
+        ? ref.watch(activeGamePackReportsProvider(match.event.id))
+        : const AsyncData(<GamePackReport>[]);
+    final recorded = (history.value ?? const <GamePackReport>[])
         .where(
           (row) =>
               row.gamePack.id == release.id &&
@@ -37,7 +47,7 @@ class GamePackMatchObservationsPage extends ConsumerWidget {
         .toList();
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Match observations')),
+      appBar: AppBar(title: const Text('Match notes')),
       body: BearingsCardList(
         children: [
           for (final (label, alliance) in [
@@ -53,9 +63,8 @@ class GamePackMatchObservationsPage extends ConsumerWidget {
                   onTap: () async {
                     final saved = await Navigator.of(context).push<bool>(
                       MaterialPageRoute(
-                        builder: (_) => GamePackObservationPage(
-                          title:
-                              'Observation · ${team.id.replaceFirst('frc', '')}',
+                        builder: (_) => GamePackReportPage(
+                          title: 'Notes · ${team.id.replaceFirst('frc', '')}',
                           event: match.event.id,
                           release: release,
                           kind: form.kind,
@@ -66,7 +75,7 @@ class GamePackMatchObservationsPage extends ConsumerWidget {
                     );
                     if (saved == true && context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Observation saved')),
+                        const SnackBar(content: Text('Note saved')),
                       );
                     }
                   },
@@ -74,11 +83,11 @@ class GamePackMatchObservationsPage extends ConsumerWidget {
             ],
           if (recorded.isNotEmpty) ...[
             Text(
-              'Recorded observations',
+              'Recorded notes',
               style: Theme.of(context).textTheme.titleMedium,
             ),
             for (final row in recorded)
-              GamePackObservationCard(observation: row, release: release),
+              GamePackReportCard(report: row, release: release),
           ],
         ],
       ),

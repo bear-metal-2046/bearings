@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:core/core.dart';
@@ -72,6 +73,8 @@ CREATE TABLE IF NOT EXISTS auth0_user_profiles (
       (managementClientId?.isNotEmpty ?? false) &&
       (managementClientSecret?.isNotEmpty ?? false);
 
+  void close() => _client.close();
+
   Future<T> _serialize<T>(String id, Future<T> Function() work) async {
     final job = (_accountWrites[id] ?? Future<void>.value()).then(
       (_) => work(),
@@ -127,7 +130,8 @@ CREATE TABLE IF NOT EXISTS auth0_user_profiles (
       case 'resetPassword':
         final profile = await _user('GET', actor.id);
         final email = profile['email'] as String?;
-        final identities = (profile['identities'] as List).cast<Json>();
+        final identities = (profile['identities'] as List? ?? const [])
+            .whereType<Json>();
         final identity = identities
             .where(
               (item) =>
@@ -210,14 +214,22 @@ CREATE TABLE IF NOT EXISTS auth0_user_profiles (
       }
     }
     final result = await _user('PATCH', mutation.id, fields);
-    return _mergeProfile(
+    final updatedProfile = {
+      for (final key in fields.keys)
+        if (result[key] case final String value) key: value,
+    };
+    final record = _mergeProfile(
       mutation.id,
-      {for (final key in fields.keys) key: result[key] as String},
+      updatedProfile,
       actor: actor.id,
-      explicit: fields.keys.toSet(),
+      explicit: updatedProfile.keys.toSet(),
       mutation: mutation,
       authorize: authorize,
-    )!;
+    );
+    if (record == null) {
+      throw const GroveException('unavailable', 'Account is unavailable');
+    }
+    return record;
   });
 
   /// Fetches one page of Auth0's directory index.
@@ -366,7 +378,14 @@ CREATE TABLE IF NOT EXISTS auth0_user_profiles (
     }
 
     if (current != null && changes.isEmpty && mutation == null) {
-      saveRelatedRows();
+      store.database.execute('BEGIN IMMEDIATE');
+      try {
+        saveRelatedRows();
+        store.database.execute('COMMIT');
+      } catch (_) {
+        if (!store.database.autocommit) store.database.execute('ROLLBACK');
+        rethrow;
+      }
       return current;
     }
     final write =
@@ -438,11 +457,26 @@ CREATE TABLE IF NOT EXISTS auth0_user_profiles (
     final id = const Uuid().v4();
     final url = base.resolve('account/photo/$id').toString();
     if (managementEnabled) {
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      final staleBeforeMs = nowMs - const Duration(hours: 1).inMilliseconds;
+      store.database.execute(
+        'DELETE FROM profile_photo_uploads WHERE created_at < ?',
+        [staleBeforeMs],
+      );
+      store.database.execute(
+        '''DELETE FROM profile_photo_uploads
+           WHERE owner = ? AND id NOT IN (
+             SELECT id FROM profile_photo_uploads
+             WHERE owner = ?
+             ORDER BY created_at DESC LIMIT 2
+           )''',
+        [owner, owner],
+      );
       // Keep the old URL live while the new photo is being published to Auth0.
       store.database.execute(
         '''INSERT INTO profile_photo_uploads (id, owner, photo, created_at)
            VALUES (?, ?, ?, ?)''',
-        [id, owner, bytes, DateTime.now().millisecondsSinceEpoch],
+        [id, owner, bytes, nowMs],
       );
       final Json result;
       try {
@@ -515,15 +549,20 @@ SELECT id, owner, photo FROM profile_photo_uploads WHERE id = ?
     ]);
   }
 
-  Uint8List? photo(String id) =>
-      store.database
-              .select(
-                '''SELECT photo FROM profile_photos WHERE id = ?
-               UNION ALL SELECT photo FROM profile_photo_uploads WHERE id = ?''',
-                [id, id],
-              )
-              .firstOrNull?['photo']
-          as Uint8List?;
+  Uint8List? photo(String id) {
+    final recentAfter = DateTime.now()
+        .subtract(const Duration(minutes: 15))
+        .millisecondsSinceEpoch;
+    return store.database
+            .select(
+              '''SELECT photo FROM profile_photos WHERE id = ?
+             UNION ALL SELECT photo FROM profile_photo_uploads
+             WHERE id = ? AND created_at >= ?''',
+              [id, id, recentAfter],
+            )
+            .firstOrNull?['photo']
+        as Uint8List?;
+  }
 
   Future<Json> _user(String method, String id, [Json? body]) async => _request(
     method,
@@ -567,7 +606,7 @@ SELECT id, owner, photo FROM profile_photo_uploads WHERE id = ?
     final seconds = payload['expires_in'] as int;
     _managementToken = (
       token: token,
-      expires: DateTime.now().add(Duration(seconds: seconds - 30)),
+      expires: DateTime.now().add(Duration(seconds: max(0, seconds - 30))),
     );
     return token;
   }
@@ -581,8 +620,14 @@ SELECT id, owner, photo FROM profile_photo_uploads WHERE id = ?
     bool allowMissing = false,
     bool missingIsNotFound = false,
   }) async {
+    final abort = Completer<void>();
+    final timeout = Timer(const Duration(seconds: 10), abort.complete);
     try {
-      final request = http.Request(method, uri)..followRedirects = false;
+      final request = http.AbortableRequest(
+        method,
+        uri,
+        abortTrigger: abort.future,
+      )..followRedirects = false;
       if (body != null) {
         request.headers['content-type'] = 'application/json';
         request.body = jsonEncode(body);
@@ -590,8 +635,10 @@ SELECT id, owner, photo FROM profile_photo_uploads WHERE id = ?
       if (token != null) request.headers['authorization'] = 'Bearer $token';
       final response = await _client
           .send(request)
-          .then(http.Response.fromStream)
-          .timeout(const Duration(seconds: 10));
+          .then(http.Response.fromStream);
+      if (token != null && response.statusCode == 401) {
+        _managementToken = null;
+      }
       if (allowMissing && response.statusCode == 404) return {};
       if (missingIsNotFound && response.statusCode == 404) {
         throw const GroveException('not_found', 'Auth0 account does not exist');
@@ -611,8 +658,13 @@ SELECT id, owner, photo FROM profile_photo_uploads WHERE id = ?
           : {};
     } on TimeoutException {
       throw const GroveException('unavailable', 'Auth0 did not respond');
-    } on http.ClientException {
+    } on http.ClientException catch (error) {
+      if (error.message.contains('aborted')) {
+        throw const GroveException('unavailable', 'Auth0 did not respond');
+      }
       throw const GroveException('unavailable', 'Auth0 is unavailable');
+    } finally {
+      timeout.cancel();
     }
   }
 }

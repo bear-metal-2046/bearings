@@ -3,13 +3,26 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:bearimetric/data/local_data.dart';
 
 const _colorSchemePrefKey = 'color_scheme';
+const _brightnessPrefKey = 'brightness_dark';
 
 class BrightnessProvider extends Notifier<Brightness> {
   @override
-  Brightness build() => Brightness.light;
+  Brightness build() {
+    try {
+      return prefs.getBool(_brightnessPrefKey) == true
+          ? Brightness.dark
+          : Brightness.light;
+    } catch (_) {
+      return Brightness.light;
+    }
+  }
 
-  void changeBrightness(bool value) =>
-      value ? state = Brightness.dark : state = Brightness.light;
+  void changeBrightness(bool value) {
+    state = value ? Brightness.dark : Brightness.light;
+    try {
+      prefs.setBool(_brightnessPrefKey, value);
+    } catch (_) {}
+  }
 }
 
 final brightnessNotifierProvider =

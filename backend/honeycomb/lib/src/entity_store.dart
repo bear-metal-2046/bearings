@@ -10,6 +10,8 @@ import 'package:sqlite3/sqlite3.dart';
 class EntityStore {
   EntityStore(this.database, this.registry) {
     database.execute('PRAGMA journal_mode = WAL');
+    database.execute('PRAGMA synchronous = NORMAL');
+    database.execute('PRAGMA temp_store = MEMORY');
     database.execute('PRAGMA busy_timeout = 5000');
     database.execute('''CREATE TABLE IF NOT EXISTS entities (
       type TEXT NOT NULL, id TEXT NOT NULL, version INTEGER NOT NULL,
@@ -33,9 +35,10 @@ class EntityStore {
       'CREATE INDEX IF NOT EXISTS external_records_source ON external_records(source)',
     );
     database.execute('''
-      CREATE UNIQUE INDEX IF NOT EXISTS observation_successor
+      CREATE UNIQUE INDEX IF NOT EXISTS report_successor
       ON entities(json_extract(data, '\$.supersedes'))
-      WHERE type = 'scouting.observation' AND deleted = 0
+      WHERE type = 'gamepack.report' AND deleted = 0
+        AND json_extract(data, '\$.supersedes') IS NOT NULL
     ''');
     database.execute('''
       CREATE TABLE IF NOT EXISTS tba_match_revision_heads (
@@ -51,15 +54,22 @@ class EntityStore {
     );
     for (final field in _indexedFields) {
       database.execute('''
-        CREATE INDEX IF NOT EXISTS entities_by_$field
+        CREATE INDEX IF NOT EXISTS entities_v2_by_$field
         ON entities(type, json_extract(data, '\$.$field'))
-        WHERE deleted = 0 AND version = 1
-          AND json_extract(data, '\$.$field') IS NOT NULL
+        WHERE deleted = 0 AND json_extract(data, '\$.$field') IS NOT NULL
       ''');
     }
     database.execute('''
-      CREATE INDEX IF NOT EXISTS entities_other_versions ON entities(type, version)
-      WHERE deleted = 0 AND version <> 1
+      CREATE INDEX IF NOT EXISTS entities_type_version ON entities(type, version)
+      WHERE deleted = 0
+    ''');
+    database.execute('''
+      CREATE INDEX IF NOT EXISTS mutations_entity
+      ON mutations(
+        json_extract(mutation, '\$.type'),
+        json_extract(mutation, '\$.id'),
+        revision
+      )
     ''');
   }
   static const _indexedFields = {
@@ -68,12 +78,15 @@ class EntityStore {
     'team',
     'district',
     'match',
+    'gamePack',
+    'author',
+    'eventKey',
   };
 
   final Database database;
   final EntityRegistry registry;
-  final _changes = StreamController<String>.broadcast(sync: true);
-  Stream<String> get changes => _changes.stream;
+  final _changes = StreamController<EntityChange>.broadcast(sync: true);
+  Stream<EntityChange> get changes => _changes.stream;
   final _externalChanges = StreamController<ExternalDatasetChange>.broadcast(
     sync: true,
   );
@@ -120,10 +133,9 @@ class EntityStore {
         [query.type, id],
       ),
       _
-          when registry.isServerManaged(query.type) &&
-              registry.named(query.type).version == 1 &&
-              query.schemaVersion == 1 =>
-        _queryServerManaged(query),
+          when query.filters.isNotEmpty &&
+              registry.named(query.type).version == query.schemaVersion =>
+        _queryIndexed(query),
       _ => database.select(
         'SELECT * FROM entities WHERE type = ? AND deleted = 0',
         [query.type],
@@ -132,9 +144,9 @@ class EntityStore {
     return schemaQuery(registry, query, rows.map(_record), revision);
   }
 
-  Iterable<Row> _queryServerManaged(QueryDescription query) sync* {
-    const live = "type = ? AND deleted = 0";
-    final clauses = <String>[live, 'version = 1'];
+  Iterable<Row> _queryIndexed(QueryDescription query) {
+    const live = 'type = ? AND deleted = 0';
+    final clauses = <String>[live];
     final args = <Object?>[query.type];
     for (final filter in query.filters) {
       final field = filter.field;
@@ -154,13 +166,9 @@ class EntityStore {
         args.addAll([query.type, value]);
       }
     }
-    yield* database.select(
+    return database.select(
       'SELECT * FROM entities WHERE ${clauses.join(' AND ')}',
       args,
-    );
-    yield* database.select(
-      'SELECT * FROM entities WHERE $live AND version <> 1',
-      [query.type],
     );
   }
 
@@ -242,7 +250,9 @@ class EntityStore {
           id,
         ]);
       }
-      for (final sample in tbaSamples) {
+      for (final sample in {
+        for (final sample in tbaSamples) sample.match.id: sample,
+      }.values) {
         final archived = _archiveTbaMatch(sample, nextRevision);
         if (archived != null) changes.add(archived);
       }
@@ -255,11 +265,21 @@ class EntityStore {
       checkpoint();
       database.execute('COMMIT');
     } catch (_) {
-      database.execute('ROLLBACK');
+      if (!database.autocommit) database.execute('ROLLBACK');
       rethrow;
     }
     if (changes.isNotEmpty)
       _externalChanges.add(ExternalDatasetChange(dataset, changes));
+  }
+
+  static Object? _stripVolatileMatchFields(Object? payload) {
+    if (payload is Map) {
+      return {
+        for (final entry in payload.entries)
+          if (entry.key != 'predicted_time') entry.key: entry.value,
+      };
+    }
+    return payload;
   }
 
   EntityRecord? _archiveTbaMatch(TbaMatchSample sample, int revision) {
@@ -271,8 +291,8 @@ class EntityStore {
         ? null
         : get(tbaMatchRevisionEntity.type, heads.single['id'] as String);
     if (previous != null &&
-        canonicalJson(previous.data['payload']) ==
-            canonicalJson(sample.payload)) {
+        canonicalJson(_stripVolatileMatchFields(previous.data['payload'])) ==
+            canonicalJson(_stripVolatileMatchFields(sample.payload))) {
       return null;
     }
     final entity = TbaMatchRevision(
@@ -316,11 +336,11 @@ class EntityStore {
     [type, id],
   );
 
-  bool hasObservationSuccessor(String id) => database
+  bool hasReportSuccessor(String id) => database
       .select(
         '''
     SELECT 1 FROM entities
-    WHERE type = 'scouting.observation' AND deleted = 0
+    WHERE type = 'gamepack.report' AND deleted = 0
           AND json_extract(data, '\$.supersedes') = ?
     LIMIT 1
     ''',
@@ -328,11 +348,11 @@ class EntityStore {
       )
       .isNotEmpty;
 
-  bool hasEventObservations(String event) => database
+  bool hasEventReports(String event) => database
       .select(
         '''
         SELECT 1 FROM entities
-        WHERE type = 'scouting.observation' AND deleted = 0
+        WHERE type = 'gamepack.report' AND deleted = 0
           AND json_extract(data, '\$.event') = ?
         LIMIT 1
         ''',
@@ -340,11 +360,11 @@ class EntityStore {
       )
       .isNotEmpty;
 
-  bool hasGamePackObservations(String gamePack) => database
+  bool hasGamePackReports(String gamePack) => database
       .select(
         '''
         SELECT 1 FROM entities
-        WHERE type = 'scouting.observation' AND deleted = 0
+        WHERE type = 'gamepack.report' AND deleted = 0
           AND json_extract(data, '\$.gamePack') = ?
         LIMIT 1
         ''',
@@ -356,7 +376,7 @@ class EntityStore {
       .select(
         '''
         SELECT 1 FROM entities
-        WHERE type = 'gamepack.binding' AND deleted = 0
+        WHERE type = 'gamepack.assignment' AND deleted = 0
           AND json_extract(data, '\$.gamePack') = ?
         LIMIT 1
         ''',
@@ -368,13 +388,51 @@ class EntityStore {
       .select(
         '''
         SELECT id FROM entities
-        WHERE type = 'gamepack.binding' AND deleted = 0
+        WHERE type = 'gamepack.assignment' AND deleted = 0
           AND json_extract(data, '\$.gamePack') = ?
         ''',
         [gamePack],
       )
       .map((row) => row['id'] as String)
       .toList();
+
+  List<EntityChange> tombstoneGamePackFixtures(
+    String gamePack,
+    int nextRevision,
+  ) {
+    final rows = database.select(
+      '''
+      SELECT * FROM entities
+      WHERE type = ? AND deleted = 0 AND json_extract(data, '\$.gamePack') = ?
+      ''',
+      [gamePackFixtureEntity.type, gamePack],
+    );
+    final changes = <EntityChange>[];
+    for (final row in rows) {
+      final previous = _record(row);
+      final current = EntityRecord(
+        type: previous.type,
+        id: previous.id,
+        version: previous.version,
+        revision: nextRevision,
+        deleted: true,
+        data: previous.data,
+      );
+      database.execute(
+        'UPDATE entities SET deleted = 1, revision = ? WHERE type = ? AND id = ?',
+        [nextRevision, previous.type, previous.id],
+      );
+      changes.add(
+        EntityChange(
+          type: previous.type,
+          id: previous.id,
+          previous: previous,
+          current: current,
+        ),
+      );
+    }
+    return changes;
+  }
 
   /// Returns a previous receipt before a retry calls an upstream service.
   EntityRecord? mutationReceipt(EntityMutation mutation, String actor) {
@@ -401,12 +459,16 @@ class EntityStore {
     EntityMutation mutation,
     String actor, {
     void Function()? authorize,
+    void Function()? validate,
     void Function()? writeRelatedRows,
+    List<EntityChange> Function(int revision)? writeRelatedChanges,
     List<FieldChange>? confirmedChanges,
     Json Function(Json)? confirmCreate,
   }) {
     database.execute('BEGIN IMMEDIATE');
+    EntityRecord? previous;
     EntityRecord result;
+    final relatedChanges = <EntityChange>[];
     var committed = false;
     try {
       // Authorization is evaluated inside the same transaction as the write.
@@ -416,14 +478,18 @@ class EntityStore {
         result = receipt;
       } else {
         committed = true;
+        validate?.call();
+        previous = get(mutation.type, mutation.id);
         // Reject obsolete payloads before domain-specific confirmation code
-        // decodes them into the current model. For example, a pre-cutover
-        // observation has no GamePack reference and must report its schema
+        // decodes them into the current model. For example, an old
+        // report has no GamePack reference and must report its schema
         // boundary instead of failing a nullable cast.
         if (mutation.kind == MutationKind.create) {
-          registry
-              .named(mutation.type)
-              .latest(mutation.data!, mutation.version);
+          final data = mutation.data;
+          if (data == null) {
+            throw ArgumentError('Create mutations require data');
+          }
+          registry.named(mutation.type).latest(data, mutation.version);
         }
         final confirmedData = mutation.kind == MutationKind.create
             ? confirmCreate?.call(mutation.data!)
@@ -441,7 +507,7 @@ class EntityStore {
                   data: confirmedData ?? mutation.data,
                   changes: confirmedChanges ?? mutation.changes,
                 ),
-          get(mutation.type, mutation.id),
+          previous,
           revision + 1,
         );
         database.execute(
@@ -469,13 +535,30 @@ class EntityStore {
           ],
         );
       }
-      if (committed) writeRelatedRows?.call();
+      if (committed) {
+        writeRelatedRows?.call();
+        if (writeRelatedChanges != null) {
+          relatedChanges.addAll(writeRelatedChanges(result.revision));
+        }
+      }
       database.execute('COMMIT');
     } catch (_) {
-      database.execute('ROLLBACK');
+      if (!database.autocommit) database.execute('ROLLBACK');
       rethrow;
     }
-    if (committed) _changes.add(result.type);
+    if (committed) {
+      _changes.add(
+        EntityChange(
+          type: result.type,
+          id: result.id,
+          previous: previous,
+          current: result,
+        ),
+      );
+      for (final change in relatedChanges) {
+        _changes.add(change);
+      }
+    }
     return result;
   }
 
@@ -506,6 +589,35 @@ typedef TbaMatchSample = ({
   DateTime observedAt,
   Json payload,
 });
+
+class EntityChange {
+  const EntityChange({
+    required this.type,
+    required this.id,
+    this.previous,
+    this.current,
+  });
+
+  final String type;
+  final String id;
+  final EntityRecord? previous;
+  final EntityRecord? current;
+
+  bool affects(QueryDescription query, EntityRegistry registry) {
+    if (query.type != type) return false;
+    bool matches(EntityRecord? record) {
+      if (record == null || record.deleted) return false;
+      return schemaQuery(
+        registry,
+        query,
+        [record],
+        record.revision,
+      ).records.isNotEmpty;
+    }
+
+    return matches(previous) || matches(current);
+  }
+}
 
 class ExternalDatasetChange {
   ExternalDatasetChange(this.dataset, List<EntityRecord> records) {

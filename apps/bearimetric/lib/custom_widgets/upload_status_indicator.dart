@@ -11,10 +11,10 @@ final _syncStatusProvider = StreamProvider.autoDispose<GroveSyncStatus>(
   (ref) => ref.watch(bearingsGroveProvider).watchSyncStatus(),
 );
 
-int _olderRejections(List<Json> rows, GroveSyncStatus? status) {
+int _olderRejections(List<ScoutingRecord> rows, GroveSyncStatus? status) {
   final accountedFor = rows.fold<int>(
     0,
-    (count, row) => count + ((row['rejectedIds'] as List?)?.length ?? 0),
+    (count, row) => count + row.rejectedIds.length,
   );
   final rejected = (status?.rejected ?? 0) - accountedFor;
   return rejected < 0 ? 0 : rejected;
@@ -26,32 +26,40 @@ class UploadStatusIndicator extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final status = ref.watch(_syncStatusProvider).value;
-    final rows = ref.watch(scoutingRecordsProvider).value ?? [];
-    final queued = rows
-        .where((row) => scoutingUploadLabel(row) == 'Queued')
-        .length;
+    final rows = ref.watch(scoutingRecordsProvider).value ?? const [];
+    final queued = rows.where((row) => row.statusLabel == 'Queued').length;
+    final pendingCount = queued > (status?.pending ?? 0)
+        ? queued
+        : (status?.pending ?? 0);
     final needsAttention =
-        rows.any((row) => row['error'] != null) ||
+        rows.any((row) => row.error != null) ||
         _olderRejections(rows, status) > 0 ||
         status?.error != null;
-    final pending = queued > 0 || (status?.pending ?? 0) > 0;
+    final pending = pendingCount > 0;
+    final synced = !needsAttention && !pending && status != null;
     final colors = Theme.of(context).colorScheme;
 
     return IconButton(
       tooltip: 'Scouting uploads',
-      icon: Icon(
-        needsAttention
-            ? LucideIcons.cloudAlert
-            : pending
-            ? LucideIcons.cloudUpload
-            : status == null
-            ? LucideIcons.cloud
-            : LucideIcons.cloudCheck,
-        color: needsAttention
-            ? colors.error
-            : pending
-            ? colors.primary
-            : null,
+      icon: Badge.count(
+        count: pendingCount,
+        isLabelVisible: pending,
+        child: Icon(
+          needsAttention
+              ? LucideIcons.cloudAlert
+              : pending
+              ? LucideIcons.cloudUpload
+              : status == null
+              ? LucideIcons.cloud
+              : LucideIcons.cloudCheck,
+          color: needsAttention
+              ? colors.error
+              : pending
+              ? colors.primary
+              : synced
+              ? Colors.green
+              : null,
+        ),
       ),
       onPressed: () async {
         final target = await showDialog<ScoutingUploadTarget>(
@@ -90,8 +98,11 @@ class _UploadList extends ConsumerWidget {
               children: [
                 if (sync?.error case final error?) Text(error),
                 if (older > 0)
-                  Text(
-                    '$older older uploads need attention. Reopen their matches to check for saved answers.',
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(
+                      '$older older uploads need attention. Reopen their matches or dismiss from device storage.',
+                    ),
                   ),
                 for (final row in rows.reversed) _UploadRow(row: row),
               ],
@@ -112,34 +123,37 @@ class _UploadList extends ConsumerWidget {
 class _UploadRow extends ConsumerWidget {
   const _UploadRow({required this.row});
 
-  final Json row;
+  final ScoutingRecord row;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final target = ScoutingUploadTarget(row);
+    final target = row.toTarget();
     final position = ScoutPosition.fromPosIndex(target.station);
-    final training = row['training'] == true;
     final match = target.match.split('_').last.toUpperCase();
-    final status = scoutingUploadLabel(row);
+    final status = row.statusLabel;
+    final canOpen = !row.practice && position != null;
+    final hasError = row.error != null;
+
     return ListTile(
       contentPadding: EdgeInsets.zero,
       title: Text('$match · ${position?.displayName ?? ''}'),
       subtitle: Text(
         [
-          training ? 'Training' : target.event,
+          row.practice ? 'Practice' : target.event,
           status,
-          if (row['error'] case final String error) error,
+          if (row.error case final error?) error,
         ].join(' · '),
       ),
-      trailing: row['error'] != null && row['ready'] != null
-          ? IconButton(
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (hasError && row.ready != null)
+            IconButton(
               tooltip: 'Retry $match upload',
               icon: const Icon(LucideIcons.refreshCw),
               onPressed: () async {
                 try {
-                  await ref
-                      .read(scoutingStoreProvider)
-                      .retry(row['key'] as String);
+                  await ref.read(scoutingStoreProvider).retry(row.key);
                 } catch (_) {
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
@@ -150,13 +164,29 @@ class _UploadRow extends ConsumerWidget {
                   }
                 }
               },
-            )
-          : training || position == null
-          ? null
-          : const Icon(LucideIcons.chevronRight),
-      onTap: training || position == null
-          ? null
-          : () => Navigator.of(context).pop(target),
+            ),
+          if ((hasError || row.isDraft) && row.flight == null)
+            IconButton(
+              tooltip: 'Discard $match record',
+              icon: const Icon(LucideIcons.trash2),
+              onPressed: () async {
+                try {
+                  await ref.read(scoutingStoreProvider).discardRecord(row.key);
+                } catch (_) {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Could not remove this record.'),
+                      ),
+                    );
+                  }
+                }
+              },
+            ),
+          if (!hasError && canOpen) const Icon(LucideIcons.chevronRight),
+        ],
+      ),
+      onTap: canOpen ? () => Navigator.of(context).pop(target) : null,
     );
   }
 }

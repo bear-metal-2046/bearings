@@ -52,6 +52,14 @@ class _ControlRegistry {
         ),
       ),
   ];
+
+  bool sameLayout(_ControlRegistry other) {
+    if (pages.length != other.pages.length) return false;
+    for (var i = 0; i < pages.length; i++) {
+      if (!mapEquals(pages[i], other.pages[i])) return false;
+    }
+    return true;
+  }
 }
 
 /// All regions sample the same weights. Retargeting an in-progress tap keeps
@@ -367,7 +375,11 @@ abstract class _ResolvedLayoutDelegate extends MultiChildLayoutDelegate {
   }
 
   @override
-  bool shouldRelayout(covariant _ResolvedLayoutDelegate oldDelegate) => true;
+  bool shouldRelayout(covariant _ResolvedLayoutDelegate oldDelegate) =>
+      motion != oldDelegate.motion ||
+      geometry != oldDelegate.geometry ||
+      direction != oldDelegate.direction ||
+      !controls.sameLayout(oldDelegate.controls);
 }
 
 class _PinnedLayout extends _ResolvedLayoutDelegate {
@@ -379,6 +391,11 @@ class _PinnedLayout extends _ResolvedLayoutDelegate {
     required this.safeBottom,
   });
   final double safeBottom;
+
+  @override
+  bool shouldRelayout(covariant _PinnedLayout oldDelegate) =>
+      super.shouldRelayout(oldDelegate) || safeBottom != oldDelegate.safeBottom;
+
   @override
   _Anchor anchor(_Role role) =>
       role == _Role.header ? _Anchor.top : _Anchor.bottom;
@@ -466,6 +483,14 @@ class _FloatingLayout extends _ResolvedLayoutDelegate {
   final bool isMobile;
   final EdgeInsets safeArea;
   final List<bool> hasFooter;
+
+  @override
+  bool shouldRelayout(covariant _FloatingLayout oldDelegate) =>
+      super.shouldRelayout(oldDelegate) ||
+      isMobile != oldDelegate.isMobile ||
+      safeArea != oldDelegate.safeArea ||
+      !listEquals(hasFooter, oldDelegate.hasFooter);
+
   @override
   _Anchor anchor(_Role role) => role == _Role.search
       ? (isMobile ? _Anchor.bottom : _Anchor.top)
@@ -497,7 +522,8 @@ class _FloatingLayout extends _ResolvedLayoutDelegate {
       final bottomInset = hasFooter[page] ? 0.0 : safeArea.bottom;
       final bottom = size.height - bottomInset - 8;
       final searchTop = isMobile ? bottom - search.height : 8.0;
-      final actionBottom = bottom - (hasSearch ? search.height + 8 : 0);
+      final actionBottom =
+          bottom - (isMobile && hasSearch ? search.height + 8 : 0);
       final actionLeft = direction == TextDirection.ltr
           ? left + width - action.width
           : left;
@@ -556,6 +582,15 @@ class _ToolbarLayout extends _ResolvedLayoutDelegate {
   final double titleSpacing;
   final bool centerTitle;
   final EdgeInsets actionsPadding;
+
+  @override
+  bool shouldRelayout(covariant _ToolbarLayout oldDelegate) =>
+      super.shouldRelayout(oldDelegate) ||
+      toolbarWidth != oldDelegate.toolbarWidth ||
+      titleSpacing != oldDelegate.titleSpacing ||
+      centerTitle != oldDelegate.centerTitle ||
+      actionsPadding != oldDelegate.actionsPadding;
+
   @override
   _Anchor anchor(_Role role) =>
       role == _Role.search ? _Anchor.top : _Anchor.end;
@@ -671,12 +706,14 @@ class _ToolbarLayout extends _ResolvedLayoutDelegate {
         _Role.primaryAction,
       ]) {
         final child = controlSize(page, role, sizes);
-        end -= child.width;
-        layout.place(controls, page, role, logicalRect(end, child));
         if (controls.pages[page].containsKey(role) &&
-            role == _Role.primaryAction) {
+            role == _Role.primaryAction &&
+            (controls.pages[page].containsKey(_Role.actions) ||
+                controls.pages[page].containsKey(_Role.persistentActions))) {
           end -= 8;
         }
+        end -= child.width;
+        layout.place(controls, page, role, logicalRect(end, child));
       }
       final titleStart = centerTitle && !hasSearch
           ? math.max(

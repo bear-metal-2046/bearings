@@ -23,13 +23,34 @@ export 'providers/auth_provider.dart'
         authStatusProvider,
         Auth,
         Auth0Config,
-        AuthStatus,
-        OAuthToken;
+        AuthStatus;
+export 'providers/connectivity_provider.dart'
+    show
+        honeycombEndpointPreferenceProvider,
+        isValidCustomHoneycombUrl,
+        HoneycombEndpointMode,
+        HoneycombEndpointSelection;
 export 'providers/device_credentials_provider.dart'
     show
         DeviceCredentials,
         decodeProvisioningPayload,
         deviceCredentialsProvider;
+export 'providers/gamepack_analysis_provider.dart'
+    show
+        activeGamePackReportsProvider,
+        gamePackEventAnalysisProvider,
+        gamePackReportHistoryProvider,
+        GamePackEventAnalysis;
+export 'providers/gamepack_provider.dart'
+    show
+        eventGamePackBindingProvider,
+        eventGamePackHasDataProvider,
+        eventGamePackProvider,
+        eventTbaRevisionsProvider,
+        gamePackFixtureProvider,
+        gamePackFormsLockedProvider,
+        gamePackProvider,
+        practiceGamePackProvider;
 export 'providers/grove_provider.dart'
     show bearingsGroveProvider, initializeGroveStorage, scoutRosterProvider;
 export 'providers/nexus_provider.dart'

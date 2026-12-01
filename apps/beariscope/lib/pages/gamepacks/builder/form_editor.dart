@@ -8,7 +8,6 @@ import 'package:flutter/services.dart' show HapticFeedback, LogicalKeyboardKey;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ui/ui.dart';
-import 'package:ui/widgets/forms/gamepack_form_view.dart';
 
 import 'design.dart';
 import 'editor_action_bar.dart';
@@ -26,12 +25,14 @@ class GamePackFormsEditor extends StatefulWidget {
     required this.onChanged,
     required this.compact,
     required this.formSelection,
+    this.readOnly = false,
   });
 
   final GamePackDesign design;
   final ValueChanged<GamePackDesign> onChanged;
   final bool compact;
   final ValueNotifier<String?> formSelection;
+  final bool readOnly;
 
   @override
   State<GamePackFormsEditor> createState() => _GamePackFormsEditorState();
@@ -601,26 +602,31 @@ class _GamePackFormsEditorState extends State<GamePackFormsEditor>
     final grid = GamePackGridEditor(
       page: page,
       fields: _fields,
-      selected: _selectedControl,
+      selected: widget.readOnly ? null : _selectedControl,
       selectedAnchor: _selectionAnchor,
-      selectionActions: index < 0
+      selectionActions: widget.readOnly || index < 0
           ? null
           : _questionActions(
               slot(index),
               _fields[page.gridControls[index].field]!,
               const [],
             ),
-      onSelect: (id) => setState(() => _selectedControl = id),
-      onEdit: (control) =>
-          _editControl(slot(page.gridControls.indexOf(control))),
-      onPlace: (control, placement) => _updateControl(
-        slot(page.gridControls.indexOf(control)),
-        controlWithPlacement(control, placement),
-      ),
+      onSelect: widget.readOnly
+          ? (_) {}
+          : (id) => setState(() => _selectedControl = id),
+      onEdit: widget.readOnly
+          ? (_) {}
+          : (control) => _editControl(slot(page.gridControls.indexOf(control))),
+      onPlace: widget.readOnly
+          ? (_, _) {}
+          : (control, placement) => _updateControl(
+              slot(page.gridControls.indexOf(control)),
+              controlWithPlacement(control, placement),
+            ),
     );
     return Padding(
       padding: EdgeInsets.only(bottom: widget.compact ? 0 : 16),
-      child: widget.compact
+      child: widget.compact && !widget.readOnly
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -1044,10 +1050,11 @@ class _GamePackFormsEditorState extends State<GamePackFormsEditor>
                               style: Theme.of(context).textTheme.titleMedium,
                             ),
                           ),
-                          BearingsPopupMenu.overflow(
-                            tooltip: 'Section options for ${section.label}',
-                            menuChildren: _sectionActions(page, index),
-                          ),
+                          if (!widget.readOnly)
+                            BearingsPopupMenu.overflow(
+                              tooltip: 'Section options for ${section.label}',
+                              menuChildren: _sectionActions(page, index),
+                            ),
                         ],
                       ),
                     ),
@@ -1056,53 +1063,57 @@ class _GamePackFormsEditorState extends State<GamePackFormsEditor>
                       _listItem(page, section, i, bounds.maxWidth),
                     ],
                     _listGap(section, section.items.length),
-                    _listMotionItem(
-                      (section.id, 'footer'),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          SizedBox(height: 4),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 4,
-                            children: [
-                              _addQuestionButton(
-                                () => _addListQuestion(section),
-                              ),
-                              TextButton.icon(
-                                onPressed: () => _setItems(section, [
-                                  ...section.items,
-                                  GamePackListItem.row([]),
-                                ]),
-                                icon: const Icon(LucideIcons.columns2),
-                                label: const Text('Add row'),
-                              ),
-                            ],
-                          ),
-                          const Divider(height: 24),
-                        ],
+                    if (!widget.readOnly)
+                      _listMotionItem(
+                        (section.id, 'footer'),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            SizedBox(height: 4),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 4,
+                              children: [
+                                _addQuestionButton(
+                                  () => _addListQuestion(section),
+                                ),
+                                TextButton.icon(
+                                  onPressed: () => _setItems(section, [
+                                    ...section.items,
+                                    GamePackListItem.row([]),
+                                  ]),
+                                  icon: const Icon(LucideIcons.columns2),
+                                  label: const Text('Add row'),
+                                ),
+                              ],
+                            ),
+                            const Divider(height: 24),
+                          ],
+                        ),
                       ),
-                    ),
                   ],
                   if (page.sections.isEmpty) ...[
                     const Padding(
                       padding: EdgeInsets.symmetric(vertical: 16),
                       child: Text('No questions on this page'),
                     ),
-                    Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: _addQuestionButton(_addListQuestion),
-                    ),
-                    const Divider(height: 24),
+                    if (!widget.readOnly) ...[
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: _addQuestionButton(_addListQuestion),
+                      ),
+                      const Divider(height: 24),
+                    ],
                   ],
-                  Align(
-                    alignment: Alignment.center,
-                    child: TextButton.icon(
-                      onPressed: _editSection,
-                      icon: const Icon(LucideIcons.plus),
-                      label: const Text('Add section'),
+                  if (!widget.readOnly)
+                    Align(
+                      alignment: Alignment.center,
+                      child: TextButton.icon(
+                        onPressed: _editSection,
+                        icon: const Icon(LucideIcons.plus),
+                        label: const Text('Add section'),
+                      ),
                     ),
-                  ),
                 ],
               ),
             ),
@@ -1149,6 +1160,31 @@ class _GamePackFormsEditorState extends State<GamePackFormsEditor>
     final itemActions = _itemActions(page, section, index);
     Widget question(int i, {bool inRow = false}) {
       final field = _fields[item.controls[i].field]!;
+      final rowWidget = _questionRow(
+        field,
+        slot(i),
+        leading: widget.readOnly ? null : _listGrip(field.label),
+        dragging:
+            !widget.readOnly &&
+            (_listDrag?.from == (section: section, item: index, control: i) ||
+                _listDrag?.from ==
+                    (section: section, item: index, control: null)),
+        options: inRow
+            ? [
+                if (i > 0)
+                  BearingsMenuItem(
+                    onPressed: () => _moveRowControl(section, index, i, i - 1),
+                    child: const Text('Move earlier in row'),
+                  ),
+                if (i < item.controls.length - 1)
+                  BearingsMenuItem(
+                    onPressed: () => _moveRowControl(section, index, i, i + 1),
+                    child: const Text('Move later in row'),
+                  ),
+              ]
+            : itemActions,
+      );
+      if (widget.readOnly) return rowWidget;
       final position = (section: section, item: index, control: i);
       return _draggableListItem(
         _ListDrag(
@@ -1158,32 +1194,47 @@ class _GamePackFormsEditorState extends State<GamePackFormsEditor>
           subtitle: GamePackAnswerKind.forQuestion(field).label,
         ),
         width: inRow ? math.max(0, width - 25) : width,
-        child: _questionRow(
-          field,
-          slot(i),
-          leading: _listGrip(field.label),
-          dragging:
-              _listDrag?.from == position ||
-              _listDrag?.from == (section: section, item: index, control: null),
-          options: inRow
-              ? [
-                  if (i > 0)
-                    BearingsMenuItem(
-                      onPressed: () =>
-                          _moveRowControl(section, index, i, i - 1),
-                      child: const Text('Move earlier in row'),
-                    ),
-                  if (i < item.controls.length - 1)
-                    BearingsMenuItem(
-                      onPressed: () =>
-                          _moveRowControl(section, index, i, i + 1),
-                      child: const Text('Move later in row'),
-                    ),
-                ]
-              : itemActions,
-        ),
+        child: rowWidget,
       );
     }
+
+    Widget rowHeader() => Row(
+      children: [
+        if (!widget.readOnly) _listGrip('Shared row'),
+        Expanded(
+          child: Text(
+            'Shared row',
+            style: Theme.of(context).textTheme.labelMedium
+                ?.copyWith(color: colors.onSurfaceVariant),
+          ),
+        ),
+        if (!widget.readOnly &&
+            item.controls.length < GamePackListItem.maxRowControls)
+          Tooltip(
+            message: 'Add question to row',
+            child: IconButton(
+              onPressed: () => _editControl(slot(item.controls.length)),
+              icon: const Icon(LucideIcons.plus),
+            ),
+          ),
+        if (!widget.readOnly)
+          BearingsPopupMenu.overflow(
+            tooltip: 'Row options',
+            menuChildren: [
+              ...itemActions,
+              BearingsMenuItem(
+                onPressed: () => _setItems(
+                  section,
+                  [...section.items]..removeAt(index),
+                  removing: 'row',
+                ),
+                destructive: true,
+                child: const Text('Remove row'),
+              ),
+            ],
+          ),
+      ],
+    );
 
     return Column(
       key: ObjectKey(item),
@@ -1192,52 +1243,21 @@ class _GamePackFormsEditorState extends State<GamePackFormsEditor>
         if (!item.isRow)
           question(0)
         else ...[
-          _draggableListItem(
-            _ListDrag(
-              page,
-              (section: section, item: index, control: null),
-              label: 'Shared row',
-              subtitle: item.controls
-                  .map((control) => _fields[control.field]!.label)
-                  .join(' · '),
+          if (widget.readOnly)
+            rowHeader()
+          else
+            _draggableListItem(
+              _ListDrag(
+                page,
+                (section: section, item: index, control: null),
+                label: 'Shared row',
+                subtitle: item.controls
+                    .map((control) => _fields[control.field]!.label)
+                    .join(' · '),
+              ),
+              width: width,
+              child: rowHeader(),
             ),
-            width: width,
-            child: Row(
-              children: [
-                _listGrip('Shared row'),
-                Expanded(
-                  child: Text(
-                    'Shared row',
-                    style: Theme.of(context).textTheme.labelMedium
-                        ?.copyWith(color: colors.onSurfaceVariant),
-                  ),
-                ),
-                if (item.controls.length < GamePackListItem.maxRowControls)
-                  Tooltip(
-                    message: 'Add question to row',
-                    child: IconButton(
-                      onPressed: () => _editControl(slot(item.controls.length)),
-                      icon: const Icon(LucideIcons.plus),
-                    ),
-                  ),
-                BearingsPopupMenu.overflow(
-                  tooltip: 'Row options',
-                  menuChildren: [
-                    ...itemActions,
-                    BearingsMenuItem(
-                      onPressed: () => _setItems(
-                        section,
-                        [...section.items]..removeAt(index),
-                        removing: 'row',
-                      ),
-                      destructive: true,
-                      child: const Text('Remove row'),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
           Container(
             margin: const EdgeInsets.only(left: 15),
             padding: const EdgeInsets.only(left: 10),
@@ -1291,7 +1311,9 @@ class _GamePackFormsEditorState extends State<GamePackFormsEditor>
                 selected: selected,
                 child: InkWell(
                   borderRadius: radius,
-                  onTap: () => setState(() => _selectedControl = field.id),
+                  onTap: widget.readOnly
+                      ? null
+                      : () => setState(() => _selectedControl = field.id),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 9,
@@ -1324,7 +1346,8 @@ class _GamePackFormsEditorState extends State<GamePackFormsEditor>
                 ),
               ),
             ),
-            if (selected) _questionActions(slot, field, options),
+            if (selected && !widget.readOnly)
+              _questionActions(slot, field, options),
           ],
         ),
       ),
@@ -1345,7 +1368,7 @@ class _GamePackFormsEditorState extends State<GamePackFormsEditor>
     });
     _revealSelection(center: true);
     final page = _page;
-    if (page.usesGrid) return;
+    if (widget.readOnly || page.usesGrid) return;
     for (final section in page.sections) {
       for (final (item, row) in section.items.indexed) {
         final index = row.controls.indexWhere(
@@ -1365,24 +1388,26 @@ class _GamePackFormsEditorState extends State<GamePackFormsEditor>
         tooltip: 'Switch page',
         icon: widget.compact ? null : LucideIcons.layers,
         menuChildren: [
-          BearingsMenuItem(
-            onPressed: _editPage,
-            leadingIcon: Icon(LucideIcons.plus),
-            child: const Text('Add page'),
-          ),
-          const Divider(height: 8),
+          if (!widget.readOnly) ...[
+            BearingsMenuItem(
+              onPressed: _editPage,
+              leadingIcon: const Icon(LucideIcons.plus),
+              child: const Text('Add page'),
+            ),
+            const Divider(height: 8),
+          ],
           for (final item in form.pages)
             BearingsMenuItem(
               selected: item.id == page.id,
-              leadingIcon: Icon(null),
+              leadingIcon: const Icon(null),
               onPressed: () => setState(() {
                 _pageId = item.id;
                 _selectedControl = null;
               }),
               child: Text(item.label),
             ),
-          if (widget.compact) const Divider(height: 8),
-          if (widget.compact) ..._pageActions(form, page),
+          if (!widget.readOnly && widget.compact) const Divider(height: 8),
+          if (!widget.readOnly && widget.compact) ..._pageActions(form, page),
         ],
       );
 
@@ -1497,13 +1522,13 @@ class _GamePackFormsEditorState extends State<GamePackFormsEditor>
                 const SizedBox(width: 12),
                 Flexible(child: picker),
                 const SizedBox(width: 4),
-                _pageOptions(form, page),
+                if (!widget.readOnly) _pageOptions(form, page),
                 search,
               ],
             ),
           ),
         ),
-        if (page.usesGrid)
+        if (!widget.readOnly && page.usesGrid)
           _addQuestionButton(
             () => _editControl((
               section: null,

@@ -2,6 +2,8 @@ const scopes = [
   'beariscope',
   'bearimetric',
   'core',
+  'gamepack',
+  'grove',
   'services',
   'ui',
   'honeycomb',

@@ -40,12 +40,12 @@ class OidcAuthBackend implements AuthBackend {
     settings: OidcUserManagerSettings(
       redirectUri: _postLogoutRedirectUri,
       postLogoutRedirectUri: _postLogoutRedirectUri,
-      scope: const [
+      scope: [
         'openid',
         'profile',
         'email',
         'offline_access',
-        'ORLhqJbHiTfgdF3Q8hqIbmdwT1wTkkP7',
+        if (_config.clientId.isNotEmpty) _config.clientId,
       ],
       supportOfflineAuth: true,
     ),

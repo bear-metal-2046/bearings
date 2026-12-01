@@ -24,7 +24,9 @@ Dart Frog backend for Grove. See the [cutover checkpoint](docs/grove/implementat
 ### Shared packages
 
 - [`core`](packages/core) - Models and utilities shared by everything, no Flutter allowed.
+- [`gamepack`](packages/gamepack) - GamePack definitions, forms, calculations, outputs, and evaluation engine.
 - [`grove`](packages/grove) - Typed entity queries, reactive updates, and offline synchronization.
+- [`grove_generator`](packages/grove_generator) - Code generator for Grove entities, value codecs, and query fields.
 - [`services`](packages/services) - Auth0, Grove setup, permissions, secure storage, and other Flutter services.
 - [`ui`](packages/ui) - Reusable Flutter widgets that drive both apps.
 
@@ -73,6 +75,8 @@ A scope is where the commit edits things. Use one of these scopes:
 - `beariscope`
 - `bearimetric`
 - `core`
+- `gamepack`
+- `grove`
 - `services`
 - `ui`
 - `honeycomb`

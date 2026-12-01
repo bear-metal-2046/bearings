@@ -405,16 +405,54 @@ class _QuestionEditorState extends State<_QuestionEditor> {
                 for (final field in widget.conditionFields)
                   BearingsSelectItem(value: field, child: Text(field.label)),
               ],
-              onChanged: (field) => setState(() => _dependency = field),
+              onChanged: (field) => setState(() {
+                if (_dependency?.id != field?.id) _equals = '';
+                _dependency = field;
+              }),
             ),
           if (_dependency != null)
-            TextFormField(
-              initialValue: _equals,
-              onChanged: (value) => _equals = value,
-              decoration: const InputDecoration(
-                labelText: 'When the answer is',
+            switch (_dependency!.type.kind) {
+              GamePackTypeKind.boolean => BearingsSelect<String>(
+                key: ValueKey(('dep-bool', _dependency!.id)),
+                value: switch (_equals.toLowerCase()) {
+                  'true' || 'yes' => 'true',
+                  'false' || 'no' => 'false',
+                  _ => 'true',
+                },
+                decoration: const InputDecoration(
+                  labelText: 'When the answer is',
+                ),
+                items: const [
+                  BearingsSelectItem(value: 'true', child: Text('Yes')),
+                  BearingsSelectItem(value: 'false', child: Text('No')),
+                ],
+                onChanged: (value) => setState(() => _equals = value ?? 'true'),
               ),
-            ),
+              _ when _dependency!.choices.isNotEmpty => BearingsSelect<String>(
+                key: ValueKey(('dep-choice', _dependency!.id)),
+                value: _dependency!.choices.contains(_equals)
+                    ? _equals
+                    : _dependency!.choices.first,
+                decoration: const InputDecoration(
+                  labelText: 'When the answer is',
+                ),
+                items: [
+                  for (final choice in _dependency!.choices)
+                    BearingsSelectItem(value: choice, child: Text(choice)),
+                ],
+                onChanged: (value) => setState(
+                  () => _equals = value ?? _dependency!.choices.first,
+                ),
+              ),
+              _ => TextFormField(
+                key: ValueKey(('dep-text', _dependency!.id)),
+                initialValue: _equals,
+                onChanged: (value) => _equals = value,
+                decoration: const InputDecoration(
+                  labelText: 'When the answer is',
+                ),
+              ),
+            },
           if (_position.isNotEmpty)
             ExpansionTile(
               tilePadding: EdgeInsets.zero,

@@ -150,7 +150,7 @@ void main() {
     expectViewportUnchanged();
 
     await grove.stageCreate(
-      GamePackObservation(
+      GamePackReport(
         id: 'unrelated-match',
         gamePack: const EntityRef('pack'),
         event: const EntityRef('2026test'),

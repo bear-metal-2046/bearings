@@ -24,9 +24,7 @@ void main() {
         transport: MemoryGroveTransport(registry),
       );
       addTearDown(grove.close);
-      await grove.create(
-        GroveAccess('actor', [gamePackObservationReadPermission]),
-      );
+      await grove.create(GroveAccess('actor', [gamePackReportReadPermission]));
       final container = ProviderContainer(
         overrides: [
           currentEventProvider.overrideWith(_CurrentEvent.new),
@@ -35,15 +33,14 @@ void main() {
         ],
       );
       addTearDown(container.dispose);
-      final reportChanges =
-          StreamController<List<GamePackObservation>>.broadcast();
+      final reportChanges = StreamController<List<GamePackReport>>.broadcast();
       final accessChanges = StreamController<PermissionChecker?>.broadcast();
       addTearDown(() async {
         await reportChanges.close();
         await accessChanges.close();
       });
       final scouting = container.listen(
-        gamePackObservationHistoryProvider('2026test'),
+        gamePackReportHistoryProvider('2026test'),
         (_, state) {
           if (state.asData case final value?)
             reportChanges.add(value.value.items);
@@ -61,7 +58,7 @@ void main() {
       expect(
         (await waitForValue(
           container,
-          gamePackObservationHistoryProvider('2026test'),
+          gamePackReportHistoryProvider('2026test'),
         )).items,
         isEmpty,
       );
@@ -70,12 +67,12 @@ void main() {
           container,
           groveAccessProvider,
         ))!.items.single.permissions,
-        {gamePackObservationReadPermission},
+        {gamePackReportReadPermission},
       );
 
       permissionsDuringUpdates.clear();
-      final report = GamePackObservation(
-        id: 'new-observation',
+      final report = GamePackReport(
+        id: 'new-report',
         gamePack: const EntityRef('pack'),
         event: const EntityRef('2026test'),
         capturedAt: DateTime.utc(2026),

@@ -16,14 +16,15 @@ Iterable<String> bearingsPermissions(EntityRegistry registry) sync* {
   yield deviceProvisionPermission;
   yield gamePackReadPermission;
   yield gamePackManagePermission;
-  yield gamePackObservationReadPermission;
+  yield gamePackReportReadPermission;
   yield gamePackSubmitPermission;
   yield gamePackCorrectPermission;
   for (final descriptor in registry.descriptors) {
     if (descriptor.type == groveAccessEntity.type ||
         descriptor.type == gamePackEntity.type ||
+        descriptor.type == gamePackFixtureEntity.type ||
         descriptor.type == eventGamePackEntity.type ||
-        descriptor.type == gamePackObservationEntity.type ||
+        descriptor.type == gamePackReportEntity.type ||
         descriptor.serverManaged) {
       continue;
     }
@@ -35,9 +36,10 @@ Iterable<String> bearingsPermissions(EntityRegistry registry) sync* {
 EntityRegistry bearingsEntityRegistry() {
   final registry = EntityRegistry()
     ..register(gamePackEntity)
+    ..register(gamePackFixtureEntity)
     ..register(tbaMatchRevisionEntity)
     ..register(eventGamePackEntity)
-    ..register(gamePackObservationEntity)
+    ..register(gamePackReportEntity)
     ..register(grovePicklistEntity)
     ..register(scoutEntity)
     ..register(groveUserEntity)

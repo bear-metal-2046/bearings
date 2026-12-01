@@ -5,7 +5,6 @@ import 'package:ui/widgets/bearings_modal.dart';
 enum GamePackBuilderSection {
   forms('Scout forms', LucideIcons.clipboardList),
   metrics('Metrics', LucideIcons.calculator),
-  outputHome('Views & exports', LucideIcons.layoutDashboard),
   card('Team card', LucideIcons.contact),
   details('Team details', LucideIcons.layoutDashboard),
   sorting('Sorting & filters', LucideIcons.listFilter),
@@ -21,7 +20,6 @@ enum GamePackBuilderSection {
   String get description => switch (this) {
     forms => 'Design what scouts record.',
     metrics => 'Turn scouting answers and official scores into metrics.',
-    outputHome => 'Choose where teammates see and export scouting results.',
     card => 'Choose what appears at a glance in team lists and match previews.',
     details =>
       'Build the detailed view for Team Lookup and picklist Quick View.',
@@ -34,7 +32,7 @@ enum GamePackBuilderSection {
     forms => [
       (
         'Choose a scouting form',
-        'Match scouting, strategy scouting, pit scouting, and observations each have a starter page.',
+        'Match scouting, strategy scouting, pit scouting, and field notes each have a starter page.',
       ),
       (
         'Add questions',
@@ -57,12 +55,6 @@ enum GamePackBuilderSection {
       (
         'Edit test data',
         'Choose a season event for official scores and add test scouting reports using these forms.',
-      ),
-    ],
-    outputHome => [
-      (
-        'Choose an output',
-        'Edit team cards, team details, sorting and filters, or the export workbook.',
       ),
     ],
     card || details => [
@@ -102,8 +94,8 @@ enum GamePackBuilderSection {
         'Select an issue to open the area that needs attention.',
       ),
       (
-        'Save a GamePack',
-        'Every saved GamePack appears in the library. Assign it to an event when it is ready for collection.',
+        'Changes save automatically',
+        'Every edit syncs to the library automatically. Assign the GamePack to an event when it is ready for collection.',
       ),
     ],
   };

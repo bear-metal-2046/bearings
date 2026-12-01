@@ -67,7 +67,7 @@ class _GamePackTeamCardEditorState extends State<GamePackTeamCardEditor>
         entry.key: entry.value,
   };
 
-  Map<GameGraphOutputRef, GamePackType> get _outputs => {
+  Map<GamePackResultRef, GamePackType> get _outputs => {
     for (final entry in _options.entries) entry.key: entry.value.type,
   };
 
@@ -234,6 +234,48 @@ class _GamePackTeamCardEditorState extends State<GamePackTeamCardEditor>
     );
   }
 
+  Future<bool> _confirmRemoval(String title, String message) async =>
+      await BearingsAlertDialog.show<bool>(
+        context: context,
+        title: title,
+        message: message,
+        actions: const [
+          BearingsAlertAction(label: 'Cancel', result: false),
+          BearingsAlertAction(
+            label: 'Remove',
+            result: true,
+            role: BearingsAlertActionRole.destructive,
+          ),
+        ],
+      ) ??
+      false;
+
+  Future<void> _removeSection(int index) async {
+    final section = _sections[index];
+    final confirmed = await _confirmRemoval(
+      'Remove ${section.title ?? 'section'}?',
+      section.blocks.isEmpty
+          ? 'Remove this empty section from the layout?'
+          : 'Remove this section and its ${section.blocks.length} block(s)?',
+    );
+    if (!mounted || !confirmed) return;
+    setState(() => _sections = [..._sections]..removeAt(index));
+    _changed();
+  }
+
+  Future<void> _removeBlock(int sectionIndex, int blockIndex) async {
+    final block = _sections[sectionIndex].blocks[blockIndex];
+    final confirmed = await _confirmRemoval(
+      'Remove ${block.title ?? block.kind.label}?',
+      'Remove this block from the layout?',
+    );
+    if (!mounted || !confirmed) return;
+    _setBlocks(
+      sectionIndex,
+      [..._sections[sectionIndex].blocks]..removeAt(blockIndex),
+    );
+  }
+
   void _moveSection(int from, int to) {
     setState(() => _sections = _move(_sections, from, to));
     _changed();
@@ -287,14 +329,21 @@ class _GamePackTeamCardEditorState extends State<GamePackTeamCardEditor>
                     child: const Text('Rename section'),
                   ),
                   BearingsMenuItem(
-                    onPressed: () {
-                      setState(() => _sections = [..._sections]..removeAt(i));
-                      _changed();
-                    },
+                    onPressed: () => _removeSection(i),
                     destructive: true,
                     child: const Text('Remove section'),
                   ),
                 ],
+              ),
+            ),
+          if (section.blocks.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                'No blocks in this section yet.',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
             ),
           ReorderableListView.builder(
@@ -329,8 +378,7 @@ class _GamePackTeamCardEditorState extends State<GamePackTeamCardEditor>
                 trailing: IconButton(
                   tooltip: 'Remove ${block.title ?? block.kind.label}',
                   icon: const Icon(LucideIcons.trash2, size: 17),
-                  onPressed: () =>
-                      _setBlocks(i, [...section.blocks]..removeAt(index)),
+                  onPressed: () => _removeBlock(i, index),
                 ),
               );
             },
@@ -386,7 +434,7 @@ class _GamePackTeamCardEditorState extends State<GamePackTeamCardEditor>
       final fixture = widget.fixture;
       final session = fixture.analysisFor(_design);
       final scope = GamePackScope(event: fixture.event, team: team);
-      GamePackValue value(GameGraphOutputRef output) =>
+      GamePackValue value(GamePackResultRef output) =>
           session.evaluate(output, scope: scope).result;
       final blocks = layout.sections.expand((section) => section.blocks);
       for (final block in blocks) {
@@ -438,7 +486,7 @@ class _GamePackTeamCardEditorState extends State<GamePackTeamCardEditor>
           error.message?.toString() ?? 'The preview data has a different type.',
         ),
       );
-    } on GameGraphLimitExceeded catch (error) {
+    } on GamePackLimitExceeded catch (error) {
       return ListTile(
         title: const Text('Preview unavailable'),
         subtitle: Text(error.message),
@@ -516,22 +564,43 @@ class _SectionNameState extends State<_SectionName> {
   late String _title = widget.initial.trim();
 
   @override
-  Widget build(BuildContext context) => BearingsModal(
-    title: 'Card section',
-    actions: const [],
-    primaryAction: BearingsModalPrimaryAction(
-      label: 'Save section',
-      icon: LucideIcons.check,
-      enabled: _title.isNotEmpty && _title.length <= 80,
-      onPressed: () => BearingsModal.complete(context, _title),
-    ),
-    content: TextFormField(
-      initialValue: widget.initial,
-      autofocus: true,
-      decoration: const InputDecoration(labelText: 'Section title'),
-      onChanged: (value) => setState(() => _title = value.trim()),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final error = _title.isEmpty
+        ? 'Enter a section title.'
+        : _title.length > 80
+        ? 'Section titles cannot exceed 80 characters.'
+        : null;
+    return BearingsModal(
+      title: 'Card section',
+      actions: const [],
+      primaryAction: BearingsModalPrimaryAction(
+        label: 'Save section',
+        icon: LucideIcons.check,
+        enabled: error == null,
+        onPressed: () => BearingsModal.complete(context, _title),
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: [
+          TextFormField(
+            initialValue: widget.initial,
+            autofocus: true,
+            decoration: const InputDecoration(labelText: 'Section title'),
+            onChanged: (value) => setState(() => _title = value.trim()),
+          ),
+          if (error != null)
+            Text(
+              error,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 class _MatchTrendEditor extends StatefulWidget {
@@ -545,8 +614,8 @@ class _MatchTrendEditor extends StatefulWidget {
 
 class _MatchTrendEditorState extends State<_MatchTrendEditor> {
   String _title = 'By match';
-  final _series = <GameGraphOutputRef>[];
-  final _markers = <GameGraphOutputRef>[];
+  final _series = <GamePackResultRef>[];
+  final _markers = <GamePackResultRef>[];
   bool _schedule = false;
   late final _catalog = widget.design.catalog.catalog;
 
@@ -574,7 +643,7 @@ class _MatchTrendEditorState extends State<_MatchTrendEditor> {
     if (mounted && field != null) setState(() => values.add(field));
   }
 
-  String _label(GameGraphOutputRef ref) =>
+  String _label(GamePackResultRef ref) =>
       gamePackResultLabel(ref, _catalog[ref]).split(' · ').first;
 
   void _save() {
@@ -584,7 +653,7 @@ class _MatchTrendEditorState extends State<_MatchTrendEditor> {
       'match_trend',
     );
     final inputs = {'match': gamePackFieldRef('match_label')};
-    String add(GameGraphOutputRef ref) {
+    String add(GamePackResultRef ref) {
       final id = gamePackIdForName(_label(ref), inputs.keys, 'value');
       inputs[id] = ref;
       return id;

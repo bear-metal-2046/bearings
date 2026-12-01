@@ -41,7 +41,7 @@ void main() {
     );
     const blue = GamePackScope(event: _event, match: _one, team: 'frc1678');
     const team = GamePackScope(event: _event, team: 'frc2046');
-    GamePackValue value(GameGraphOutputRef field, GamePackScope scope) =>
+    GamePackValue value(GamePackResultRef field, GamePackScope scope) =>
         runtime.evaluate(field, scope: scope).result;
 
     expect(value(_scouted, matchTeam).data, 10);
@@ -78,7 +78,6 @@ void main() {
         value(gamePackFieldRef('history'), team).data as List<GamePackValue>;
     expect(chart.map((row) => row.atPath('match').data), ['9', '10']);
     expect(chart.map((row) => row.atPath('value').data), [20, 20]);
-    expect(pack.toJson()['program'], isNull);
     expect(
       () => GamePackDefinition.fromJson({...pack.toJson(), 'formatVersion': 5}),
       throwsFormatException,
@@ -371,7 +370,7 @@ GamePackDefinition _pack({
       ],
     ),
   ],
-  results: GamePackResults(sorts: sorts),
+  outputs: GamePackOutputs(sorts: sorts),
 );
 
 GamePackValue _report(
@@ -410,7 +409,7 @@ GamePackValue _revision(String match, int number, {int? red, int? blue}) =>
         },
         'score_breakdown': {
           'red': {if (red != null) 'oldPieces': '$red', 'robot2Pieces': 2},
-          'blue': {if (blue != null) 'pieces': blue, 'robot1Pieces': 4},
+          'blue': {'pieces': ?blue, 'robot1Pieces': 4},
         },
       },
     }).withEvidence([(type: 'tba', id: match)]);

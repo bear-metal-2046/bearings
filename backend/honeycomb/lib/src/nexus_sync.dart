@@ -50,7 +50,13 @@ class NexusSync {
   }
 
   Future<void> _tick() async {
-    final didWork = await syncNext();
+    if (_closed) return;
+    var didWork = false;
+    try {
+      didWork = await syncNext();
+    } catch (error) {
+      _report(error);
+    }
     if (!_closed) {
       _timer = Timer(Duration(milliseconds: didWork ? 350 : 2000), _tick);
     }
@@ -99,12 +105,19 @@ class NexusSync {
     }
     final maxBytes = authenticated ? 1024 * 1024 : 2048;
     final data = BytesBuilder(copy: false);
+    final deadline = DateTime.now().add(const Duration(seconds: 10));
+    final iterator = StreamIterator(request.bytes());
     try {
-      await for (final chunk in request.bytes().timeout(
-        const Duration(seconds: 10),
-      )) {
-        if (data.length + chunk.length > maxBytes)
+      while (true) {
+        final remaining = deadline.difference(DateTime.now());
+        if (remaining <= Duration.zero) {
+          return Response(statusCode: 408);
+        }
+        if (!await iterator.moveNext().timeout(remaining)) break;
+        final chunk = iterator.current;
+        if (data.length + chunk.length > maxBytes) {
           return Response(statusCode: 413);
+        }
         data.add(chunk);
       }
       final body = utf8.decode(data.takeBytes()).trim();
@@ -153,13 +166,18 @@ class NexusSync {
       return Response(statusCode: 400);
     } on TimeoutException {
       return Response(statusCode: 408);
+    } finally {
+      unawaited(iterator.cancel());
     }
   }
 
   static bool _matchesToken(String? sent, String expected) {
-    if (sent == null || sent.length != expected.length) return false;
-    var mismatch = 0;
-    for (var i = 0; i < expected.length; i++) {
+    if (sent == null) return false;
+    var mismatch = sent.length ^ expected.length;
+    final length = sent.length < expected.length
+        ? sent.length
+        : expected.length;
+    for (var i = 0; i < length; i++) {
       mismatch |= sent.codeUnitAt(i) ^ expected.codeUnitAt(i);
     }
     return mismatch == 0;
@@ -177,9 +195,10 @@ class NexusSync {
       _catalogDue = now.add(const Duration(minutes: 5));
       try {
         final events = await _get('/events');
+        if (_closed) return false;
         _discover(events ?? const {}, _now());
       } catch (error) {
-        _report(error);
+        if (!_closed) _report(error);
       }
       return true;
     }
@@ -197,6 +216,7 @@ class NexusSync {
       switch (feed) {
         case _NexusFeed.status:
           final response = await _get('/event/$event');
+          if (_closed) return false;
           if (response == null) {
             // A 404 from an in-flight poll must not postpone a newer push.
             if (!job.due.isAfter(now)) {
@@ -213,7 +233,9 @@ class NexusSync {
           }
         case _NexusFeed.pits:
           final map = await _get('/event/$event/map');
+          if (_closed) return false;
           final addresses = await _get('/event/$event/pits');
+          if (_closed) return false;
           _save(
             pitLayoutEntity,
             event,
@@ -222,6 +244,7 @@ class NexusSync {
           job.due = _now().add(const Duration(minutes: 5));
       }
     } catch (error) {
+      if (_closed) return false;
       final retry = _now().add(const Duration(minutes: 1));
       if (retry.isAfter(job.due)) job.due = retry;
       _report(error);
@@ -330,7 +353,7 @@ class NexusSync {
             // Use the default pause when the header is malformed.
           }
         }
-        _pauseUntil = now.add(Duration(seconds: max(60, seconds)));
+        _pauseUntil = now.add(Duration(seconds: min(3600, max(60, seconds))));
       }
       if (response.statusCode != 200) {
         throw HttpException('Nexus returned HTTP ${response.statusCode}');

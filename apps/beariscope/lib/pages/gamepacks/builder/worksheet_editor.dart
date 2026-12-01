@@ -30,7 +30,7 @@ class _GamePackWorksheetEditorState extends State<GamePackWorksheetEditor> {
   String? _sheetId;
   String _columnQuery = '';
 
-  List<GamePackWorksheet> get _sheets => widget.design.results.sheets;
+  List<GamePackWorksheet> get _sheets => widget.design.outputs.sheets;
 
   Future<void> _addSheet() async {
     final kind = await BearingsModal.show<GamePackSheetRows>(
@@ -62,7 +62,7 @@ class _GamePackWorksheetEditorState extends State<GamePackWorksheetEditor> {
 
     final catalog = widget.design.catalog;
     GamePackForm? form;
-    GameGraphOutputRef? table;
+    GamePackResultRef? table;
     if (kind == GamePackSheetRows.reports) {
       form = await BearingsModal.show<GamePackForm>(
         context,
@@ -105,8 +105,8 @@ class _GamePackWorksheetEditorState extends State<GamePackWorksheetEditor> {
     final name = _suggestName(base);
     final id = gamePackIdForName(name, [
       ..._sheets.map((item) => item.id),
-      ...widget.design.results.filters.map((item) => item.id),
-      ...widget.design.results.sorts.map((item) => item.id),
+      ...widget.design.outputs.filters.map((item) => item.id),
+      ...widget.design.outputs.sorts.map((item) => item.id),
     ], 'sheet');
     final empty = GamePackWorksheet(
       id: id,
@@ -395,16 +395,12 @@ class _GamePackWorksheetEditorState extends State<GamePackWorksheetEditor> {
               ? GamePackOutputEmpty(
                   icon: LucideIcons.sheet,
                   title: 'No export sheets yet',
-                  description: split
-                      ? 'Choose what each row represents, then add the columns you want in the workbook.'
-                      : 'Open Worksheets and choose Add sheet to set up the workbook.',
-                  action: split
-                      ? FilledButton.icon(
-                          onPressed: _addSheet,
-                          icon: const Icon(LucideIcons.plus, size: 17),
-                          label: const Text('Add sheet'),
-                        )
-                      : null,
+                  description: 'Choose what each row represents, then add the columns you want in the workbook.',
+                  action: FilledButton.icon(
+                    onPressed: _addSheet,
+                    icon: const Icon(LucideIcons.plus, size: 17),
+                    label: const Text('Add sheet'),
+                  ),
                 )
               : split
               ? Row(
@@ -503,7 +499,7 @@ class _GamePackWorksheetEditorState extends State<GamePackWorksheetEditor> {
       rows = sheet.values(session, teamNames: names).take(7).toList();
     } on FormatException {
       rows = const [];
-    } on GameGraphLimitExceeded {
+    } on GamePackLimitExceeded {
       rows = const [];
     }
 
@@ -653,7 +649,7 @@ GamePackWorksheet _copy(
 );
 
 typedef _ColumnSource = ({
-  GameGraphOutputRef ref,
+  GamePackResultRef ref,
   GamePackResultInfo info,
   GamePackWorksheetColumn column,
 });
@@ -831,12 +827,18 @@ class _ColumnEditorState extends State<_ColumnEditor> {
                     item.column.path == source.path,
               )
               .firstOrNull;
-    final valid =
-        name.isNotEmpty &&
-        name.length <= 80 &&
-        !widget.remaining.any(
-          (prior) => prior.heading.toLowerCase() == name.toLowerCase(),
-        );
+    final validReason = available == null
+        ? 'Choose a field above to continue.'
+        : name.isEmpty
+        ? 'Enter a column heading.'
+        : name.length > 80
+        ? 'Column heading cannot exceed 80 characters.'
+        : widget.remaining.any(
+            (prior) => prior.heading.toLowerCase() == name.toLowerCase(),
+          )
+        ? 'Another column in this sheet already uses that heading.'
+        : null;
+    final valid = validReason == null;
     return BearingsModal(
       title: widget.existing == null ? 'Add column' : 'Edit column',
       actions: [
@@ -853,7 +855,7 @@ class _ColumnEditorState extends State<_ColumnEditor> {
       primaryAction: BearingsModalPrimaryAction(
         label: 'Save column',
         icon: LucideIcons.check,
-        enabled: valid && available != null,
+        enabled: valid,
         onPressed: () => BearingsModal.complete(
           context,
           _newColumn(
@@ -878,6 +880,13 @@ class _ColumnEditorState extends State<_ColumnEditor> {
             decoration: const InputDecoration(labelText: 'Column heading'),
             onChanged: (_) => setState(() {}),
           ),
+          if (validReason != null)
+            Text(
+              validReason,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
         ],
       ),
     );

@@ -23,6 +23,8 @@ class CompetitionSources {
   final _cache = <Uri, ({DateTime expires, Object? data})>{};
   final _pending = <Uri, Future<Object?>>{};
 
+  void close() => _client.close();
+
   Future<Object?> load(String resource, Json args) {
     String key(String name) {
       final value = args[name];
@@ -177,14 +179,29 @@ class CompetitionSources {
       return cached.data;
     }
     return _pending.putIfAbsent(uri, () async {
+      final abort = Completer<void>();
+      final timer = Timer(const Duration(seconds: 7), () {
+        if (!abort.isCompleted) abort.complete();
+      });
       try {
-        final request = http.Request('GET', uri)
-          ..followRedirects = false
-          ..headers[header] = key;
+        final request =
+            http.AbortableRequest(
+                'GET',
+                uri,
+                abortTrigger: abort.future,
+              )
+              ..followRedirects = false
+              ..headers[header] = key;
         final response = await _client
             .send(request)
             .then(http.Response.fromStream)
-            .timeout(const Duration(seconds: 7));
+            .timeout(
+              const Duration(seconds: 7),
+              onTimeout: () {
+                if (!abort.isCompleted) abort.complete();
+                throw TimeoutException('Competition source timed out');
+              },
+            );
         if (response.statusCode != 200 && response.statusCode != 404) {
           throw const GroveException(
             'unavailable',
@@ -194,10 +211,19 @@ class CompetitionSources {
         final data = response.statusCode == 404
             ? null
             : jsonDecode(response.body);
-        if (_cache.length >= 1024) _cache.remove(_cache.keys.first);
-        _cache[uri] = (expires: DateTime.now().add(ttl), data: data);
+        final now = DateTime.now();
+        if (_cache.length >= 1024) {
+          _cache.removeWhere((_, entry) => !entry.expires.isAfter(now));
+          if (_cache.length >= 1024) _cache.remove(_cache.keys.first);
+        }
+        _cache[uri] = (expires: now.add(ttl), data: data);
         return data;
       } on TimeoutException {
+        throw const GroveException(
+          'unavailable',
+          'Competition source timed out',
+        );
+      } on http.RequestAbortedException {
         throw const GroveException(
           'unavailable',
           'Competition source timed out',
@@ -213,6 +239,7 @@ class CompetitionSources {
           'Competition source returned invalid data',
         );
       } finally {
+        timer.cancel();
         _pending.remove(uri);
       }
     });

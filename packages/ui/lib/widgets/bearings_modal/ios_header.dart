@@ -55,7 +55,7 @@ class _IosModalHeader extends StatelessWidget {
               Expanded(
                 child: Text(
                   title,
-                  textAlign: TextAlign.left,
+                  textAlign: TextAlign.start,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.titleLarge,
@@ -69,7 +69,7 @@ class _IosModalHeader extends StatelessWidget {
                   onPressed: action.enabled ? action.onPressed : null,
                   icon: Icon(action.icon),
                 ),
-              if (actions.isNotEmpty || primaryAction != null)
+              if (actions.isNotEmpty && primaryAction != null)
                 const SizedBox(width: _titleGap),
               if (primaryAction case final action?)
                 IconButton(

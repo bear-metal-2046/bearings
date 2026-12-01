@@ -756,14 +756,14 @@ String _tbaPathLabel(String path) => path
 
 GamePackValue _testValue(
   GamePackAnalysisSession session,
-  GameGraphOutputRef ref,
+  GamePackResultRef ref,
   GamePackScope scope,
 ) {
   try {
     return session.evaluate(ref, scope: scope).result;
   } on FormatException {
     return GamePackValue.unknown;
-  } on GameGraphLimitExceeded {
+  } on GamePackLimitExceeded {
     return GamePackValue.unknown;
   }
 }

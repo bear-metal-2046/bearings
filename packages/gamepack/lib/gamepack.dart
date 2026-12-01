@@ -1,15 +1,15 @@
 import 'src/analysis.dart';
 import 'src/forms.dart';
+import 'src/json_helpers.dart';
 import 'src/team_cards.dart';
 import 'src/value.dart';
 import 'src/results.dart';
 
 export 'src/analysis.dart';
 export 'src/forms.dart';
-export 'src/graph.dart';
-export 'src/program.dart';
-export 'src/sources.dart';
+export 'src/recipe_metadata.dart';
 export 'src/results.dart';
+export 'src/sources.dart';
 export 'src/team_cards.dart';
 export 'src/value.dart';
 export 'src/views.dart';
@@ -23,11 +23,11 @@ class GamePackDefinition {
     List<GamePackTbaField> tbaFields = const [],
     List<GamePackCalculation> calculations = const [],
     Map<String, GamePackReportChoice> reportChoices = const {},
-    GamePackResults? results,
+    GamePackOutputs? outputs,
     this.season,
   }) : fields = List.unmodifiable(fields),
        forms = List.unmodifiable(forms),
-       results = results ?? GamePackResults() {
+       outputs = outputs ?? GamePackOutputs() {
     validateGamePackLabel(name);
     if (season != null && (season! < 1992 || season! > 9999)) {
       throw const FormatException('Enter a valid FRC season.');
@@ -40,7 +40,7 @@ class GamePackDefinition {
       calculations: calculations,
       reportChoices: reportChoices,
     );
-    this.results.validate(analysis, this.forms);
+    this.outputs.validate(analysis, this.forms);
   }
 
   static const formatVersion = 6;
@@ -49,56 +49,72 @@ class GamePackDefinition {
   final int? season;
   final String name;
   final List<GamePackField> fields;
-  final GamePackResults results;
-  List<GamePackTeamCardLayout> get teamCards => results.layouts;
+  final GamePackOutputs outputs;
+  List<GamePackTeamCardLayout> get teamCards => outputs.layouts;
   final List<GamePackForm> forms;
   late final GamePackAnalysis analysis;
   late final Map<String, GamePackField> fieldById;
 
-  factory GamePackDefinition.fromJson(Map<String, dynamic> json) {
+  factory GamePackDefinition.fromJson(Object? raw) {
+    final json = readJsonMap(raw, 'GamePack');
     final version = json['formatVersion'];
     if (version != formatVersion) {
       throw const FormatException('Unsupported GamePack format');
     }
-    final fields = _readList(json['fields'], GamePackField.fromJson);
+    final fields = readDecodedList(
+      json['fields'],
+      GamePackField.fromJson,
+      context: 'fields',
+    );
+    // Builders keep empty form placeholders in the editable document. They
+    // are not part of the compiled definition until the form has controls.
+    final forms = readDecodedList(
+      json['forms'],
+      GamePackForm.fromJson,
+      context: 'forms',
+    ).where((form) => form.controls.isNotEmpty).toList();
+    final formIds = {for (final form in forms) form.id};
+    final rawChoices = readOptionalJsonMap(
+      json['reportChoices'],
+      'reportChoices',
+    );
+    final reportChoices = <String, GamePackReportChoice>{
+      if (rawChoices != null)
+        for (final entry in rawChoices.entries)
+          if (formIds.contains(entry.key))
+            entry.key: readEnumValue(GamePackReportChoice.values, entry.value),
+    };
     return GamePackDefinition.typed(
-      name: json['name'] as String,
-      season: json['season'] as int?,
+      name: readRequiredString(json, 'name'),
+      season: readOptionalInt(json, 'season'),
       fields: fields,
-      // Builders keep empty form placeholders in the editable document. They
-      // are not part of the compiled definition until the form has controls.
-      forms: _readList(
-        json['forms'],
-        GamePackForm.fromJson,
-      ).where((form) => form.controls.isNotEmpty).toList(),
-      results: GamePackResults.fromJson(
-        json['results'] as Map<String, dynamic>? ?? const {},
+      forms: forms,
+      outputs: GamePackOutputs.fromJson(
+        readOptionalJsonMap(json['outputs'], 'outputs') ?? const {},
       ),
-      tbaFields: _readList(
-        json['tbaFields'] ?? const [],
+      tbaFields: readDecodedList(
+        json['tbaFields'],
         GamePackTbaField.fromJson,
+        optional: true,
+        context: 'tbaFields',
       ),
-      calculations: _readList(
-        json['calculations'] ?? const [],
+      calculations: readDecodedList(
+        json['calculations'],
         GamePackCalculation.fromJson,
+        optional: true,
+        context: 'calculations',
       ),
-      reportChoices:
-          (json['reportChoices'] as Map<String, dynamic>? ?? const {}).map(
-            (key, value) => MapEntry(
-              key,
-              GamePackReportChoice.values.byName(value as String),
-            ),
-          ),
+      reportChoices: reportChoices,
     );
   }
 
   Map<String, dynamic> toJson() => {
     'formatVersion': formatVersion,
     'name': name,
-    if (season case final value?) 'season': value,
+    'season': ?season,
     'fields': fields.map((field) => field.toJson()).toList(),
     'forms': forms.map((form) => form.toJson()).toList(),
-    'results': results.toJson(),
+    'outputs': outputs.toJson(),
     'tbaFields': analysis.tbaFields.map((field) => field.toJson()).toList(),
     'calculations': analysis.calculations
         .map((recipe) => recipe.toJson())
@@ -138,7 +154,7 @@ class GamePackDefinition {
     for (final form in forms) {
       if (!ids.add(form.id) || !kinds.add(form.kind)) {
         throw FormatException(
-          'Publish one form per workflow. Duplicate form: ${form.label}.',
+          'Use one form per workflow. Duplicate form: ${form.label}.',
         );
       }
       form.validate(fieldById);
@@ -162,7 +178,15 @@ class GamePackDefinition {
     final visible = form.visibleFields(answers);
     for (final id in visible) {
       final field = fieldById[id]!;
-      if (field.isRequired && !answers.containsKey(id)) {
+      if (!field.isRequired) continue;
+      if (!answers.containsKey(id)) {
+        throw FormatException('${field.label} is required.');
+      }
+      final answer = answers[id];
+      if (answer is String && answer.trim().isEmpty) {
+        throw FormatException('${field.label} is required.');
+      }
+      if (answer is List && answer.isEmpty) {
         throw FormatException('${field.label} is required.');
       }
     }
@@ -176,8 +200,3 @@ class GamePackDefinition {
     };
   }
 }
-
-List<T> _readList<T>(Object? value, T Function(Map<String, dynamic>) read) =>
-    (value as List<dynamic>)
-        .map((item) => read(item as Map<String, dynamic>))
-        .toList();

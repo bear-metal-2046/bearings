@@ -9,7 +9,7 @@ import 'package:test/test.dart';
 
 void main() {
   test(
-    'stores library GamePacks, assigns them, and captures observations over Grove',
+    'stores library GamePacks, fixtures, assignments, and reports over Grove',
     () async {
       final registry = bearingsEntityRegistry();
       final store = EntityStore(sqlite3.openInMemory(), registry);
@@ -177,17 +177,40 @@ void main() {
                 ],
               ),
               GamePackForm(
-                id: 'observation',
-                label: 'Observations',
-                kind: GamePackFormKind.observation,
+                id: 'notes',
+                label: 'Field notes',
+                kind: GamePackFormKind.notes,
                 pages: [
                   GamePackFormPage.scrolling(
                     id: 'note',
-                    label: 'Observation',
+                    label: 'Field note',
                     sections: [
                       GamePackSection.controls(
                         id: 'notes',
                         label: 'Notes',
+                        controls: const [
+                          GamePackControl(
+                            field: 'notes',
+                            type: GamePackControlType.multiline,
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              GamePackForm(
+                id: 'pit',
+                label: 'Pit scouting',
+                kind: GamePackFormKind.pit,
+                pages: [
+                  GamePackFormPage.scrolling(
+                    id: 'pit',
+                    label: 'Pit',
+                    sections: [
+                      GamePackSection.controls(
+                        id: 'pit_notes',
+                        label: 'Pit Notes',
                         controls: const [
                           GamePackControl(
                             field: 'notes',
@@ -218,6 +241,24 @@ void main() {
       );
       await publisher.create(gamePack);
       await publisher.create(alternate);
+      await publisher.create(
+        GamePackFixture(
+          id: alternate.id,
+          gamePack: EntityRef(alternate.id),
+          data: const {'reports': <dynamic>[]},
+        ),
+      );
+      expect(
+        (await publisher.query<GamePackFixture>().byId(alternate.id).one())
+            .data,
+        {'reports': <dynamic>[]},
+      );
+      await expectLater(
+        onlineTablet.query<GamePackFixture>().many(),
+        throwsA(
+          isA<GroveException>().having((e) => e.code, 'code', 'forbidden'),
+        ),
+      );
       const practice = EventGamePack(
         id: practiceGamePackKey,
         gamePack: EntityRef('gamepack-a'),
@@ -313,11 +354,11 @@ void main() {
             .id,
         match.id,
       );
-      GamePackObservation observation({
-        String id = 'observation-a',
+      GamePackReport report({
+        String id = 'report-a',
         String team = 'frc2046',
         num count = 12,
-      }) => GamePackObservation(
+      }) => GamePackReport(
         id: id,
         event: const EntityRef('2026pilot'),
         match: const EntityRef('2026pilot_qm1'),
@@ -328,18 +369,18 @@ void main() {
         answers: {'count': count},
         author: 'untrusted client value',
       );
-      await tablet.stageCreate(observation());
-      await tablet.stageCreate(observation());
+      await tablet.stageCreate(report());
+      await tablet.stageCreate(report());
       expect(await tablet.pendingMutationCount, 1);
       await expectLater(
-        tablet.stageCreate(observation(count: 18)),
+        tablet.stageCreate(report(count: 18)),
         throwsA(
           isA<GroveException>().having((e) => e.code, 'code', 'conflict'),
         ),
       );
 
-      final results = publisher.query<GamePackObservation>().where(
-        GamePackObservationFields.event.equals(const EntityRef('2026pilot')),
+      final results = publisher.query<GamePackReport>().where(
+        GamePackReportFields.event.equals(const EntityRef('2026pilot')),
       );
       final delivered = publisher
           .watch(results)
@@ -410,16 +451,16 @@ void main() {
         ),
       );
 
-      // Replaying an acknowledged submission cannot append another observation.
-      await tablet.stageCreate(observation());
+      // Replaying an acknowledged submission cannot append another report.
+      await tablet.stageCreate(report());
       await tablet.synchronize();
       expect(
-        store.history(gamePackObservationEntity.type, accepted.id),
+        store.history(gamePackReportEntity.type, accepted.id),
         hasLength(1),
       );
       await expectLater(
         tablet.create(
-          observation(id: 'wrong-team', team: 'frc1678'),
+          report(id: 'wrong-team', team: 'frc1678'),
           allowOffline: false,
         ),
         throwsA(
@@ -431,18 +472,18 @@ void main() {
         ),
       );
       await expectLater(
-        publisher.delete<GamePackObservation>(accepted.id),
+        publisher.delete<GamePackReport>(accepted.id),
         throwsA(
           isA<GroveException>().having((e) => e.code, 'code', 'forbidden'),
         ),
       );
       expect(await results.many(), hasLength(1));
 
-      GamePackObservation revision(
+      GamePackReport revision(
         String id,
-        GamePackObservation parent, {
+        GamePackReport parent, {
         bool retract = false,
-      }) => GamePackObservation(
+      }) => GamePackReport(
         id: id,
         event: parent.event,
         match: parent.match,
@@ -470,14 +511,14 @@ void main() {
         ),
       );
       await expectLater(
-        tablet.query<GamePackObservation>().many(),
+        tablet.query<GamePackReport>().many(),
         throwsA(
           isA<GroveException>().having((e) => e.code, 'code', 'forbidden'),
         ),
       );
       final ownRows = await tablet
-          .query<GamePackObservation>()
-          .where(GamePackObservationFields.author.equals('tablet'))
+          .query<GamePackReport>()
+          .where(GamePackReportFields.author.equals('tablet'))
           .many();
       expect(ownRows.single.id, accepted.id);
       final corrected = await tablet.create(
@@ -494,50 +535,99 @@ void main() {
           ),
         ),
       );
-      expect(activeGamePackObservations(await results.many()).single.answers, {
+      expect(activeGamePackReports(await results.many()).single.answers, {
         'count': 14,
       });
       await publisher.create(revision('withdrawn', corrected, retract: true));
       final history = await results.many();
       expect(history, hasLength(3));
-      expect(activeGamePackObservations(history), isEmpty);
+      expect(activeGamePackReports(history), isEmpty);
       expect(history.firstWhere((record) => record.id == accepted.id).answers, {
         'count': 12,
       });
-
-      // Old observation payloads are rejected at the hard schema cutoff.
-      final oldData = gamePackObservationEntity.encode(
-        observation(id: 'from-v1'),
-      );
-      for (final key in GamePackObservation.groveFieldVersions.keys) {
-        oldData.remove(key);
-      }
+      // Retracted reports cannot be superseded.
       await expectLater(
-        tablet.transport.mutate(
-          EntityMutation(
-            mutationId: 'v1-queue-entry',
-            type: gamePackObservationEntity.type,
-            id: 'from-v1',
-            version: 1,
-            kind: MutationKind.create,
-            data: oldData,
-          ),
-        ),
+        publisher.create(revision('after-retract', corrected)),
         throwsA(
-          isA<GroveException>().having(
-            (error) => error.code,
-            'code',
-            'unsupported_schema',
-          ),
+          isA<GroveException>().having((e) => e.code, 'code', 'conflict'),
         ),
       );
 
-      GamePackObservation teamObservation(
+      // Deleting an unused GamePack tombstones its fixture and supports retry.
+      final disposable = GamePack(
+        id: 'disposable',
+        document: pack('count', 'Disposable').toJson(),
+      );
+      await publisher.create(disposable);
+      await publisher.create(
+        GamePackFixture(
+          id: disposable.id,
+          gamePack: EntityRef(disposable.id),
+          data: const {'reports': <dynamic>[]},
+        ),
+      );
+      await publisher.delete<GamePack>(disposable.id);
+      expect(
+        await publisher
+            .query<GamePackFixture>()
+            .byId(disposable.id)
+            .oneOrNull(),
+        isNull,
+      );
+
+      // Pit scouts can supersede another user's pit report without reason.
+      final pitInitial = await publisher.create(
+        GamePackReport(
+          id: 'pit-initial',
+          event: const EntityRef('2026pilot'),
+          team: const EntityRef('frc2046'),
+          gamePack: const EntityRef('gamepack-a'),
+          capturedAt: DateTime.utc(2026, 3),
+          form: 'pit',
+          answers: const {'notes': 'Initial pit visit'},
+        ),
+      );
+      final pitUpdated = await tablet.create(
+        GamePackReport(
+          id: 'pit-updated',
+          event: pitInitial.event,
+          team: pitInitial.team,
+          gamePack: pitInitial.gamePack,
+          capturedAt: DateTime.utc(2026, 3),
+          form: 'pit',
+          supersedes: EntityRef(pitInitial.id),
+          answers: const {'notes': 'Updated drivetrain notes'},
+        ),
+        allowOffline: false,
+      );
+      expect(pitUpdated.answers, {'notes': 'Updated drivetrain notes'});
+      expect(pitUpdated.reason, 'Pit scouting update');
+
+      // M2M @clients accounts cannot read reports by author.
+      await publisher.create(
+        GroveUser(
+          id: 'device@clients',
+          roles: [const EntityRef('collector')],
+        ),
+        allowOffline: false,
+      );
+      final device = connect(() async => 'device@clients');
+      await expectLater(
+        device
+            .query<GamePackReport>()
+            .where(GamePackReportFields.author.equals('device@clients'))
+            .many(),
+        throwsA(
+          isA<GroveException>().having((e) => e.code, 'code', 'forbidden'),
+        ),
+      );
+
+      GamePackReport teamNote(
         String id, {
         String? matchId,
         String team = 'frc2046',
         int? station,
-      }) => GamePackObservation(
+      }) => GamePackReport(
         id: id,
         event: const EntityRef('2026pilot'),
         match: matchId == null ? null : EntityRef(matchId),
@@ -545,21 +635,21 @@ void main() {
         gamePack: const EntityRef('gamepack-a'),
         station: station,
         capturedAt: DateTime.utc(2026, 3),
-        form: 'observation',
+        form: 'notes',
         answers: {'notes': id},
       );
 
-      final general = await tablet.create(teamObservation('general'));
+      final general = await tablet.create(teamNote('general'));
       final linked = await tablet.create(
-        teamObservation('at-match', matchId: match.id),
+        teamNote('at-match', matchId: match.id),
       );
       expect(general.formId, linked.formId);
       expect(general.team?.id, linked.team?.id);
       expect(general.match, isNull);
       expect(linked.match?.id, match.id);
       for (final invalid in [
-        teamObservation('wrong-match-team', matchId: match.id, team: 'frc1678'),
-        teamObservation('with-station', matchId: match.id, station: 0),
+        teamNote('wrong-match-team', matchId: match.id, team: 'frc1678'),
+        teamNote('with-station', matchId: match.id, station: 0),
       ]) {
         await expectLater(
           tablet.create(invalid, allowOffline: false),

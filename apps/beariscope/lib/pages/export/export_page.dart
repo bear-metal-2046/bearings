@@ -31,7 +31,7 @@ class ExportPage extends ConsumerWidget {
       body: const BearingsStatusView(
         icon: LucideIcons.sheet,
         title: 'Export access required',
-        subtitle: 'GamePack observation access is required.',
+        subtitle: 'GamePack report access is required.',
       ),
     );
   }

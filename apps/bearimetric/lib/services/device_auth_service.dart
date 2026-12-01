@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -97,13 +98,21 @@ class DeviceAuthService {
 
   /// Shares the token exchange across startup, requests and reconnects.
   Future<String> getAccessToken({bool forceRefresh = false}) {
-    if (_tokenRequest case final pending?) return pending;
-    if (_cachedToken case final token? when !forceRefresh && token.isValid) {
-      return Future.value(token.token);
+    if (!forceRefresh) {
+      if (_tokenRequest case final pending?) return pending;
+      if (_cachedToken case final token? when token.isValid) {
+        return Future.value(token.token);
+      }
+    } else {
+      _cachedToken = null;
+      _tokenRequest = null;
+      _credentialsRevision++;
     }
     final revision = _credentialsRevision;
-    return _tokenRequest = _loadToken(revision).whenComplete(() {
-      if (revision == _credentialsRevision) _tokenRequest = null;
+    final request = _loadToken(revision);
+    _tokenRequest = request;
+    return request.whenComplete(() {
+      if (identical(_tokenRequest, request)) _tokenRequest = null;
     });
   }
 
@@ -138,18 +147,27 @@ class DeviceAuthService {
   }
 
   Future<_CachedToken> _exchangeToken(_DeviceCredentials credentials) async {
-    final response = await http
-        .post(
-          Uri.https(credentials.domain, '/oauth/token'),
-          headers: {'Content-Type': 'application/json'},
-          body: jsonEncode({
-            'client_id': credentials.clientId,
-            'client_secret': credentials.clientSecret,
-            'audience': credentials.audience,
-            'grant_type': 'client_credentials',
-          }),
-        )
-        .timeout(const Duration(seconds: 10));
+    final http.Response response;
+    try {
+      response = await http
+          .post(
+            Uri.https(credentials.domain, '/oauth/token'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'client_id': credentials.clientId,
+              'client_secret': credentials.clientSecret,
+              'audience': credentials.audience,
+              'grant_type': 'client_credentials',
+            }),
+          )
+          .timeout(const Duration(seconds: 10));
+    } on TimeoutException {
+      throw const GroveOffline('Could not reach the device token service');
+    } on http.ClientException {
+      throw const GroveOffline('Could not reach the device token service');
+    } on SocketException {
+      throw const GroveOffline('Could not reach the device token service');
+    }
 
     final Object? payload;
     try {
@@ -175,9 +193,14 @@ class DeviceAuthService {
       throw const GroveOffline('Could not renew the device token');
     }
 
+    final accessToken = payload['access_token'];
+    final expiresIn = payload['expires_in'];
+    if (accessToken is! String || expiresIn is! num) {
+      throw const GroveOffline('Device token response was invalid');
+    }
     return _CachedToken(
-      payload['access_token'] as String,
-      DateTime.now().add(Duration(seconds: payload['expires_in'] as int)),
+      accessToken,
+      DateTime.now().add(Duration(seconds: expiresIn.toInt())),
     );
   }
 

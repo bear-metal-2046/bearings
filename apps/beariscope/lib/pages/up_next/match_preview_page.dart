@@ -1,4 +1,4 @@
-import 'package:beariscope/pages/gamepacks/match_observations_page.dart';
+import 'package:beariscope/pages/gamepacks/match_notes_page.dart';
 import 'package:beariscope/utils/match_video_opener.dart';
 import 'package:beariscope/providers/match_preview_layout_provider.dart';
 import 'package:core/core.dart'
@@ -106,8 +106,8 @@ class _MatchPreviewPageState extends ConsumerState<MatchPreviewPage> {
             ? ref.watch(eventGamePackProvider(match.event.id)).value
             : null;
         final capture = assignment;
-        final canAddObservation =
-            capture?.definition.formFor(GamePackFormKind.observation) != null &&
+        final canAddNotes =
+            capture?.definition.formFor(GamePackFormKind.notes) != null &&
             permissionChecker?.hasPermission(gamePackSubmitPermission) == true;
         final wideLayout = MediaQuery.sizeOf(context).width > 1100;
 
@@ -131,13 +131,11 @@ class _MatchPreviewPageState extends ConsumerState<MatchPreviewPage> {
                 'f' => 'Final Match',
                 _ => compLevel.toUpperCase(),
               }} $number';
-        void addObservation() {
+        void addNotes() {
           Navigator.of(context, rootNavigator: true).push(
             MaterialPageRoute(
-              builder: (_) => GamePackMatchObservationsPage(
-                match: match,
-                release: capture!,
-              ),
+              builder: (_) =>
+                  GamePackMatchNotesPage(match: match, release: capture!),
             ),
           );
         }
@@ -195,11 +193,11 @@ class _MatchPreviewPageState extends ConsumerState<MatchPreviewPage> {
           appBar: AppBar(
             title: Text(matchTitle),
             actions: [
-              if (wideLayout && canAddObservation)
+              if (wideLayout && canAddNotes)
                 IconButton(
                   icon: const Icon(LucideIcons.messageSquarePlus),
-                  tooltip: 'Add observation',
-                  onPressed: addObservation,
+                  tooltip: 'Add match notes',
+                  onPressed: addNotes,
                 ),
               BearingsPopupMenu.overflow(
                 tooltip: 'More options',
@@ -349,9 +347,7 @@ class _MatchPreviewPageState extends ConsumerState<MatchPreviewPage> {
                         : 1.0;
 
                     if (scrollVertical) {
-                      final verticalFooterHeight = canAddObservation
-                          ? 56.0
-                          : 0.0;
+                      final verticalFooterHeight = canAddNotes ? 56.0 : 0.0;
                       final verticalViewportHeight =
                           (height - verticalFooterHeight)
                               .clamp(0.0, height)
@@ -417,15 +413,15 @@ class _MatchPreviewPageState extends ConsumerState<MatchPreviewPage> {
                               ),
                             ),
                           ),
-                          if (canAddObservation)
+                          if (canAddNotes)
                             Padding(
                               padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                               child: SizedBox(
                                 width: double.infinity,
                                 height: 40,
                                 child: FilledButton(
-                                  onPressed: addObservation,
-                                  child: const Text('Add observation'),
+                                  onPressed: addNotes,
+                                  child: const Text('Add match notes'),
                                 ),
                               ),
                             ),
@@ -564,14 +560,14 @@ class _MatchPreviewPageState extends ConsumerState<MatchPreviewPage> {
                         ),
 
                         dots,
-                        if (canAddObservation)
+                        if (canAddNotes)
                           Padding(
                             padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                             child: SizedBox(
                               width: 586,
                               child: FilledButton(
-                                onPressed: addObservation,
-                                child: const Text('Add observation'),
+                                onPressed: addNotes,
+                                child: const Text('Add match notes'),
                               ),
                             ),
                           ),

@@ -1,8 +1,8 @@
 import 'dart:math' show sqrt;
 
 import 'forms.dart';
-import 'graph.dart';
-import 'program.dart';
+import 'json_helpers.dart';
+import 'recipe_metadata.dart';
 import 'sources.dart';
 import 'value.dart';
 
@@ -11,7 +11,23 @@ part 'analysis_runtime.dart';
 
 const gamePackFieldNamespace = '@field';
 
-GameGraphOutputRef gamePackFieldRef(String id) =>
+typedef GamePackResultRef = ({String graph, String output});
+
+class GamePackEvaluation {
+  const GamePackEvaluation(this.result);
+
+  final GamePackValue result;
+}
+
+class GamePackLimitExceeded implements Exception {
+  const GamePackLimitExceeded(this.message);
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+GamePackResultRef gamePackFieldRef(String id) =>
     (graph: gamePackFieldNamespace, output: id);
 
 String gamePackScoutFieldId(String form, String field) => '$form.$field';
@@ -24,7 +40,7 @@ enum GamePackRollup {
   final String label;
 }
 
-GameGraphOutputRef gamePackRollupRef(String field, GamePackRollup rollup) =>
+GamePackResultRef gamePackRollupRef(String field, GamePackRollup rollup) =>
     gamePackFieldRef('${rollup.name}:$field');
 
 ({String field, GamePackRollup rollup})? gamePackRollupOf(String id) {
@@ -38,19 +54,19 @@ GameGraphOutputRef gamePackRollupRef(String field, GamePackRollup rollup) =>
       : (field: id.substring(separator + 1), rollup: rollup);
 }
 
-GameGraphOutputRef readGamePackResult(
+GamePackResultRef readGamePackResult(
   Map<String, dynamic> json, {
   String key = 'result',
 }) {
-  final field = json[key] as String;
-  final rollup = json['rollup'] as String?;
+  final field = readRequiredString(json, key);
+  final rollup = readOptionalString(json, 'rollup');
   return rollup == null
       ? gamePackFieldRef(field)
-      : gamePackRollupRef(field, GamePackRollup.values.byName(rollup));
+      : gamePackRollupRef(field, readEnumValue(GamePackRollup.values, rollup));
 }
 
 Map<String, String> writeGamePackResult(
-  GameGraphOutputRef ref, {
+  GamePackResultRef ref, {
   String key = 'result',
 }) {
   if (ref.graph != gamePackFieldNamespace) {
@@ -124,11 +140,15 @@ class GamePackTbaField {
 
   factory GamePackTbaField.fromJson(Map<String, dynamic> json) =>
       GamePackTbaField(
-        id: json['id'] as String,
-        label: json['label'] as String,
-        grain: GamePackGrain.values.byName(json['grain'] as String),
+        id: readRequiredString(json, 'id'),
+        label: readRequiredString(json, 'label'),
+        grain: readEnumValue(GamePackGrain.values, json['grain']),
         type: GamePackType.fromJson(json['type']),
-        paths: (json['paths'] as List).cast<String>(),
+        paths: readStringList(
+          json['paths'],
+          optional: false,
+          context: 'TBA paths',
+        ),
         numericText: json['numericText'] == true,
       );
 
@@ -322,8 +342,9 @@ class GamePackAnalysis {
     for (final field in tbaFields) {
       validateGamePackIdentifier(field.id);
       validateGamePackLabel(field.label);
-      if (!ids.add(field.id))
+      if (!ids.add(field.id)) {
         throw FormatException('Duplicate result: ${field.id}.');
+      }
       final needsAlliance = field.paths.any(
         (path) => path.contains('{alliance}'),
       );
@@ -357,14 +378,16 @@ class GamePackAnalysis {
       );
     }
     for (final entry in reportChoices.entries) {
-      if (!_forms.containsKey(entry.key))
+      if (!_forms.containsKey(entry.key)) {
         throw FormatException('Unknown scouting form: ${entry.key}.');
+      }
     }
     for (final calculation in calculations) {
       validateGamePackIdentifier(calculation.id);
       validateGamePackLabel(calculation.label);
-      if (!ids.add(calculation.id))
+      if (!ids.add(calculation.id)) {
         throw FormatException('Duplicate result: ${calculation.id}.');
+      }
       if (calculation.nodes.isEmpty ||
           calculation.nodes.length > 128 ||
           calculation.nodesById.length != calculation.nodes.length ||
@@ -392,17 +415,19 @@ class GamePackAnalysis {
   final _scouted = <String, (GamePackForm, GamePackField, String)>{};
   late final Map<String, GamePackTbaField> _tba;
   late final Map<String, GamePackCalculation> _calculations;
-  final _metadata = <GameGraphOutputRef, GamePackResultInfo>{};
-  final _resolving = <GameGraphOutputRef>{};
+  final _metadata = <GamePackResultRef, GamePackResultInfo>{};
+  final _resolving = <GamePackResultRef>{};
+  final _trialDependent = <GamePackResultRef, bool>{};
+  final _trialChecking = <GamePackResultRef>{};
 
-  Iterable<GameGraphOutputRef> get namedFieldRefs => [
+  Iterable<GamePackResultRef> get namedFieldRefs => [
     ..._matchFields.keys,
     ..._scouted.keys,
     ..._tba.keys,
     ..._calculations.keys,
   ].map(gamePackFieldRef);
 
-  Iterable<GameGraphOutputRef> get fieldRefs sync* {
+  Iterable<GamePackResultRef> get fieldRefs sync* {
     for (final ref in namedFieldRefs) {
       yield ref;
       if (_eligibleRollup(tryInfo(ref)) case final rollup?) {
@@ -414,21 +439,101 @@ class GamePackAnalysis {
   static GamePackRollup? _eligibleRollup(GamePackResultInfo? info) {
     if (info == null ||
         info.grain != _teamMatch ||
-        info.origin == GamePackResultOrigin.schedule)
+        info.origin == GamePackResultOrigin.schedule) {
       return null;
+    }
     if (info.type == _boolean) return GamePackRollup.yesPercent;
     return _number.accepts(info.type) ? GamePackRollup.average : null;
   }
 
   final _rollups = <String, GamePackCalculation>{};
 
-  late final Map<GameGraphOutputRef, GamePackResultInfo> catalog =
-      Map.unmodifiable({
-        for (final ref in fieldRefs)
-          if (tryInfo(ref) case final info?) ref: info,
-      });
+  late final Map<GamePackResultRef, GamePackResultInfo> catalog =
+      Map.unmodifiable({for (final ref in fieldRefs) ref: ?tryInfo(ref)});
 
-  GamePackResultInfo? tryInfo(GameGraphOutputRef ref) {
+  /// All calculations whose result node performs an official-vs-scouted comparison.
+  late final List<
+    ({
+      String calculationId,
+      String label,
+      GamePackStepNode step,
+      String scoutedField,
+      String? extraScoutedField,
+    })
+  >
+  compareCalculations = List.unmodifiable([
+    for (final calc in calculations)
+      if (calc.nodesById[calc.result] case final GamePackStepNode step
+          when step.operation == GamePackRecipe.compare)
+        (
+          calculationId: calc.id,
+          label: calc.label,
+          step: step,
+          scoutedField: _sourceFieldId(calc.id, step.inputs['scouted']),
+          extraScoutedField: step.inputs['scouted_other'] == null
+              ? null
+              : _sourceFieldId(calc.id, step.inputs['scouted_other']),
+        ),
+  ]);
+
+  /// All calculations whose result node scales a team-match scouting value.
+  late final List<
+    ({
+      String calculationId,
+      String label,
+      GamePackStepNode step,
+      String scoutedField,
+    })
+  >
+  scaleCalculations = List.unmodifiable([
+    for (final calc in calculations)
+      if (calc.nodesById[calc.result] case final GamePackStepNode step
+          when step.operation == GamePackRecipe.scale)
+        (
+          calculationId: calc.id,
+          label: calc.label,
+          step: step,
+          scoutedField: _sourceFieldId(calc.id, step.inputs['scouted']),
+        ),
+  ]);
+
+  String _sourceFieldId(String calcId, String? nodeId) {
+    if (nodeId == null) return '';
+    return _sourceRef((graph: calcId, output: nodeId)).output;
+  }
+
+  bool usesTrial(GamePackResultRef ref) {
+    if (_trialDependent[ref] case final cached?) return cached;
+    if (!_trialChecking.add(ref)) return false;
+    try {
+      var result = false;
+      if (ref.graph == gamePackFieldNamespace) {
+        final calc = calculationById(ref.output);
+        if (calc != null) {
+          result = usesTrial((graph: calc.id, output: calc.result));
+        }
+      } else {
+        final node = calculationById(ref.graph)?.nodesById[ref.output];
+        if (node is GamePackInputNode) {
+          result =
+              node.field != null && usesTrial(gamePackFieldRef(node.field!));
+        } else if (node is GamePackStepNode) {
+          if (node.operation == GamePackRecipe.sample) {
+            result = true;
+          } else {
+            result = node.inputs.values.any(
+              (inputId) => usesTrial((graph: ref.graph, output: inputId)),
+            );
+          }
+        }
+      }
+      return _trialDependent[ref] = result;
+    } finally {
+      _trialChecking.remove(ref);
+    }
+  }
+
+  GamePackResultInfo? tryInfo(GamePackResultRef ref) {
     try {
       return resultInfo(ref);
     } on FormatException {
@@ -463,15 +568,15 @@ class GamePackAnalysis {
       grain: _team,
       inputs: {'value': ref},
       rowGrain: _teamMatch,
-      scheduleRows: true,
+      scheduleRows: false,
     );
   }
 
-  GamePackCalculationNode _node(GameGraphOutputRef ref) =>
+  GamePackCalculationNode _node(GamePackResultRef ref) =>
       calculationById(ref.graph)?.nodesById[ref.output] ??
       (throw FormatException('Unknown calculation node: ${ref.output}.'));
 
-  GameGraphOutputRef _sourceRef(GameGraphOutputRef ref) {
+  GamePackResultRef _sourceRef(GamePackResultRef ref) {
     if (ref.graph == gamePackFieldNamespace) return ref;
     final node = _node(ref);
     return node is GamePackInputNode && node.field != null
@@ -479,10 +584,11 @@ class GamePackAnalysis {
         : ref;
   }
 
-  GamePackResultInfo resultInfo(GameGraphOutputRef ref) {
+  GamePackResultInfo resultInfo(GamePackResultRef ref) {
     if (_metadata[ref] case final info?) return info;
-    if (!_resolving.add(ref))
+    if (!_resolving.add(ref)) {
       throw FormatException('Calculation cycle at ${ref.output}.');
+    }
     try {
       return _metadata[ref] = _resolveInfo(ref);
     } finally {
@@ -490,7 +596,7 @@ class GamePackAnalysis {
     }
   }
 
-  GamePackResultInfo _resolveInfo(GameGraphOutputRef ref) {
+  GamePackResultInfo _resolveInfo(GamePackResultRef ref) {
     final id = ref.output;
     if (ref.graph != gamePackFieldNamespace) {
       return switch (_node(ref)) {
@@ -545,17 +651,20 @@ class GamePackAnalysis {
     final op = recipe.operation;
     Never fail(String reason) =>
         throw FormatException('${recipe.label}: $reason');
-    if (op == GamePackRecipe.scale) {
-      const supported = {'scouted', 'official', 'extra'};
+    final allowedPorts = recipeMetadata(op).allowedPorts;
+    if (allowedPorts != null) {
       for (final port in recipe.inputs.keys) {
-        if (!supported.contains(port)) fail('unsupported input "$port".');
+        if (!allowedPorts.contains(port)) {
+          fail('unsupported input "$port".');
+        }
       }
     }
     final inputs = recipe.inputs.map(
       (key, ref) => MapEntry(key, resultInfo(ref)),
     );
-    if (op != GamePackRecipe.constant && inputs.isEmpty || inputs.length > 32)
+    if (op != GamePackRecipe.constant && inputs.isEmpty || inputs.length > 32) {
       fail('choose 1–32 inputs.');
+    }
     GamePackResultInfo input(String key) => inputs[key] ?? fail('choose $key.');
     void accepts(GamePackType type, GamePackResultInfo info) {
       if (!type.accepts(info.type)) fail('${info.label} must be $type.');
@@ -573,8 +682,9 @@ class GamePackAnalysis {
 
     if (op.reducesRows || op == GamePackRecipe.rows) {
       final row = recipe.node.rowGrain ?? inputs.values.first.grain;
-      if (row == null || !row.canRead(recipe.grain))
+      if (row == null || !row.canRead(recipe.grain)) {
         fail('choose a compatible row scope.');
+      }
       compatible(row, inputs.values);
       if (op == GamePackRecipe.rows) {
         recipe.inputs.keys.forEach(validateGamePackIdentifier);
@@ -590,8 +700,9 @@ class GamePackAnalysis {
           ![_text, _boolean, _integer, _number].contains(value.type)) {
         fail('choose a number, text, or yes/no field.');
       }
-      if (op == GamePackRecipe.average || op == GamePackRecipe.sum)
+      if (op == GamePackRecipe.average || op == GamePackRecipe.sum) {
         accepts(_number, value);
+      }
       return switch (op) {
         GamePackRecipe.series => GamePackType.list(value.type),
         GamePackRecipe.count => _integer,
@@ -618,23 +729,26 @@ class GamePackAnalysis {
         compatible(_teamMatch, [other]);
       }
       if (op == GamePackRecipe.scale) {
-        if (recipe.grain != _teamMatch)
+        if (recipe.grain != _teamMatch) {
           fail('use Team in match for a scaled result.');
+        }
         return _number;
       }
       if (recipe.grain != _event ||
           !recipe.node.threshold.isFinite ||
           recipe.node.threshold < 0 ||
-          recipe.node.minimumReports < 1)
+          recipe.node.minimumReports < 1) {
         fail('choose a valid event comparison and threshold.');
+      }
       return _comparisonRows;
     }
 
     if (op == GamePackRecipe.ballotRank || op == GamePackRecipe.ballotScore) {
       final ballot = input('value');
       accepts(_texts, ballot);
-      if (recipe.grain != _team || ballot.grain != _allianceMatch)
+      if (recipe.grain != _team || ballot.grain != _allianceMatch) {
         fail('choose an alliance ballot for a team result.');
+      }
       return op == GamePackRecipe.ballotRank ? _integer : _number;
     }
     if (op == GamePackRecipe.latestNote) {
@@ -691,16 +805,18 @@ class GamePackAnalysis {
         fail('both alternatives must have compatible types.');
       case GamePackRecipe.empirical:
         final type = input('value').type;
-        if (type.kind != GamePackTypeKind.list)
+        if (type.kind != GamePackTypeKind.list) {
           fail('choose a list of values.');
+        }
         return GamePackType.distribution(type.element!);
       case GamePackRecipe.bernoulli:
         accepts(_number, input('value'));
         return const GamePackType.distribution(_boolean);
       case GamePackRecipe.sample:
         final type = input('value').type;
-        if (type.kind != GamePackTypeKind.distribution)
+        if (type.kind != GamePackTypeKind.distribution) {
           fail('choose a distribution.');
+        }
         return type.element!;
       case GamePackRecipe.simulate:
         if (recipe.node.trials < 1 || recipe.node.trials > 1000) {
@@ -719,25 +835,26 @@ class GamePackAnalysis {
         return _number;
       case GamePackRecipe.excludeValue:
         final value = input('value');
-        if (recipe.node.comparisonValue == null ||
-            !value.type.acceptsValue(
-              GamePackValue.of(recipe.node.comparisonValue),
-            )) {
+        final excluded = recipe.node.comparisonValue == null
+            ? GamePackValue.missing
+            : GamePackValue.of(recipe.node.comparisonValue);
+        if (!excluded.isKnown || !value.type.acceptsValue(excluded)) {
           fail('choose a value to exclude.');
         }
         return value.type;
       case GamePackRecipe.condition:
         final value = input('value');
-        if (recipe.node.condition == GamePackCondition.positive)
+        if (recipe.node.condition == GamePackCondition.positive) {
           accepts(_number, value);
+        }
+        final compared = recipe.node.comparisonValue == null
+            ? GamePackValue.missing
+            : GamePackValue.of(recipe.node.comparisonValue);
         if ([
               GamePackCondition.equals,
               GamePackCondition.different,
             ].contains(recipe.node.condition) &&
-            (recipe.node.comparisonValue == null ||
-                !value.type.acceptsValue(
-                  GamePackValue.of(recipe.node.comparisonValue),
-                ))) {
+            (!compared.isKnown || !value.type.acceptsValue(compared))) {
           fail('choose a comparison value of type ${value.type}.');
         }
         return _boolean;
@@ -748,8 +865,9 @@ class GamePackAnalysis {
         accepts(_comparisonRows, input('value'));
         return _comparisonRows;
       case GamePackRecipe.countRows:
-        if (input('value').type.kind != GamePackTypeKind.list)
+        if (input('value').type.kind != GamePackTypeKind.list) {
           fail('choose a list or table.');
+        }
         return _integer;
       case GamePackRecipe.countLabel:
         accepts(_integer, input('value'));

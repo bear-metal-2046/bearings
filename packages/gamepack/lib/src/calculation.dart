@@ -23,7 +23,7 @@ class GamePackCalculation {
     required String label,
     required GamePackRecipe operation,
     required GamePackGrain grain,
-    required Map<String, GameGraphOutputRef> inputs,
+    required Map<String, GamePackResultRef> inputs,
     GamePackGrain? rowGrain,
     bool scheduleRows = false,
     bool missingAsZero = false,
@@ -85,16 +85,14 @@ class GamePackCalculation {
 
   factory GamePackCalculation.fromJson(Map<String, dynamic> json) =>
       GamePackCalculation(
-        id: json['id'] as String,
-        label: json['label'] as String,
-        nodes: (json['nodes'] as List)
-            .map(
-              (item) => GamePackCalculationNode.fromJson(
-                item as Map<String, dynamic>,
-              ),
-            )
-            .toList(),
-        result: json['result'] as String,
+        id: readRequiredString(json, 'id'),
+        label: readRequiredString(json, 'label'),
+        nodes: readDecodedList(
+          json['nodes'],
+          GamePackCalculationNode.fromJson,
+          context: 'calculation nodes',
+        ),
+        result: readRequiredString(json, 'result'),
       );
 
   Map<String, Object> toJson() => {
@@ -115,7 +113,7 @@ sealed class GamePackCalculationNode {
   factory GamePackCalculationNode.fromJson(Map<String, dynamic> json) =>
       switch (json['kind']) {
         'field' => GamePackInputNode(
-          id: json['id'] as String,
+          id: readRequiredString(json, 'id'),
           field: json['field'] == null
               ? null
               : readGamePackResult(json, key: 'field').output,
@@ -189,27 +187,30 @@ class GamePackStepNode extends GamePackCalculationNode {
 
   factory GamePackStepNode.fromJson(Map<String, dynamic> json) =>
       GamePackStepNode(
-        id: json['id'] as String,
-        operation: GamePackRecipe.values.byName(json['operation'] as String),
-        grain: GamePackGrain.values.byName(json['grain'] as String),
-        inputs: (json['inputs'] as Map<String, dynamic>).cast<String, String>(),
-        rowGrain: (json['rowGrain'] as String?)?.letGrain,
+        id: readRequiredString(json, 'id'),
+        operation: readEnumValue(GamePackRecipe.values, json['operation']),
+        grain: readEnumValue(GamePackGrain.values, json['grain']),
+        inputs: readStringMap(json['inputs'], context: 'step inputs'),
+        rowGrain: json['rowGrain'] == null
+            ? null
+            : readEnumValue(GamePackGrain.values, json['rowGrain']),
         scheduleRows: json['scheduleRows'] == true,
         missingAsZero: json['missingAsZero'] == true,
         positiveOnly: json['positiveOnly'] == true,
-        condition: GamePackCondition.values.byName(
-          json['condition'] as String? ?? 'provided',
+        condition: readEnumValue(
+          GamePackCondition.values,
+          json['condition'] ?? 'provided',
         ),
         comparisonValue: json['comparisonValue'],
-        threshold: (json['threshold'] as num?)?.toDouble() ?? .4,
-        minimumReports: json['minimumReports'] as int? ?? 3,
+        threshold: readOptionalNum(json, 'threshold')?.toDouble() ?? .4,
+        minimumReports: readOptionalInt(json, 'minimumReports') ?? 3,
         qualificationsOnly: json['qualificationsOnly'] == true,
         flaggedOnly: json['flaggedOnly'] == true,
         fallbackToScouted: json['fallbackToScouted'] != false,
         requirePositiveOfficial: json['requirePositiveOfficial'] != false,
-        singular: json['singular'] as String? ?? 'match',
-        plural: json['plural'] as String? ?? 'matches',
-        trials: json['trials'] as int? ?? 100,
+        singular: readOptionalString(json, 'singular') ?? 'match',
+        plural: readOptionalString(json, 'plural') ?? 'matches',
+        trials: readOptionalInt(json, 'trials') ?? 100,
       );
 
   @override
@@ -224,7 +225,7 @@ class GamePackStepNode extends GamePackCalculationNode {
     if (missingAsZero) 'missingAsZero': true,
     if (positiveOnly) 'positiveOnly': true,
     if (operation == GamePackRecipe.condition) 'condition': condition.name,
-    if (comparisonValue case final value?) 'comparisonValue': value,
+    'comparisonValue': ?comparisonValue,
     if (operation == GamePackRecipe.compare) ...{
       'threshold': threshold,
       'minimumReports': minimumReports,
@@ -272,14 +273,10 @@ class _Step {
   _Step(this.owner, this.node);
   final String owner;
   final GamePackStepNode node;
-  late final Map<String, GameGraphOutputRef> inputs = node.inputs.map(
+  late final Map<String, GamePackResultRef> inputs = node.inputs.map(
     (port, id) => MapEntry(port, (graph: owner, output: id)),
   );
   GamePackRecipe get operation => node.operation;
   GamePackGrain get grain => node.grain;
   String get label => node.operation.label;
-}
-
-extension on String {
-  GamePackGrain get letGrain => GamePackGrain.values.byName(this);
 }

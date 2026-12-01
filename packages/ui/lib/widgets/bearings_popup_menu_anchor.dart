@@ -33,6 +33,7 @@ class _BearingsMenuScope extends InheritedWidget {
       controller != oldWidget.controller ||
       root != oldWidget.root ||
       animationStyle != oldWidget.animationStyle ||
+      isActive != oldWidget.isActive ||
       cascadeLeft != oldWidget.cascadeLeft;
 }
 
@@ -70,12 +71,17 @@ class _BearingsMenuAnchorState extends State<_BearingsMenuAnchor>
   );
   Offset? _position;
   bool? _cascadeLeft;
+  bool _rtl = false;
+  int _closeGeneration = 0;
 
   MenuController get _controller => widget.controller ?? _internalController;
   bool get _isActive => _animation.isForwardOrCompleted;
+  bool _menuIsActive() => _isActive;
+  bool _menuCascadeLeft() => _cascadeLeft ?? _rtl;
 
   @override
   void dispose() {
+    _closeGeneration++;
     _menuFocus.dispose();
     _progress.dispose();
     _animation.dispose();
@@ -84,6 +90,7 @@ class _BearingsMenuAnchorState extends State<_BearingsMenuAnchor>
 
   void _open(Offset? position, VoidCallback showOverlay) {
     if (_BearingsMenuScope.maybeOf(context)?.isActive() == false) return;
+    _closeGeneration++;
     if (!_controller.isOpen || position != _position) {
       _position = position;
       showOverlay();
@@ -99,15 +106,21 @@ class _BearingsMenuAnchorState extends State<_BearingsMenuAnchor>
 
   void _close(VoidCallback hideOverlay) {
     if (!_isActive) return;
+    final generation = ++_closeGeneration;
     if (_menuFocus.hasFocus &&
         _BearingsMenuScope.maybeOf(context)?.isActive() != false) {
       widget.childFocusNode.requestFocus();
     }
-    _animation.reverse().whenComplete(hideOverlay);
+    _animation.reverse().whenComplete(() {
+      if (mounted && _closeGeneration == generation && !_isActive) {
+        hideOverlay();
+      }
+    });
   }
 
   @override
   Widget build(BuildContext context) {
+    _rtl = Directionality.of(context) == TextDirection.rtl;
     final parent = _BearingsMenuScope.maybeOf(context);
     final motion = _defaultMenuAnimation.merge(
       widget.animationStyle ?? parent?.animationStyle,
@@ -186,8 +199,8 @@ class _BearingsMenuAnchorState extends State<_BearingsMenuAnchor>
               controller: _controller,
               root: root,
               animationStyle: motion,
-              isActive: () => _isActive,
-              cascadeLeft: () => _cascadeLeft ?? rtl,
+              isActive: _menuIsActive,
+              cascadeLeft: _menuCascadeLeft,
               child: Semantics(
                 role: SemanticsRole.menu,
                 container: true,

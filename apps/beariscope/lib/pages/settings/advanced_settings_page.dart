@@ -36,13 +36,19 @@ class _AdvancedSettingsPageState extends ConsumerState<AdvancedSettingsPage> {
     if (trimmed.isEmpty) {
       return 'Enter a custom endpoint URL.';
     }
-
-    final parsed = Uri.tryParse(trimmed);
-    if (parsed == null || !parsed.hasScheme || parsed.host.isEmpty) {
-      return 'Enter a valid absolute URL, like https://example.com.';
+    if (!isValidCustomHoneycombUrl(trimmed)) {
+      return 'Enter a valid http/https origin, like https://example.com.';
     }
-
     return null;
+  }
+
+  Future<void> _saveCustomEventKey() async {
+    final value = _customEventKeyController.text.trim();
+    if (value.isEmpty) return;
+    await ref.read(currentEventProvider.notifier).setEventKey(value);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text('Event key set to $value')));
   }
 
   void _syncCustomUrlController(HoneycombEndpointSelection selection) {
@@ -114,24 +120,29 @@ class _AdvancedSettingsPageState extends ConsumerState<AdvancedSettingsPage> {
             children: [
               Padding(
                 padding: const EdgeInsets.all(16),
-                child: TextField(
-                  controller: _customEventKeyController,
-                  keyboardType: TextInputType.text,
-                  textInputAction: TextInputAction.done,
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  decoration: InputDecoration(
-                    icon: const Icon(LucideIcons.calendar),
-                    labelText: 'Custom event key',
-                    border: const OutlineInputBorder(),
-                  ),
-                  onChanged: (value) {
-                    unawaited(
-                      ref
-                          .read(currentEventProvider.notifier)
-                          .setEventKey(value),
-                    );
-                  },
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _customEventKeyController,
+                        keyboardType: TextInputType.text,
+                        textInputAction: TextInputAction.done,
+                        autocorrect: false,
+                        enableSuggestions: false,
+                        decoration: const InputDecoration(
+                          icon: Icon(LucideIcons.calendar),
+                          labelText: 'Custom event key',
+                          border: OutlineInputBorder(),
+                        ),
+                        onSubmitted: (_) => unawaited(_saveCustomEventKey()),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    FilledButton.tonal(
+                      onPressed: () => unawaited(_saveCustomEventKey()),
+                      child: const Text('Apply'),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -149,19 +160,6 @@ class _AdvancedSettingsPageState extends ConsumerState<AdvancedSettingsPage> {
                   ref
                       .read(honeycombEndpointPreferenceProvider.notifier)
                       .setAzure(),
-                ),
-              ),
-              RadioListTile<HoneycombEndpointMode>(
-                value: HoneycombEndpointMode.cloudflare,
-                groupValue: endpointSelection.mode,
-                title: const Text('Proxy'),
-                subtitle: const Text(
-                  'Proxy the server through Cloudflare, useful if Azure is blocked',
-                ),
-                onChanged: (_) => unawaited(
-                  ref
-                      .read(honeycombEndpointPreferenceProvider.notifier)
-                      .setCloudflare(),
                 ),
               ),
               RadioListTile<HoneycombEndpointMode>(

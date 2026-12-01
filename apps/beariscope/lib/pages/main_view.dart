@@ -1,10 +1,10 @@
 import 'package:ui/widgets/bearings_alert_dialog.dart';
 import 'package:core/core.dart'
     show
-        gamePackCorrectPermission,
         gamePackReadPermission,
-        gamePackObservationReadPermission,
+        gamePackReportReadPermission,
         gamePackSubmitPermission;
+import 'package:beariscope/pages/scout_audit/gamepack_audit_provider.dart';
 import 'package:beariscope/providers/appearance_provider.dart';
 import 'package:beariscope/providers/current_event_provider.dart';
 import 'package:ui/widgets/bearings_navigation_motion.dart';
@@ -32,21 +32,18 @@ class _NavItem {
   final IconData icon;
   final String label;
   final String group;
-  final List<String> requiredPermissions;
+  final bool Function(PermissionChecker? checker)? canAccessRule;
 
   const _NavItem({
     required this.route,
     required this.icon,
     required this.label,
     required this.group,
-    this.requiredPermissions = const [],
+    this.canAccessRule,
   });
 
-  bool canAccess(PermissionChecker? checker) {
-    if (requiredPermissions.isEmpty) return true;
-
-    return checker != null && requiredPermissions.any(checker.hasPermission);
-  }
+  bool canAccess(PermissionChecker? checker) =>
+      canAccessRule == null ? true : canAccessRule!(checker);
 }
 
 class MainViewController extends InheritedWidget {
@@ -100,15 +97,15 @@ class _MainViewState extends ConsumerState<MainView> {
       label: 'Teams',
       group: 'General',
     ),
-    const _NavItem(
+    _NavItem(
       route: '/pits_scouting',
       icon: LucideIcons.wrench,
       label: 'Pits',
       group: 'General',
-      requiredPermissions: [
-        gamePackSubmitPermission,
-        gamePackObservationReadPermission,
-      ],
+      canAccessRule: (checker) =>
+          checker?.hasPermission(gamePackReadPermission) == true &&
+          (checker?.hasPermission(gamePackSubmitPermission) == true ||
+              checker?.hasPermission(gamePackReportReadPermission) == true),
     ),
     const _NavItem(
       route: '/picklists',
@@ -116,28 +113,27 @@ class _MainViewState extends ConsumerState<MainView> {
       label: 'Picklists',
       group: 'General',
     ),
-    const _NavItem(
+    _NavItem(
       route: '/scout_audit',
       icon: LucideIcons.clipboardCheck,
       label: 'Scout Audit',
       group: 'Data',
-      requiredPermissions: [
-        gamePackObservationReadPermission,
-        gamePackCorrectPermission,
-      ],
+      canAccessRule: (checker) => checker?.canReadGamePackAnalysis == true,
     ),
-    const _NavItem(
+    _NavItem(
       route: '/gamepacks',
       icon: LucideIcons.blocks,
       label: 'GamePacks',
       group: 'Data',
-      requiredPermissions: [gamePackReadPermission],
+      canAccessRule: (checker) =>
+          checker?.hasPermission(gamePackReadPermission) == true,
     ),
-    const _NavItem(
+    _NavItem(
       route: '/export',
       icon: LucideIcons.sheet,
       label: 'Export Data',
       group: 'Data',
+      canAccessRule: (checker) => checker?.canReadGamePackAnalysis == true,
     ),
     const _NavItem(
       route: '/match_lookup',
@@ -376,6 +372,13 @@ class _MainViewState extends ConsumerState<MainView> {
     double top = 0;
     double selectedTop = 0;
 
+    final currentEvent = ref.watch(currentEventProvider);
+    final canReadAudit =
+        ref.watch(permissionCheckerProvider)?.canReadGamePackAnalysis == true;
+    final auditIssueCount = canReadAudit
+        ? ref.watch(gamePackAuditIssueCountProvider(currentEvent))
+        : 0;
+
     for (final (index, item) in items.indexed) {
       if (item.group != currentGroup) {
         if (currentGroup != null) {
@@ -432,6 +435,24 @@ class _MainViewState extends ConsumerState<MainView> {
                           ),
                         ),
                       ),
+                      if (item.route == '/scout_audit' && auditIssueCount > 0)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: colors.errorContainer,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            auditIssueCount > 99 ? '99+' : '$auditIssueCount',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: colors.onErrorContainer,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -644,16 +665,18 @@ class _MainViewState extends ConsumerState<MainView> {
               ),
             ),
 
-          if (canSelectEvent && eventsAsync != null) const Divider(height: 16),
-
-          if (canProvision)
+          if (canProvision) ...[
+            if (canSelectEvent && eventsAsync != null)
+              const Divider(height: 16),
             BearingsMenuItem(
               leadingIcon: const Icon(LucideIcons.qrCode, size: 20),
               onPressed: () => context.push('/device_provisioning'),
               child: const Text('Provision Device'),
             ),
+          ],
 
-          const Divider(height: 16),
+          if ((canSelectEvent && eventsAsync != null) || canProvision)
+            const Divider(height: 16),
 
           BearingsMenuItem(
             leadingIcon: const Icon(LucideIcons.settings, size: 20),

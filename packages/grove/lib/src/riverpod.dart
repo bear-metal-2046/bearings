@@ -12,26 +12,19 @@ final groveProvider = Provider<Grove>(
   ),
 );
 
-final _providers =
-    <GroveQuery<dynamic>, StreamProvider<QueryResult<dynamic>>>{};
+final _families = <Type, Function>{};
 
 /// One generic adapter; Grove owns data and subscriptions, Riverpod observes.
 StreamProvider<QueryResult<T>> groveQueryProvider<T>(GroveQuery<T> query) {
-  final existing = _providers[query];
-  if (existing != null) return existing as StreamProvider<QueryResult<T>>;
-  var containers = 0;
-  late StreamProvider<QueryResult<T>> provider;
-  provider = StreamProvider.autoDispose<QueryResult<T>>((ref) {
-    containers++;
-    ref.onDispose(() {
-      containers--;
-      if (containers == 0 && identical(_providers[query], provider))
-        _providers.remove(query);
-    });
-    return query.grove.watch(query);
-  });
-  _providers[query] = provider;
-  return provider;
+  final family = _families.putIfAbsent(
+    T,
+    () => StreamProvider.autoDispose
+        .family<QueryResult<T>, GroveQuery<T>>(
+          (ref, query) => query.grove.watch(query),
+        )
+        .call,
+  ) as StreamProvider<QueryResult<T>> Function(GroveQuery<T>);
+  return family(query);
 }
 
 extension AsyncValueComposition<T> on AsyncValue<T> {

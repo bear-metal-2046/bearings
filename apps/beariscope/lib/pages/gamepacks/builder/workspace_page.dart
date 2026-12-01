@@ -1,12 +1,17 @@
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:beariscope/providers/current_event_provider.dart';
+import 'package:beariscope/widgets/grove_presence_stack.dart';
 import 'package:core/core.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:grove/grove.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:services/providers/competition_provider.dart';
+import 'package:services/providers/gamepack_provider.dart';
 import 'package:services/providers/grove_provider.dart';
-import 'package:uuid/uuid.dart';
 import 'package:ui/ui.dart';
 
 import 'analysis_editor.dart';
@@ -23,19 +28,13 @@ import 'workspace_dock.dart';
 class GamePackWorkspacePage extends ConsumerStatefulWidget {
   const GamePackWorkspacePage({
     super.key,
-    required this.event,
-    this.gamePack,
-    this.imported,
-    this.formsLocked = false,
-    this.duplicate = false,
-    required this.onSaved,
+    required this.gamePackId,
+    this.event,
   });
-  final String event;
-  final GamePack? gamePack;
-  final GamePackDesign? imported;
-  final bool formsLocked;
-  final bool duplicate;
-  final ValueChanged<GamePack> onSaved;
+
+  final String gamePackId;
+  final String? event;
+
   @override
   ConsumerState<GamePackWorkspacePage> createState() =>
       _GamePackWorkspacePageState();
@@ -49,33 +48,64 @@ class _GamePackWorkspacePageState extends ConsumerState<GamePackWorkspacePage> {
   final _formSelection = ValueNotifier<String?>(null);
   GamePackDockTab? _dockTray;
   GamePackDockTab? _sidebarGroup = GamePackDockTab.forms;
-  bool _dirty = false;
-  bool _confirmingExit = false;
+
+  late final Grove _grove = ref.read(bearingsGroveProvider);
+  late final GrovePresence _presence = GrovePresence(
+    _grove.watchPresence<GamePack>(widget.gamePackId),
+  );
+
+  GamePack? _basePack;
+  GamePack? _pendingBase;
+  GamePackDesign _design = GamePackDesign();
   GamePackDesign? _reviewed;
   List<_ReviewIssue> _issues = const [];
+  String? _loadError;
 
-  late GamePack? _saved = widget.duplicate ? null : widget.gamePack;
-  late final String _id = widget.duplicate
-      ? const Uuid().v4()
-      : widget.gamePack?.id ?? const Uuid().v4();
-  late GamePackDesign _design =
-      widget.imported ??
-      (widget.gamePack != null
-          ? GamePackDesign.fromJson(widget.gamePack!.document)
-          : GamePackDesign(
-              season: int.tryParse(
-                widget.event.length >= 4 ? widget.event.substring(0, 4) : '',
-              ),
-            ));
+  GamePackFixture? _savedFixture;
+  bool _fixtureLoaded = false;
   late GamePackBuilderFixture _fixture = _loadFixture();
-  bool _busy = false;
-  String? _message;
-  bool _error = false;
+  bool _fixtureSaving = false;
+
+  bool _hasPendingLocal = false;
+  bool _saving = false;
+  Timer? _saveTimer;
+  String? _saveError;
+  bool _assigning = false;
+  bool _disposed = false;
+
+  String get _activeEvent {
+    if (widget.event case final event?) return event;
+    return ref.read(currentEventProvider);
+  }
 
   @override
   void dispose() {
+    _disposed = true;
+    _saveTimer?.cancel();
+    _saveTimer = null;
+    if (_hasPendingLocal && !_saving) {
+      final base = _pendingBase ?? _basePack;
+      if (base != null) {
+        final snapshot = _design;
+        unawaited(_persistOnExit(base, snapshot));
+      }
+    }
+    _presence.dispose();
     _formSelection.dispose();
     super.dispose();
+  }
+
+  Future<void> _persistOnExit(GamePack base, GamePackDesign snapshot) async {
+    try {
+      await _grove.update<GamePack>(
+        widget.gamePackId,
+        (_) => GamePack(id: widget.gamePackId, document: snapshot.toJson()),
+        basedOn: base,
+        allowOffline: false,
+      );
+    } on Object {
+      // Ignore background flush failures after leaving or closing Grove in tests.
+    }
   }
 
   void _open(GamePackBuilderSection section) {
@@ -131,12 +161,12 @@ class _GamePackWorkspacePageState extends ConsumerState<GamePackWorkspacePage> {
       season != null && event.startsWith(season.toString());
 
   String _defaultTestEvent(int? season) =>
-      _isInSeason(widget.event, season) ? widget.event : '';
+      _isInSeason(_activeEvent, season) ? _activeEvent : '';
 
-  GamePackBuilderFixture _loadFixture() {
+  GamePackBuilderFixture _loadFixture([Object? raw]) {
     final defaultEvent = _defaultTestEvent(_design.season);
     final fixture = GamePackBuilderFixture.fromJson(
-      widget.gamePack?.document['builderFixture'],
+      raw,
       defaultEvent: defaultEvent,
       design: _design,
     );
@@ -145,56 +175,222 @@ class _GamePackWorkspacePageState extends ConsumerState<GamePackWorkspacePage> {
         : fixture.selectEvent(defaultEvent);
   }
 
-  void _change(GamePackDesign next) => setState(() {
-    if (next.season != _design.season &&
-        !_isInSeason(_fixture.event, next.season)) {
-      _fixture = _fixture.selectEvent(_defaultTestEvent(next.season));
+  void _syncRemotePack(GamePack? remote) {
+    if (remote == null) {
+      if (!_hasPendingLocal && !_saving) {
+        _basePack = null;
+        _loadError = null;
+      }
+      return;
     }
-    _design = next;
-    _dirty = true;
-    _message = null;
-  });
-
-  void _report(String message, {required bool error}) {
-    if (mounted) {
-      setState(() {
-        _message = message;
-        _error = error;
-      });
+    final previousBase = _basePack;
+    if (previousBase != null &&
+        canonicalJson(remote.document) ==
+            canonicalJson(previousBase.document)) {
+      return;
     }
-  }
-
-  Future<GamePack> _persist() async {
-    final grove = ref.read(bearingsGroveProvider);
-    final gamePack = GamePack(
-      id: _id,
-      document: {..._design.toJson(), 'builderFixture': _fixture.toJson()},
-    );
-    final previous = _saved;
-    _saved = previous == null
-        ? await grove.create<GamePack>(gamePack, allowOffline: false)
-        : await grove.update<GamePack>(
-            _id,
-            (_) => gamePack,
-            allowOffline: false,
-          );
-    return _saved!;
-  }
-
-  Future<void> _saveGamePack() async {
-    FocusScope.of(context).unfocus();
-    setState(() => _busy = true);
+    if (previousBase != null && (_hasPendingLocal || _saving)) {
+      return;
+    }
     try {
-      _validatePackDetails();
-      final gamePack = await _persist();
-      if (mounted) {
-        widget.onSaved(gamePack);
-        Navigator.of(context).pop<void>();
+      final parsed = GamePackDesign.fromJson(remote.document);
+      _basePack = remote;
+      _design = parsed;
+      _loadError = null;
+      if (!_fixtureLoaded) {
+        _fixture = _loadFixture();
+      }
+    } on FormatException catch (error) {
+      _basePack = remote;
+      _loadError = error.message;
+    }
+  }
+
+  void _syncRemoteFixture(GamePackFixture? stored) {
+    if (stored == null) {
+      if (!_fixtureSaving) _savedFixture = null;
+      return;
+    }
+    if (_fixtureSaving) return;
+    if (_fixtureLoaded &&
+        _savedFixture != null &&
+        canonicalJson(stored.data) == canonicalJson(_savedFixture!.data)) {
+      return;
+    }
+    _fixtureLoaded = true;
+    _savedFixture = stored;
+    _fixture = _loadFixture(stored.data);
+  }
+
+  void _change(GamePackDesign next) {
+    setState(() {
+      if (!_hasPendingLocal) {
+        _pendingBase = _basePack;
+      }
+      if (next.season != _design.season &&
+          !_isInSeason(_fixture.event, next.season)) {
+        _fixture = _fixture.selectEvent(_defaultTestEvent(next.season));
+      }
+      _design = next;
+      _hasPendingLocal = true;
+      _saveError = null;
+    });
+    _scheduleSave();
+  }
+
+  void _scheduleSave() {
+    _saveTimer?.cancel();
+    _saveTimer = Timer(const Duration(milliseconds: 350), () {
+      if (mounted && !_disposed) unawaited(_flushSave());
+    });
+  }
+
+  Future<void> _flushSave() async {
+    _saveTimer?.cancel();
+    _saveTimer = null;
+    if (_disposed || _saving || !_hasPendingLocal) return;
+    final base = _pendingBase ?? _basePack;
+    if (base == null) return;
+    if ((_nameError ?? _seasonError) case final error?) {
+      if (mounted) setState(() => _saveError = error);
+      return;
+    }
+    final snapshot = _design;
+    setState(() {
+      _saving = true;
+      _saveError = null;
+    });
+    try {
+      final merged = await _grove.update<GamePack>(
+        widget.gamePackId,
+        (_) => GamePack(id: widget.gamePackId, document: snapshot.toJson()),
+        basedOn: base,
+        allowOffline: false,
+      );
+      if (!mounted || _disposed) {
+        if (!identical(_design, snapshot) && _hasPendingLocal) {
+          unawaited(_persistOnExit(merged, _design));
+        }
+        return;
+      }
+      _basePack = merged;
+      if (identical(_design, snapshot)) {
+        _design = GamePackDesign.fromJson(merged.document);
+        _pendingBase = null;
+        _hasPendingLocal = false;
+        _saveError = null;
+      } else {
+        // Keep _pendingBase so queued follow-up edits still diff cleanly from the
+        // pre-flush snapshot rather than reverting concurrent remote fields.
       }
     } catch (error) {
-      _report(_describe(error), error: true);
+      if (mounted && !_disposed) {
+        _saveError = _describe(error);
+      } else if (!identical(_design, snapshot) && _hasPendingLocal) {
+        unawaited(_persistOnExit(base, _design));
+      }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted && !_disposed) {
+        setState(() => _saving = false);
+        if (_hasPendingLocal && _saveError == null) {
+          unawaited(_flushSave());
+        }
+      }
+    }
+  }
+
+  Future<void> _persistFixture(GamePackBuilderFixture next) async {
+    setState(() {
+      _fixtureSaving = true;
+      _fixtureLoaded = true;
+      _fixture = next;
+      _saveError = null;
+    });
+    final fixtureEntity = GamePackFixture(
+      id: widget.gamePackId,
+      gamePack: EntityRef(widget.gamePackId),
+      data: next.toJson(),
+    );
+    try {
+      GamePackFixture saved;
+      final existing = _savedFixture;
+      if (existing == null) {
+        try {
+          saved = await _grove.create<GamePackFixture>(
+            fixtureEntity,
+            allowOffline: false,
+          );
+        } on GroveException catch (error) {
+          if (error.code == 'conflict' || error.code == 'already_exists') {
+            saved = await _grove.update<GamePackFixture>(
+              widget.gamePackId,
+              (_) => fixtureEntity,
+              allowOffline: false,
+            );
+          } else {
+            rethrow;
+          }
+        }
+      } else {
+        saved = await _grove.update<GamePackFixture>(
+          widget.gamePackId,
+          (_) => fixtureEntity,
+          basedOn: existing,
+          allowOffline: false,
+        );
+      }
+      if (mounted && !_disposed) {
+        setState(() {
+          _savedFixture = saved;
+          _fixture = _loadFixture(saved.data);
+        });
+      }
+    } catch (error) {
+      if (mounted && !_disposed) {
+        setState(() => _saveError = _describe(error));
+      }
+    } finally {
+      if (mounted && !_disposed) {
+        setState(() => _fixtureSaving = false);
+      }
+    }
+  }
+
+  Future<void> _assignToEvent(String event, String eventLabel) async {
+    setState(() => _assigning = true);
+    try {
+      await _flushSave();
+      if (_saveError != null) return;
+      final existing = await _grove
+          .query<EventGamePack>()
+          .byId(event)
+          .oneOrNull();
+      if (existing == null) {
+        await _grove.create(
+          EventGamePack(id: event, gamePack: EntityRef(widget.gamePackId)),
+          allowOffline: false,
+        );
+      } else {
+        await _grove.update<EventGamePack>(
+          event,
+          (_) =>
+              EventGamePack(id: event, gamePack: EntityRef(widget.gamePackId)),
+          allowOffline: false,
+        );
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(content: Text('Assigned ${_design.name} to $eventLabel')),
+          );
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() => _saveError = _describe(error));
+      }
+    } finally {
+      if (mounted) setState(() => _assigning = false);
     }
   }
 
@@ -204,8 +400,9 @@ class _GamePackWorkspacePageState extends ConsumerState<GamePackWorkspacePage> {
     _ => error.toString(),
   };
 
-  String? get _nameError => _packNameError(_design.name);
-  String? get _seasonError => _packSeasonError(_design.season?.toString());
+  String? get _nameError => validateGamePackName(_design.name);
+  String? get _seasonError =>
+      validateGamePackSeason(_design.season?.toString());
 
   void _validatePackDetails() {
     if ((_nameError ?? _seasonError) case final error?) {
@@ -228,29 +425,6 @@ class _GamePackWorkspacePageState extends ConsumerState<GamePackWorkspacePage> {
     _change(_design.copyWith(name: details.name, season: () => details.season));
   }
 
-  Future<void> _leave() async {
-    if (_confirmingExit || _busy) return;
-    _confirmingExit = true;
-    try {
-      final discard = await BearingsAlertDialog.show<bool>(
-        context: context,
-        title: 'Leave this GamePack?',
-        message: 'Changes since your last save will be lost.',
-        actions: const [
-          BearingsAlertAction(label: 'Cancel'),
-          BearingsAlertAction(
-            label: 'Discard changes',
-            role: BearingsAlertActionRole.destructive,
-            result: true,
-          ),
-        ],
-      );
-      if (mounted && discard == true) Navigator.of(context).pop();
-    } finally {
-      _confirmingExit = false;
-    }
-  }
-
   Future<void> _openTestData(
     BuildContext context,
     GamePackBuilderFixture fixture,
@@ -261,13 +435,11 @@ class _GamePackWorkspacePageState extends ConsumerState<GamePackWorkspacePage> {
       builder: (_) => GamePackFixtureEditor(design: _design, fixture: fixture),
     );
     if (!mounted || updated == null) return;
-    setState(() {
-      _dirty =
-          _dirty ||
-          jsonEncode(updated.toJson()) != jsonEncode(_fixture.toJson());
-      _fixture = updated;
-      _message = null;
-    });
+    final changed =
+        jsonEncode(updated.toJson()) != jsonEncode(_fixture.toJson());
+    if (changed) {
+      unawaited(_persistFixture(updated));
+    }
   }
 
   List<_ReviewIssue> _review() {
@@ -314,27 +486,32 @@ class _GamePackWorkspacePageState extends ConsumerState<GamePackWorkspacePage> {
           () => layout.validate(catalog),
         );
       }
-      for (final sort in _design.results.sorts) {
+      for (final sort in _design.outputs.sorts) {
         check(GamePackBuilderSection.sorting, () => sort.validate(catalog));
       }
-      for (final filter in _design.results.filters) {
+      for (final filter in _design.outputs.filters) {
         check(GamePackBuilderSection.sorting, () => filter.validate(catalog));
       }
-      for (final sheet in _design.results.sheets) {
+      for (final sheet in _design.outputs.sheets) {
         check(
           GamePackBuilderSection.exports,
-          () => sheet.validate(catalog, _design.configuredForms),
+          () => sheet.validate(catalog, _design.forms),
         );
       }
     }
-    if (issues.isEmpty) {
-      check(forms, () => _design.compile());
-    }
     _reviewed = _design;
-    return _issues = issues;
+    _issues = issues;
+    return issues;
   }
 
-  Widget _reviewPage(BuildContext context, {required bool wide}) {
+  Widget _reviewPage(
+    BuildContext context, {
+    required bool wide,
+    required String event,
+    required String eventLabel,
+    required bool assignedHere,
+    required bool eventHasData,
+  }) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final issues = _review();
@@ -359,11 +536,11 @@ class _GamePackWorkspacePageState extends ConsumerState<GamePackWorkspacePage> {
       ),
       (
         GamePackBuilderSection.sorting,
-        '${count(_design.results.sorts.length, 'sort')} · ${count(_design.results.filters.length, 'filter')}',
+        '${count(_design.outputs.sorts.length, 'sort')} · ${count(_design.outputs.filters.length, 'filter')}',
       ),
       (
         GamePackBuilderSection.exports,
-        count(_design.results.sheets.length, 'sheet'),
+        count(_design.outputs.sheets.length, 'sheet'),
       ),
     ];
     return ListView(
@@ -421,23 +598,44 @@ class _GamePackWorkspacePageState extends ConsumerState<GamePackWorkspacePage> {
                           ? _editPackDetails(context)
                           : _open(issue.section!),
                     ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  children: [
-                    TextButton(
-                      onPressed:
-                          _busy || _nameError != null || _seasonError != null
-                          ? null
-                          : _saveGamePack,
-                      style: TextButton.styleFrom(
-                        foregroundColor: colors.onSurfaceVariant,
+                if (ready) ...[
+                  const SizedBox(height: 12),
+                  if (assignedHere)
+                    Row(
+                      spacing: 8,
+                      children: [
+                        Icon(
+                          LucideIcons.check,
+                          size: 16,
+                          color: colors.primary,
+                        ),
+                        Expanded(
+                          child: Text(
+                            'Assigned to $eventLabel',
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: colors.primary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    )
+                  else if (eventHasData)
+                    Text(
+                      'Saved reports on $eventLabel lock its assignment.',
+                      style: muted,
+                    )
+                  else
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: FilledButton.tonalIcon(
+                        onPressed: _assigning || _saving
+                            ? null
+                            : () => _assignToEvent(event, eventLabel),
+                        icon: const Icon(LucideIcons.link, size: 17),
+                        label: Text('Assign to $eventLabel'),
                       ),
-                      child: const Text('Save GamePack'),
                     ),
-                  ],
-                ),
+                ],
                 const Divider(height: 32),
                 Text('In this GamePack', style: theme.textTheme.titleMedium),
                 const SizedBox(height: 4),
@@ -473,48 +671,44 @@ class _GamePackWorkspacePageState extends ConsumerState<GamePackWorkspacePage> {
     BuildContext context,
     GamePackBuilderSection section, {
     required bool wide,
+    required bool formsLocked,
     required GamePackBuilderFixture fixture,
+    required String event,
+    required String eventLabel,
+    required bool assignedHere,
+    required bool eventHasData,
   }) {
     return switch (section) {
-      GamePackBuilderSection.forms => Stack(
+      GamePackBuilderSection.forms => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          IgnorePointer(
-            ignoring: widget.formsLocked,
-            child: GamePackFormsEditor(
-              design: _design,
-              onChanged: _change,
-              compact: !wide,
-              formSelection: _formSelection,
-            ),
-          ),
-          if (widget.formsLocked)
-            Positioned(
-              top: 12,
-              left: 12,
-              right: 12,
+          if (formsLocked)
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                wide ? 24 : 16,
+                12,
+                wide ? 24 : 16,
+                0,
+              ),
               child: Card.outlined(
                 color: Theme.of(context).colorScheme.surfaceContainerHighest,
                 child: const Padding(
                   padding: EdgeInsets.all(12),
                   child: Text(
-                    'Forms are locked because an event assigned to this GamePack has saved data. Other GamePack sections remain editable.',
+                    'Forms are locked because an event assigned to this GamePack has saved reports. You can still inspect and preview them; other GamePack sections remain editable.',
                   ),
                 ),
               ),
             ),
-        ],
-      ),
-      GamePackBuilderSection.outputHome => BearingsCardList(
-        maxWidth: 780,
-        children: [
-          for (final output in GamePackBuilderSection.outputs)
-            BearingsCard(
-              title: output.label,
-              subtitle: output.description,
-              leading: Icon(output.icon, size: 20),
-              trailing: const Icon(LucideIcons.chevronRight, size: 18),
-              onTap: () => _open(output),
+          Expanded(
+            child: GamePackFormsEditor(
+              design: _design,
+              onChanged: _change,
+              compact: !wide,
+              formSelection: _formSelection,
+              readOnly: formsLocked,
             ),
+          ),
         ],
       ),
       GamePackBuilderSection.metrics => GamePackAnalysisEditor(
@@ -545,7 +739,14 @@ class _GamePackWorkspacePageState extends ConsumerState<GamePackWorkspacePage> {
         compact: !wide,
         onChanged: _change,
       ),
-      GamePackBuilderSection.review => _reviewPage(context, wide: wide),
+      GamePackBuilderSection.review => _reviewPage(
+        context,
+        wide: wide,
+        event: event,
+        eventLabel: eventLabel,
+        assignedHere: assignedHere,
+        eventHasData: eventHasData,
+      ),
     };
   }
 
@@ -567,7 +768,7 @@ class _GamePackWorkspacePageState extends ConsumerState<GamePackWorkspacePage> {
                 GamePackFormKind.match => LucideIcons.clipboardList,
                 GamePackFormKind.strategy => LucideIcons.workflow,
                 GamePackFormKind.pit => LucideIcons.wrench,
-                GamePackFormKind.observation => LucideIcons.notebookPen,
+                GamePackFormKind.notes => LucideIcons.notebookPen,
               },
             ),
         ],
@@ -596,7 +797,7 @@ class _GamePackWorkspacePageState extends ConsumerState<GamePackWorkspacePage> {
       selectedChoice: _sidebarGroup == _selectedTab
           ? _selectedChoice(_sidebarGroup, form)
           : null,
-      enabled: !_busy,
+      enabled: true,
       onTab: (tab) {
         switch (tab) {
           case GamePackDockTab.forms || GamePackDockTab.outputs:
@@ -632,7 +833,7 @@ class _GamePackWorkspacePageState extends ConsumerState<GamePackWorkspacePage> {
         onTab: _selectDockTab,
         onChoice: _selectDockChoice,
         onDismiss: _dismissTray,
-        enabled: !_busy,
+        enabled: true,
         child: child!,
       ),
     );
@@ -672,158 +873,222 @@ class _GamePackWorkspacePageState extends ConsumerState<GamePackWorkspacePage> {
 
   @override
   Widget build(BuildContext context) {
-    final event = ref.watch(gamePackFixtureEventProvider(_fixture.event));
-    final fixture = _fixture.withData(event.value ?? _fixture.data);
+    final String activeEvent = widget.event ?? ref.watch(currentEventProvider);
+    final eventLabel =
+        ref.watch(competitionEventProvider(activeEvent)).value?.name ??
+        activeEvent;
+    final packAsync = ref.watch(
+      groveQueryProvider(_grove.query<GamePack>().byId(widget.gamePackId)),
+    );
+    final storedFixture = ref
+        .watch(gamePackFixtureProvider(widget.gamePackId))
+        .value;
+    final formsLocked =
+        ref.watch(gamePackFormsLockedProvider(widget.gamePackId)).value ??
+        false;
+    final binding = ref.watch(eventGamePackBindingProvider(activeEvent)).value;
+    final eventHasData =
+        ref.watch(eventGamePackHasDataProvider(activeEvent)).value ?? true;
+    final assignedHere = binding?.gamePack?.id == widget.gamePackId;
+
+    if (packAsync.hasValue) {
+      _syncRemotePack(packAsync.value!.items.singleOrNull);
+    }
+    _syncRemoteFixture(storedFixture);
+
+    if (_basePack == null) {
+      if (packAsync.isLoading && !packAsync.hasValue) {
+        return Scaffold(
+          appBar: AppBar(title: const Text('GamePack')),
+          body: const Center(child: BearingsSpinner()),
+        );
+      }
+      if (packAsync.hasError) {
+        return Scaffold(
+          appBar: AppBar(title: const Text('GamePack')),
+          body: BearingsStatusView(
+            icon: LucideIcons.circleAlert,
+            title: 'GamePack unavailable',
+            subtitle: _describe(packAsync.error!),
+          ),
+        );
+      }
+      return Scaffold(
+        appBar: AppBar(title: const Text('GamePack')),
+        body: const BearingsStatusView(
+          icon: LucideIcons.blocks,
+          title: 'GamePack not found',
+          subtitle: 'This GamePack may have been deleted.',
+        ),
+      );
+    }
+
+    if (_loadError case final loadError?) {
+      return Scaffold(
+        appBar: AppBar(title: Text(_basePack!.name)),
+        body: BearingsStatusView(
+          icon: LucideIcons.circleAlert,
+          title: 'Cannot open GamePack',
+          subtitle: loadError,
+        ),
+      );
+    }
+
+    final eventData = ref.watch(gamePackFixtureEventProvider(_fixture.event));
+    final fixture = _fixture.withData(eventData.value ?? _fixture.data);
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final status =
-        _message ??
-        (_dirty
-            ? 'Unsaved changes'
-            : _saved == null
-            ? 'Not saved to library'
-            : 'Saved to library');
-    return InputDecorationTheme(
-      data: InputDecorationTheme.of(context).copyWith(
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 12,
-          vertical: 12,
+    final syncLabel = _saveError != null
+        ? 'Save failed'
+        : _saving || _fixtureSaving || _hasPendingLocal
+        ? 'Saving…'
+        : 'Saved';
+
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.keyS, control: true):
+            _flushSave,
+        const SingleActivator(LogicalKeyboardKey.keyS, meta: true): _flushSave,
+      },
+      child: InputDecorationTheme(
+        data: InputDecorationTheme.of(context).copyWith(
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: 12,
+          ),
+          isDense: true,
         ),
-        isDense: true,
-      ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final wide = constraints.maxWidth >= 900;
-          final showDock =
-              !wide && MediaQuery.viewInsetsOf(context).bottom == 0;
-          final trayOpen = showDock && _dockTray != null;
-          final showTestDataLabel = constraints.maxWidth >= 420;
-          final editTestData = _busy
-              ? null
-              : () => _openTestData(context, fixture);
-          const testDataIcon = Icon(LucideIcons.flaskConical, size: 19);
-          return PopScope<GamePack>(
-            canPop: !_dirty && !_busy && !trayOpen,
-            onPopInvokedWithResult: (didPop, _) {
-              if (didPop || _busy) return;
-              if (trayOpen) {
-                _dismissTray();
-              } else if (_dirty) {
-                _leave();
-              }
-            },
-            child: Scaffold(
-              appBar: AppBar(
-                titleSpacing: 0,
-                title: Tooltip(
-                  message: 'Edit GamePack details',
-                  child: TextButton(
-                    onPressed: _busy ? null : () => _editPackDetails(context),
-                    style: TextButton.styleFrom(
-                      foregroundColor: colors.onSurface,
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      minimumSize: const Size(48, 48),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      spacing: 6,
-                      children: [
-                        Flexible(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                _design.name.isEmpty
-                                    ? 'Untitled GamePack'
-                                    : _design.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.titleMedium,
-                              ),
-                              Semantics(
-                                liveRegion: true,
-                                child: Text(
-                                  _design.season == null
-                                      ? status
-                                      : '${_design.season} · $status',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.labelSmall?.copyWith(
-                                    color: _error && _message != null
-                                        ? colors.error
-                                        : colors.onSurfaceVariant,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const Icon(LucideIcons.chevronDown, size: 16),
-                      ],
-                    ),
-                  ),
-                ),
-                actions: [
-                  if (showTestDataLabel)
-                    TextButton.icon(
-                      onPressed: editTestData,
-                      icon: testDataIcon,
-                      label: const Text('Edit test data'),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final wide = constraints.maxWidth >= 900;
+            final showDock =
+                !wide && MediaQuery.viewInsetsOf(context).bottom == 0;
+            final trayOpen = showDock && _dockTray != null;
+            final showTestDataLabel = constraints.maxWidth >= 420;
+            void editTestData() => _openTestData(context, fixture);
+            const testDataIcon = Icon(LucideIcons.flaskConical, size: 19);
+            return PopScope<void>(
+              canPop: !trayOpen,
+              onPopInvokedWithResult: (didPop, _) {
+                if (didPop) {
+                  unawaited(_flushSave());
+                } else if (trayOpen) {
+                  _dismissTray();
+                }
+              },
+              child: Scaffold(
+                appBar: AppBar(
+                  titleSpacing: 0,
+                  title: Tooltip(
+                    message: 'Edit GamePack details',
+                    child: TextButton(
+                      onPressed: () => _editPackDetails(context),
                       style: TextButton.styleFrom(
+                        foregroundColor: colors.onSurface,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
                         minimumSize: const Size(48, 48),
                       ),
-                    )
-                  else
-                    IconButton(
-                      tooltip: 'Edit test data',
-                      onPressed: editTestData,
-                      icon: testDataIcon,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: 6,
+                        children: [
+                          Flexible(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  _design.name.isEmpty
+                                      ? 'Untitled GamePack'
+                                      : _design.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.titleMedium,
+                                ),
+                                Semantics(
+                                  liveRegion: true,
+                                  child: Text(
+                                    _design.season == null
+                                        ? syncLabel
+                                        : '${_design.season} · $syncLabel',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      color: _saveError != null
+                                          ? colors.error
+                                          : colors.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const Icon(LucideIcons.chevronDown, size: 16),
+                        ],
+                      ),
                     ),
-                  IconButton(
-                    tooltip: 'Builder help',
-                    onPressed: _busy
-                        ? null
-                        : () {
-                            if (trayOpen) _dismissTray();
-                            showGamePackBuilderHelp(context, _section);
-                          },
-                    icon: const Icon(LucideIcons.circleHelp, size: 19),
                   ),
-                  const SizedBox(width: 8),
-                ],
-              ),
-              body: _workspaceLayout(
-                showDock: showDock,
-                child: Column(
-                  children: [
-                    if (_busy)
-                      const LinearProgressIndicator()
+                  actions: [
+                    GrovePresenceStack(presence: _presence),
+                    if (showTestDataLabel)
+                      TextButton.icon(
+                        onPressed: editTestData,
+                        icon: testDataIcon,
+                        label: const Text('Edit test data'),
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                        ),
+                      )
                     else
-                      const Divider(height: 1),
-                    if (_error && _message != null)
-                      Material(
-                        color: colors.errorContainer,
-                        child: ListTile(
-                          leading: Icon(
-                            LucideIcons.circleAlert,
-                            color: colors.onErrorContainer,
-                          ),
-                          title: Text(
-                            _message!,
-                            style: TextStyle(color: colors.onErrorContainer),
-                          ),
-                          trailing: IconButton(
-                            tooltip: 'Dismiss message',
-                            onPressed: () => setState(() => _message = null),
-                            icon: const Icon(LucideIcons.x),
+                      IconButton(
+                        tooltip: 'Edit test data',
+                        onPressed: editTestData,
+                        icon: testDataIcon,
+                      ),
+                    IconButton(
+                      tooltip: 'Builder help',
+                      onPressed: () {
+                        if (trayOpen) _dismissTray();
+                        showGamePackBuilderHelp(context, _section);
+                      },
+                      icon: const Icon(LucideIcons.circleHelp, size: 19),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                ),
+                body: _workspaceLayout(
+                  showDock: showDock,
+                  child: Column(
+                    children: [
+                      if (_assigning)
+                        const LinearProgressIndicator()
+                      else
+                        const Divider(height: 1),
+                      if (_saveError case final message?)
+                        Material(
+                          color: colors.errorContainer,
+                          child: ListTile(
+                            leading: Icon(
+                              LucideIcons.circleAlert,
+                              color: colors.onErrorContainer,
+                            ),
+                            title: Text(
+                              message,
+                              style: TextStyle(color: colors.onErrorContainer),
+                            ),
+                            trailing: TextButton(
+                              onPressed: _saving ? null : _flushSave,
+                              child: Text(
+                                'Retry',
+                                style: TextStyle(
+                                  color: colors.onErrorContainer,
+                                ),
+                              ),
+                            ),
                           ),
                         ),
-                      ),
-                    Expanded(
-                      child: IgnorePointer(
-                        ignoring: _busy,
+                      Expanded(
                         child: Row(
                           children: [
                             SizedBox(
@@ -853,7 +1118,15 @@ class _GamePackWorkspacePageState extends ConsumerState<GamePackWorkspacePage> {
                                                         context,
                                                         section,
                                                         wide: wide,
+                                                        formsLocked:
+                                                            formsLocked,
                                                         fixture: fixture,
+                                                        event: activeEvent,
+                                                        eventLabel: eventLabel,
+                                                        assignedHere:
+                                                            assignedHere,
+                                                        eventHasData:
+                                                            eventHasData,
                                                       ),
                                                     ),
                                               ),
@@ -869,19 +1142,19 @@ class _GamePackWorkspacePageState extends ConsumerState<GamePackWorkspacePage> {
                           ],
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ),
-          );
-        },
+            );
+          },
+        ),
       ),
     );
   }
 }
 
-String? _packNameError(String? name) {
+String? validateGamePackName(String? name) {
   try {
     validateGamePackLabel(name ?? '');
     return null;
@@ -890,7 +1163,7 @@ String? _packNameError(String? name) {
   }
 }
 
-String? _packSeasonError(String? value) {
+String? validateGamePackSeason(String? value) {
   final input = value?.trim() ?? '';
   if (input.isEmpty) return null;
   final season = int.tryParse(input);
@@ -940,14 +1213,14 @@ class _PackDetailsModalState extends State<_PackDetailsModal> {
             initialValue: _name,
             decoration: const InputDecoration(labelText: 'Pack name'),
             textInputAction: TextInputAction.next,
-            validator: _packNameError,
+            validator: validateGamePackName,
             onChanged: (value) => _name = value,
           ),
           TextFormField(
             initialValue: _season,
             decoration: const InputDecoration(labelText: 'Season'),
             keyboardType: TextInputType.number,
-            validator: _packSeasonError,
+            validator: validateGamePackSeason,
             onChanged: (value) => _season = value,
             onFieldSubmitted: (_) => _apply(),
           ),

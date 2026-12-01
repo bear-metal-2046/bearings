@@ -46,20 +46,20 @@ const _permissionLabels = <String, (String, String, String)>{
     'Manage GamePacks',
     'Create, edit, duplicate, delete, and assign GamePacks.',
   ),
-  gamePackObservationReadPermission: (
+  gamePackReportReadPermission: (
     'GamePacks',
-    'View GamePack submissions',
-    'Read collected observations and their calculated results.',
+    'View scouting reports',
+    'Read collected scouting reports and their calculated results.',
   ),
   gamePackSubmitPermission: (
     'GamePacks',
-    'Submit GamePack observations',
-    'Collect and upload match observations from assigned GamePack forms.',
+    'Submit scouting reports',
+    'Collect and upload scouting reports from assigned GamePack forms.',
   ),
   gamePackCorrectPermission: (
     'GamePacks',
-    'Correct GamePack observations',
-    'Append a correction or retraction to an existing observation.',
+    'Correct scouting reports',
+    'Append a correction or retraction to an existing scouting report.',
   ),
   'scouting.scout.read': (
     'Scouting',
@@ -138,10 +138,8 @@ class PermissionChecker {
   bool hasAnyPermission(Iterable<String> values) => values.any(hasPermission);
   bool hasAllPermissions(Iterable<String> values) =>
       values.every(hasPermission);
-  bool get canReadGamePackAnalysis => hasAllPermissions([
-    gamePackReadPermission,
-    gamePackObservationReadPermission,
-  ]);
+  bool get canReadGamePackAnalysis =>
+      hasAllPermissions([gamePackReadPermission, gamePackReportReadPermission]);
   bool get canOpenUsersAndRoles => hasAnyPermission([
     PermissionKey.usersRead,
     PermissionKey.rolesRead,

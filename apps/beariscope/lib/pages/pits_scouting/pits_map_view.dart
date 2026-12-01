@@ -145,7 +145,7 @@ class _MapCanvas extends StatelessWidget {
         width: geometry.size.x,
         height: geometry.size.y,
         teamNumber: teamNum,
-        scouted: teamNum != null && (scoutedTeams?.contains(teamNum) ?? true),
+        scouted: teamNum != null && (scoutedTeams?.contains(teamNum) ?? false),
         onTap: teamNum != null && onTeamTap != null
             ? () => onTeamTap!(teamNum, teamNames[teamNum] ?? '')
             : null,

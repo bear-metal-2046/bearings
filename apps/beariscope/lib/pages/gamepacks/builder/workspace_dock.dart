@@ -7,7 +7,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:motor/motor.dart';
 
 import 'package:ui/ui.dart';
-import 'package:ui/widgets/bearings_navigation_motion.dart';
 
 enum GamePackDockTab {
   forms('Forms', LucideIcons.clipboardList, true),

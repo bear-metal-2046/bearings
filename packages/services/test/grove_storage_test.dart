@@ -145,8 +145,8 @@ void main() {
 
       final first = _container('device-a');
       final grove = first.read(bearingsGroveProvider);
-      final report = GamePackObservation(
-        id: 'cached-observation',
+      final report = GamePackReport(
+        id: 'cached-report',
         gamePack: const EntityRef('pack'),
         event: const EntityRef('2026test'),
         capturedAt: DateTime.utc(2026),
@@ -165,7 +165,7 @@ void main() {
       final restored = reopened.read(bearingsGroveProvider);
       addTearDown(restored.close);
       final result = await restored
-          .query<GamePackObservation>()
+          .query<GamePackReport>()
           .byId(report.id)
           .result();
       expect(result.offline, isTrue);
@@ -178,10 +178,47 @@ void main() {
       final isolated = other.read(bearingsGroveProvider);
       addTearDown(isolated.close);
       expect(await isolated.pendingMutationCount, 0);
-      expect(
-        (await isolated.query<GamePackObservation>().result()).items,
-        isEmpty,
+      expect((await isolated.query<GamePackReport>().result()).items, isEmpty);
+    },
+  );
+
+  test(
+    'corrupt Hive entry recovers cleanly and clearQuerySnapshots stays scoped',
+    () async {
+      final directory = await Directory.systemTemp.createTemp('grove-corrupt');
+      addTearDown(() async {
+        await Hive.close();
+        await directory.delete(recursive: true);
+      });
+      Hive.init(directory.path);
+      await initializeGroveStorage();
+
+      final a = _container('user-a');
+      addTearDown(a.dispose);
+      final groveA = a.read(bearingsGroveProvider);
+      addTearDown(groveA.close);
+      final b = _container('user-b');
+      addTearDown(b.dispose);
+      final groveB = b.read(bearingsGroveProvider);
+      addTearDown(groveB.close);
+
+      final snap = QuerySnapshot([], revision: 1).toJson();
+      await groveA.cache.write('query:one', snap);
+      await groveB.cache.write('query:one', snap);
+      await groveA.cache.clearQuerySnapshots();
+      expect(await groveA.cache.read('query:one'), isNull);
+      expect(await groveB.cache.read('query:one'), snap);
+
+      final box = Hive.box<String>('grove_v2');
+      await box.put(
+        jsonEncode([
+          'https://bearings-honeycomb.westus2.cloudapp.azure.com/api',
+          'user-a',
+          'query:corrupt',
+        ]),
+        '{not valid json',
       );
+      expect(await groveA.cache.read('query:corrupt'), isNull);
     },
   );
 }
