@@ -133,7 +133,7 @@ class FrcColorsClient {
   static String? _normalizeHex(Object? value) {
     if (value is! String) return null;
     final trimmed = value.trim();
-    final bare = trimmed.replaceFirst(RegExp(r'^#'), '');
+    final bare = trimmed.replaceFirst(RegExp('^#'), '');
     if (!RegExp(r'^(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$').hasMatch(bare)) {
       return null;
     }

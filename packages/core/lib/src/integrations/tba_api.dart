@@ -556,8 +556,7 @@ abstract final class TbaApi {
     if (team.colors case final colors?)
       'colors': {
         'primaryHex': colors.primaryHex,
-        if (colors.secondaryHex case final secondary?)
-          'secondaryHex': secondary,
+        'secondaryHex': ?colors.secondaryHex,
         'verified': colors.verified,
       },
   };

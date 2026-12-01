@@ -18,10 +18,9 @@ class TbaImporter {
     required this._store,
     required this._apiKey,
     http.Client? client,
-    FrcColorsClient? frcColors,
+    this._frcColors,
     DateTime Function()? now,
   }) : _client = client ?? http.Client(),
-       _frcColors = frcColors,
        _now = now ?? DateTime.now {
     _db
       ..execute('''
