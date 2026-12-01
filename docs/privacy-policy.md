@@ -35,7 +35,7 @@ The App retrieves publicly available FRC competition data from third-party APIs:
 * **The Blue Alliance** (thebluealliance.com) - Match schedules and team rosters.
 * **FRC Nexus** (frc.nexus) - Event pit and queuing information.
 
-This third-party data is cached locally on your device for offline use and is not permanently stored on our servers.
+This public third-party competition data is synced to our backend and cached locally on your device for offline use.
 
 ---
 

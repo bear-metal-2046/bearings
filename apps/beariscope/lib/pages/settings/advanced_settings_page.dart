@@ -2,11 +2,12 @@ import 'dart:async';
 
 import 'package:beariscope/providers/current_event_provider.dart';
 import 'package:beariscope/providers/tba_preferences_provider.dart';
-import 'package:beariscope/widgets/settings_group.dart';
+import 'package:ui/widgets/bearings_setting_group.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:services/providers/connectivity_provider.dart';
+import 'package:services/providers/grove_provider.dart';
 
 class AdvancedSettingsPage extends ConsumerStatefulWidget {
   const AdvancedSettingsPage({super.key});
@@ -21,6 +22,7 @@ class _AdvancedSettingsPageState extends ConsumerState<AdvancedSettingsPage> {
       TextEditingController();
   final TextEditingController _customEventKeyController =
       TextEditingController();
+  bool _clearingGroveCache = false;
 
   @override
   void dispose() {
@@ -34,13 +36,19 @@ class _AdvancedSettingsPageState extends ConsumerState<AdvancedSettingsPage> {
     if (trimmed.isEmpty) {
       return 'Enter a custom endpoint URL.';
     }
-
-    final parsed = Uri.tryParse(trimmed);
-    if (parsed == null || !parsed.hasScheme || parsed.host.isEmpty) {
-      return 'Enter a valid absolute URL, like https://example.com.';
+    if (!isValidCustomHoneycombUrl(trimmed)) {
+      return 'Enter a valid http/https origin, like https://example.com.';
     }
-
     return null;
+  }
+
+  Future<void> _saveCustomEventKey() async {
+    final value = _customEventKeyController.text.trim();
+    if (value.isEmpty) return;
+    await ref.read(currentEventProvider.notifier).setEventKey(value);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text('Event key set to $value')));
   }
 
   void _syncCustomUrlController(HoneycombEndpointSelection selection) {
@@ -62,6 +70,21 @@ class _AdvancedSettingsPageState extends ConsumerState<AdvancedSettingsPage> {
     );
   }
 
+  Future<void> _clearGroveCache() async {
+    setState(() => _clearingGroveCache = true);
+    var message = 'Grove cache cleared.';
+    try {
+      await ref.read(bearingsGroveProvider).cache.clearQuerySnapshots();
+    } catch (error) {
+      debugPrint('Could not clear the Grove cache: $error');
+      message = 'Could not clear the Grove cache.';
+    }
+    if (!mounted) return;
+    setState(() => _clearingGroveCache = false);
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
   @override
   Widget build(BuildContext context) {
     final useBetaTbaWebsite = ref.watch(useBetaTbaWebsiteProvider);
@@ -75,7 +98,7 @@ class _AdvancedSettingsPageState extends ConsumerState<AdvancedSettingsPage> {
       body: ListView(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         children: [
-          SettingsGroup(
+          BearingsSettingGroup(
             title: 'External Links',
             children: [
               SwitchListTile(
@@ -92,35 +115,40 @@ class _AdvancedSettingsPageState extends ConsumerState<AdvancedSettingsPage> {
             ],
           ),
           const SizedBox(height: 16),
-          SettingsGroup(
+          BearingsSettingGroup(
             title: 'Custom Event',
             children: [
               Padding(
                 padding: const EdgeInsets.all(16),
-                child: TextField(
-                  controller: _customEventKeyController,
-                  keyboardType: TextInputType.text,
-                  textInputAction: TextInputAction.done,
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  decoration: InputDecoration(
-                    icon: const Icon(LucideIcons.calendar),
-                    labelText: 'Custom event key',
-                    border: const OutlineInputBorder(),
-                  ),
-                  onChanged: (value) {
-                    unawaited(
-                      ref
-                          .read(currentEventProvider.notifier)
-                          .setEventKey(value),
-                    );
-                  },
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _customEventKeyController,
+                        keyboardType: TextInputType.text,
+                        textInputAction: TextInputAction.done,
+                        autocorrect: false,
+                        enableSuggestions: false,
+                        decoration: const InputDecoration(
+                          icon: Icon(LucideIcons.calendar),
+                          labelText: 'Custom event key',
+                          border: OutlineInputBorder(),
+                        ),
+                        onSubmitted: (_) => unawaited(_saveCustomEventKey()),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    FilledButton.tonal(
+                      onPressed: () => unawaited(_saveCustomEventKey()),
+                      child: const Text('Apply'),
+                    ),
+                  ],
                 ),
               ),
             ],
           ),
           const SizedBox(height: 16),
-          SettingsGroup(
+          BearingsSettingGroup(
             title: 'Server Connection',
             children: [
               RadioListTile<HoneycombEndpointMode>(
@@ -132,19 +160,6 @@ class _AdvancedSettingsPageState extends ConsumerState<AdvancedSettingsPage> {
                   ref
                       .read(honeycombEndpointPreferenceProvider.notifier)
                       .setAzure(),
-                ),
-              ),
-              RadioListTile<HoneycombEndpointMode>(
-                value: HoneycombEndpointMode.cloudflare,
-                groupValue: endpointSelection.mode,
-                title: const Text('Proxy'),
-                subtitle: const Text(
-                  'Proxy the server through Cloudflare, useful if Azure is blocked',
-                ),
-                onChanged: (_) => unawaited(
-                  ref
-                      .read(honeycombEndpointPreferenceProvider.notifier)
-                      .setCloudflare(),
                 ),
               ),
               RadioListTile<HoneycombEndpointMode>(
@@ -186,6 +201,20 @@ class _AdvancedSettingsPageState extends ConsumerState<AdvancedSettingsPage> {
                     },
                   ),
                 ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          BearingsSettingGroup(
+            title: 'Local Data',
+            children: [
+              ListTile(
+                leading: const Icon(LucideIcons.trash2),
+                title: const Text('Clear Grove cache'),
+                subtitle: const Text(
+                  'Remove downloaded data from this device. Drafts and pending edits are kept.',
+                ),
+                onTap: _clearingGroveCache ? null : _clearGroveCache,
+              ),
             ],
           ),
         ],

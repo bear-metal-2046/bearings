@@ -1,5 +1,6 @@
 import 'dart:ui' show ViewFocusEvent, ViewFocusState;
 
+import 'package:services/providers/grove_provider.dart';
 import 'package:beariscope/pages/auth/post_sign_in_onboarding_page.dart';
 import 'package:beariscope/pages/auth/sign_up_flow_page.dart';
 import 'package:beariscope/pages/auth/splash_screen.dart';
@@ -7,6 +8,14 @@ import 'package:beariscope/pages/auth/welcome_page.dart';
 import 'package:beariscope/pages/device_provisioning/device_provisioning_page.dart';
 import 'package:beariscope/pages/export/export_page.dart';
 import 'package:beariscope/pages/main_view.dart';
+import 'package:beariscope/pages/gamepacks/builder/workspace_page.dart';
+import 'package:beariscope/pages/gamepacks/gamepacks_page.dart';
+import 'package:core/core.dart'
+    show
+        gamePackManagePermission,
+        gamePackReadPermission,
+        gamePackReportReadPermission,
+        gamePackSubmitPermission;
 import 'package:beariscope/pages/match_lookup/match_lookup_page.dart';
 import 'package:beariscope/pages/picklists/picklist_editor_page.dart';
 import 'package:beariscope/pages/picklists/picklists_create_page.dart';
@@ -17,14 +26,13 @@ import 'package:beariscope/pages/settings/about_settings_page.dart';
 import 'package:beariscope/pages/settings/account_settings_page.dart';
 import 'package:beariscope/pages/settings/advanced_settings_page.dart';
 import 'package:beariscope/pages/settings/appearance_settings_page.dart';
-import 'package:beariscope/pages/settings/notifications_settings_page.dart';
+import 'package:beariscope/pages/settings/practice_settings_page.dart';
 import 'package:beariscope/pages/settings/scout_selection_page.dart';
 import 'package:beariscope/pages/settings/settings_page.dart';
 import 'package:beariscope/pages/settings/team_role_settings_page.dart';
 import 'package:beariscope/pages/team_lookup/team_lookup_page.dart';
 import 'package:beariscope/pages/up_next/match_preview_page.dart';
 import 'package:beariscope/pages/up_next/up_next_page.dart';
-import 'package:beariscope/pages/utilities/utilities_page.dart';
 import 'package:beariscope/pages/flash_cards/flash_cards_page.dart';
 import 'package:beariscope/pages/flash_cards/sharing/flash_card_deep_link.dart';
 import 'package:beariscope/pages/flash_cards/study/flash_card_study_page.dart';
@@ -41,7 +49,6 @@ import 'package:beariscope/utils/platform_utils_stub.dart'
 import 'package:beariscope/utils/hive_storage.dart';
 import 'package:beariscope/utils/window_size_stub.dart'
     if (dart.library.io) 'package:window_size/window_size.dart';
-import 'package:beariscope/widgets/beariscope_modal.dart';
 import 'package:core/providers/device_info_provider.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -49,7 +56,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:hive_ce_flutter/adapters.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:services/providers/auth_provider.dart';
@@ -65,8 +71,7 @@ Future<void> main() async {
   setUrlStrategy(PathUrlStrategy());
 
   await initializeHiveStorage();
-  await Hive.openBox('api_cache');
-  await Hive.openBox<String>('scouting_data');
+  await initializeGroveStorage();
 
   if (PlatformUtils.isDesktop()) {
     setWindowMinSize(const Size(400, 600));
@@ -108,6 +113,7 @@ Future<void> main() async {
 class RouterRefreshNotifier extends ChangeNotifier {
   RouterRefreshNotifier(this.ref) {
     ref.listen(appPhaseProvider, (_, _) => notifyListeners());
+    ref.listen(permissionCheckerProvider, (_, _) => notifyListeners());
   }
 
   final Ref ref;
@@ -117,7 +123,10 @@ final routerProvider = Provider<GoRouter>((ref) {
   final refreshNotifier = RouterRefreshNotifier(ref);
   final deckLink = FlashCardDeepLink();
 
-  return GoRouter(
+  final rootNavigatorKey = GlobalKey<NavigatorState>();
+
+  final router = GoRouter(
+    navigatorKey: rootNavigatorKey,
     initialLocation: '/splash',
     refreshListenable: refreshNotifier,
     routes: [
@@ -140,6 +149,34 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (_, _, child) => MainView(child: child),
         routes: [
           GoRoute(
+            path: '/gamepacks',
+            redirect: (_, state) =>
+                ref
+                        .read(permissionCheckerProvider)
+                        ?.hasPermission(gamePackReadPermission) ==
+                    true
+                ? null
+                : '/up_next',
+            pageBuilder: (_, _) =>
+                const NoTransitionPage(child: GamePacksPage()),
+            routes: [
+              GoRoute(
+                path: ':packId',
+                parentNavigatorKey: rootNavigatorKey,
+                redirect: (_, state) =>
+                    ref
+                            .read(permissionCheckerProvider)
+                            ?.hasPermission(gamePackManagePermission) ==
+                        true
+                    ? null
+                    : '/gamepacks',
+                builder: (_, state) => GamePackWorkspacePage(
+                  gamePackId: state.pathParameters['packId']!,
+                ),
+              ),
+            ],
+          ),
+          GoRoute(
             path: '/up_next',
             pageBuilder: (_, _) => const NoTransitionPage(child: UpNextPage()),
             routes: [
@@ -147,7 +184,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                 path: ':matchKey',
                 builder: (context, state) {
                   final matchKey = state.pathParameters['matchKey'] ?? '1';
-                  return DriveTeamMatchPreviewPage(matchKey: matchKey);
+                  return MatchPreviewPage(matchKey: matchKey);
                 },
               ),
             ],
@@ -164,6 +201,11 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: '/export',
+            redirect: (_, _) =>
+                ref.read(permissionCheckerProvider)?.canReadGamePackAnalysis ==
+                    true
+                ? null
+                : '/up_next',
             pageBuilder: (_, _) => const NoTransitionPage(child: ExportPage()),
           ),
           GoRoute(
@@ -185,18 +227,30 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: '/scout_audit',
+            redirect: (_, _) =>
+                ref.read(permissionCheckerProvider)?.canReadGamePackAnalysis ==
+                    true
+                ? null
+                : '/up_next',
             pageBuilder: (_, _) =>
                 const NoTransitionPage(child: ScoutAuditPage()),
           ),
           GoRoute(
             path: '/pits_scouting',
+            redirect: (_, _) {
+              final permissions = ref.read(permissionCheckerProvider);
+              final canOpen =
+                  permissions?.hasPermission(gamePackReadPermission) == true &&
+                  (permissions?.hasPermission(gamePackSubmitPermission) ==
+                          true ||
+                      permissions?.hasPermission(
+                            gamePackReportReadPermission,
+                          ) ==
+                          true);
+              return canOpen ? null : '/up_next';
+            },
             pageBuilder: (_, _) =>
                 const NoTransitionPage(child: PitsScoutingHomePage()),
-          ),
-          GoRoute(
-            path: '/utilities',
-            pageBuilder: (_, _) =>
-                const NoTransitionPage(child: UtilitiesPage()),
           ),
           GoRoute(
             path: '/flash_cards',
@@ -257,10 +311,6 @@ final routerProvider = Provider<GoRouter>((ref) {
             builder: (_, _) => const AccountSettingsPage(),
           ),
           GoRoute(
-            path: 'notifications',
-            builder: (_, _) => const NotificationsSettingsPage(),
-          ),
-          GoRoute(
             path: 'appearance',
             builder: (_, _) => const AppearanceSettingsPage(),
           ),
@@ -276,6 +326,11 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: 'roles',
             builder: (_, _) => const TeamRoleSettingsPage(),
           ),
+          GoRoute(
+            path: 'practice',
+            builder: (_, _) => const PracticeSettingsPage(),
+          ),
+          GoRoute(path: 'gamepacks', redirect: (_, _) => '/gamepacks'),
           GoRoute(path: 'about', builder: (_, _) => const AboutSettingsPage()),
           GoRoute(
             path: 'licenses',
@@ -338,26 +393,22 @@ final routerProvider = Provider<GoRouter>((ref) {
       final isRoleManagementRoute = location == '/settings/roles';
       final isScoutManagementRoute = location == '/settings/user_selection';
       final isDeviceProvisioningRoute = location == '/device_provisioning';
-      final isPicklistRoute = location.startsWith('/picklists');
       final needsPermissions =
           isRoleManagementRoute ||
           isScoutManagementRoute ||
-          isDeviceProvisioningRoute ||
-          isPicklistRoute;
+          isDeviceProvisioningRoute;
 
       if (needsPermissions) {
-        final authMe = ref.read(authMeProvider);
+        final access = ref.read(groveAccessProvider);
 
-        if (authMe.isLoading) {
+        if (access.asData?.value?.complete != true) {
           return null;
         }
 
         final checker = ref.read(permissionCheckerProvider);
 
         if (isRoleManagementRoute) {
-          final canManageRoles =
-              checker?.hasPermission(PermissionKey.usersRolesManage) ?? false;
-          if (!canManageRoles) return '/settings';
+          if (checker?.canOpenUsersAndRoles != true) return '/settings';
         }
 
         if (isScoutManagementRoute) {
@@ -375,12 +426,6 @@ final routerProvider = Provider<GoRouter>((ref) {
               checker?.hasPermission(PermissionKey.deviceProvision) ?? false;
           if (!canProvision) return '/up_next';
         }
-
-        if (isPicklistRoute) {
-          final canReadPicklists =
-              checker?.hasPermission(PermissionKey.picklistsRead) ?? false;
-          if (!canReadPicklists) return '/up_next';
-        }
       }
 
       // 3. If ready and still on a phase-based route, go to main
@@ -394,6 +439,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       return null;
     },
   );
+  ref.onDispose(() {
+    refreshNotifier.dispose();
+    router.dispose();
+  });
+  return router;
 });
 
 class _FlashCardDeckImportLink extends StatefulWidget {
@@ -415,7 +465,7 @@ class _FlashCardDeckImportLinkState extends State<_FlashCardDeckImportLink> {
 
   Future<void> _showImport() async {
     if (!mounted) return;
-    final deck = await BeariscopeModal.show<FlashCardDeckDefinition>(
+    final deck = await BearingsModal.show<FlashCardDeckDefinition>(
       context,
       builder: (_) => FlashCardDeckImportPage(
         asSheet: true,
@@ -444,11 +494,10 @@ class _BeariscopeState extends ConsumerState<Beariscope>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      // Initialize endpoint preference from SharedPreferences
-      ref.read(honeycombEndpointPreferenceProvider.notifier).initialize();
-      // Boot the app explicitly from splash before any route transitions.
-      ref.read(appBootProvider.notifier).start();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await ref.read(honeycombEndpointPreferenceProvider.notifier).initialize();
+      if (!mounted) return;
+      await ref.read(appBootProvider.notifier).start();
     });
   }
 
@@ -477,6 +526,7 @@ class _BeariscopeState extends ConsumerState<Beariscope>
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(honeycombSessionProvider);
     final router = ref.watch(routerProvider);
     final themeMode = ref.watch(themeModeProvider);
     final colorSchemes = ref.watch(appColorSchemesProvider);
@@ -521,7 +571,6 @@ ThemeData _createTheme(ColorScheme colorScheme) {
     iconButtonTheme: IconButtonThemeData(
       style: IconButton.styleFrom(iconSize: 20),
     ),
-    popupMenuTheme: const PopupMenuThemeData(iconSize: 22),
     iconTheme: IconThemeData(
       weight: 600,
       size: 22,

@@ -9,6 +9,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:bearimetric/services/device_auth_service.dart';
 import 'package:services/providers/device_credentials_provider.dart';
+import 'package:ui/widgets/bearings_spinner.dart';
 
 bool get _scannerSupported =>
     kIsWeb || Platform.isAndroid || Platform.isIOS || Platform.isMacOS;
@@ -23,6 +24,7 @@ class ProvisioningPage extends ConsumerStatefulWidget {
 class _ProvisioningPageState extends ConsumerState<ProvisioningPage> {
   bool _provisioning = false;
   String? _error;
+  DateTime? _lastInvalidScan;
   late final MobileScannerController _scannerController;
   Future<void>? _scannerCleanup;
 
@@ -62,7 +64,12 @@ class _ProvisioningPageState extends ConsumerState<ProvisioningPage> {
       final json = decodeProvisioningPayload(raw);
       credentials = DeviceCredentials.fromJson(json);
     } catch (_) {
-      if (mounted) {
+      final now = DateTime.now();
+      final debounced =
+          _lastInvalidScan != null &&
+          now.difference(_lastInvalidScan!) < const Duration(seconds: 2);
+      if (mounted && (!debounced || _error == null)) {
+        _lastInvalidScan = now;
         setState(
           () =>
               _error = 'Invalid Code — not a Bearimetric provisioning payload.',
@@ -221,7 +228,7 @@ class _ProvisioningPageState extends ConsumerState<ProvisioningPage> {
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              CircularProgressIndicator(),
+                              BearingsSpinner(),
                               SizedBox(height: 16),
                               Text('Provisioning device…'),
                             ],
@@ -308,7 +315,7 @@ class _ProvisioningPageState extends ConsumerState<ProvisioningPage> {
                 ),
             if (_provisioning) ...[
               const SizedBox(height: 24),
-              const Center(child: CircularProgressIndicator()),
+              const Center(child: BearingsSpinner()),
               const SizedBox(height: 8),
               const Center(child: Text('Provisioning device…')),
             ],

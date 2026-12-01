@@ -1,4 +1,7 @@
-import 'package:beariscope/widgets/settings_group.dart';
+import 'package:core/core.dart'
+    show gamePackReadPermission, gamePackManagePermission;
+
+import 'package:ui/widgets/bearings_setting_group.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -21,9 +24,17 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         false;
     final canEditScouts =
         permissionChecker?.hasPermission(PermissionKey.scoutsManage) ?? false;
-    final canManageUsersRoles =
-        permissionChecker?.hasPermission(PermissionKey.usersRolesManage) ??
-        false;
+    final canOpenUsersAndRoles =
+        permissionChecker?.canOpenUsersAndRoles ?? false;
+
+    final canManagePractice =
+        permissionChecker?.hasPermission(gamePackReadPermission) == true &&
+        permissionChecker?.hasPermission(gamePackManagePermission) == true;
+    final showTeamSettings =
+        canViewScouts ||
+        canEditScouts ||
+        canOpenUsersAndRoles ||
+        canManagePractice;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
@@ -31,7 +42,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.symmetric(horizontal: 16),
         children: [
-          SettingsGroup(
+          BearingsSettingGroup(
             title: 'General',
             children: [
               ListTile(
@@ -57,10 +68,17 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
           const SizedBox(height: 16),
 
-          if (canViewScouts || canEditScouts || canManageUsersRoles)
-            SettingsGroup(
+          if (showTeamSettings)
+            BearingsSettingGroup(
               title: 'Team',
               children: [
+                if (canManagePractice)
+                  ListTile(
+                    leading: const Icon(LucideIcons.flaskConical),
+                    title: const Text('Bearimetric Practice'),
+                    subtitle: const Text('Practice event and GamePack'),
+                    onTap: () => context.push('/settings/practice'),
+                  ),
                 if (canViewScouts || canEditScouts)
                   ListTile(
                     leading: const Icon(LucideIcons.userPen),
@@ -70,21 +88,22 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     ),
                     onTap: () => context.push('/settings/user_selection'),
                   ),
-                if (canManageUsersRoles)
+                if (canOpenUsersAndRoles)
                   ListTile(
                     leading: const Icon(LucideIcons.users),
-                    title: const Text('Beariscope Users, Roles'),
-                    subtitle: const Text('Edit Roles, Permissions, Users'),
+                    title: const Text('Users & Roles'),
+                    subtitle: const Text(
+                      'User profiles, role assignments, and permissions',
+                    ),
                     onTap: () => context.push('/settings/roles'),
                   ),
               ],
             ),
 
-          if (canViewScouts || canEditScouts || canManageUsersRoles)
-            const SizedBox(height: 16),
+          if (showTeamSettings) const SizedBox(height: 16),
 
           // About Section
-          SettingsGroup(
+          BearingsSettingGroup(
             title: 'About',
             children: [
               ListTile(

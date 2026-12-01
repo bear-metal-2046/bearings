@@ -1,16 +1,19 @@
-import 'package:beariscope/widgets/beariscope_alert_dialog.dart';
-import 'package:beariscope/widgets/beariscope_modal.dart';
-import 'package:beariscope/utils/platform_utils_stub.dart'
-    if (dart.library.io) 'package:beariscope/utils/platform_utils.dart';
-import 'package:beariscope/widgets/beariscope_card.dart';
-import 'package:beariscope/widgets/beariscope_search_bar.dart';
-import 'package:beariscope/widgets/beariscope_status_view.dart';
+import 'package:beariscope/widgets/grove_load_message.dart';
+import 'package:core/core.dart';
+import 'package:grove/grove.dart';
+import 'package:services/providers/grove_provider.dart';
+import 'package:services/providers/permissions_provider.dart';
+import 'package:ui/widgets/bearings_alert_dialog.dart';
+import 'package:ui/widgets/bearings_modal.dart';
+import 'package:ui/widgets/bearings_card.dart';
+import 'package:ui/widgets/bearings_scaffold.dart';
+import 'package:ui/widgets/bearings_status_view.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:services/providers/api_provider.dart';
 import 'package:services/providers/rbac_management_provider.dart';
+import 'package:ui/widgets/bearings_spinner.dart';
 
 enum _RoleEditorAction { duplicate }
 
@@ -22,38 +25,19 @@ class TeamRoleSettingsPage extends ConsumerStatefulWidget {
       _TeamRoleSettingsPageState();
 }
 
-class _TeamRoleSettingsPageState extends ConsumerState<TeamRoleSettingsPage>
-    with SingleTickerProviderStateMixin {
-  int _selectedTab = 0;
-  late final TabController _tabController;
+class _TeamRoleSettingsPageState extends ConsumerState<TeamRoleSettingsPage> {
   final FocusNode _pageFocusNode = FocusNode();
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
   String _searchQuery = '';
-  List<ManagedRole>? _optimisticRoles;
-  List<ManagedUser>? _optimisticUsers;
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(
-      length: 2,
-      vsync: this,
-      initialIndex: _selectedTab,
-    )..addListener(_handleTabChanged);
     _searchController.addListener(_handleSearchChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _pageFocusNode.requestFocus();
     });
-  }
-
-  void _handleTabChanged() {
-    final nextIndex = _tabController.index;
-    if (nextIndex == _selectedTab || !mounted) {
-      return;
-    }
-
-    setState(() => _selectedTab = nextIndex);
   }
 
   void _handleSearchChanged() {
@@ -72,8 +56,6 @@ class _TeamRoleSettingsPageState extends ConsumerState<TeamRoleSettingsPage>
 
   @override
   void dispose() {
-    _tabController.removeListener(_handleTabChanged);
-    _tabController.dispose();
     _searchController.removeListener(_handleSearchChanged);
     _searchController.dispose();
     _searchFocusNode.dispose();
@@ -105,38 +87,9 @@ class _TeamRoleSettingsPageState extends ConsumerState<TeamRoleSettingsPage>
     return true;
   }
 
-  Future<void> _refreshRbacData() async {
-    final client = ref.read(honeycombClientProvider);
-    client.invalidateCache('/rbac/roles');
-    client.invalidateCache('/rbac/users');
-    client.invalidateCache('/rbac/metadata');
-
-    ref.invalidate(rbacRolesProvider);
-    ref.invalidate(rbacUsersProvider);
-    ref.invalidate(rbacMetadataProvider);
-
-    try {
-      await Future.wait([
-        ref.read(rbacRolesProvider.future),
-        ref.read(rbacUsersProvider.future),
-        ref.read(rbacMetadataProvider.future),
-      ]);
-
-      if (mounted) {
-        setState(() {
-          _optimisticRoles = null;
-          _optimisticUsers = null;
-        });
-      }
-    } catch (_) {
-      // Keep current optimistic/cached state visible if refresh fails.
-    }
-  }
-
   Future<void> _showRoleDialog({
-    ManagedRole? role,
-    required List<RbacPermissionMetadata> permissions,
-    required List<ManagedRole> currentRoles,
+    GroveRole? role,
+    required List<PermissionMetadata> permissions,
     bool duplicate = false,
     int assignedUsers = 0,
   }) async {
@@ -159,7 +112,7 @@ class _TeamRoleSettingsPageState extends ConsumerState<TeamRoleSettingsPage>
     var deleting = false;
 
     Future<_RoleEditorAction?> showDialogBody() async {
-      return BeariscopeModal.show<_RoleEditorAction>(
+      return BearingsModal.show<_RoleEditorAction>(
         context,
         useRootNavigator: true,
         builder: (dialogContext) {
@@ -194,31 +147,6 @@ class _TeamRoleSettingsPageState extends ConsumerState<TeamRoleSettingsPage>
                 final messenger = ScaffoldMessenger.of(context);
 
                 final permissionList = selectedPermissions.toList()..sort();
-                final previousRoles = List<ManagedRole>.from(
-                  _optimisticRoles ?? currentRoles,
-                );
-
-                final nextRole = ManagedRole(
-                  id: currentId,
-                  name: currentName,
-                  description: currentDescription.isEmpty
-                      ? null
-                      : currentDescription,
-                  permissions: permissionList,
-                );
-
-                final nextRoles = isEdit
-                    ? previousRoles
-                          .map(
-                            (entry) => entry.id == currentId ? nextRole : entry,
-                          )
-                          .toList()
-                    : <ManagedRole>[...previousRoles, nextRole];
-
-                setState(() {
-                  _optimisticRoles = nextRoles;
-                });
-
                 try {
                   final service = ref.read(rbacManagementServiceProvider);
                   if (isEdit) {
@@ -229,6 +157,7 @@ class _TeamRoleSettingsPageState extends ConsumerState<TeamRoleSettingsPage>
                           ? ''
                           : currentDescription,
                       permissions: permissionList,
+                      basedOn: role,
                     );
                   } else {
                     await service.createRole(
@@ -242,15 +171,11 @@ class _TeamRoleSettingsPageState extends ConsumerState<TeamRoleSettingsPage>
                   }
 
                   if (!mounted) return;
-                  await _refreshRbacData();
                   if (dialogContext.mounted) {
-                    BeariscopeModal.complete<_RoleEditorAction>(dialogContext);
+                    BearingsModal.complete<_RoleEditorAction>(dialogContext);
                   }
                 } catch (error) {
                   if (!mounted) return;
-                  setState(() {
-                    _optimisticRoles = previousRoles;
-                  });
                   messenger.showSnackBar(
                     SnackBar(content: Text('Failed to save role: $error')),
                   );
@@ -289,41 +214,54 @@ class _TeamRoleSettingsPageState extends ConsumerState<TeamRoleSettingsPage>
                     style: Theme.of(dialogContext).textTheme.titleMedium,
                   ),
                   const SizedBox(height: 8),
-                  ...permissions.map(
-                    (permission) => CheckboxListTile(
-                      value: selectedPermissions.contains(permission.key),
-                      title: Text(permission.name),
-                      subtitle: Text(permission.description),
-                      onChanged: (checked) {
-                        setDialogState(() {
-                          if (checked == true) {
-                            selectedPermissions.add(permission.key);
-                          } else {
-                            selectedPermissions.remove(permission.key);
-                          }
-                        });
-                      },
+                  for (final group
+                      in permissions
+                          .map((permission) => permission.group)
+                          .toSet()) ...[
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                      child: Text(
+                        group,
+                        style: Theme.of(dialogContext).textTheme.titleSmall,
+                      ),
                     ),
-                  ),
+                    for (final permission in permissions.where(
+                      (permission) => permission.group == group,
+                    ))
+                      CheckboxListTile(
+                        value: selectedPermissions.contains(permission.key),
+                        title: Text(permission.name),
+                        subtitle: Text(permission.description),
+                        onChanged: (checked) {
+                          setDialogState(() {
+                            if (checked == true) {
+                              selectedPermissions.add(permission.key);
+                            } else {
+                              selectedPermissions.remove(permission.key);
+                            }
+                          });
+                        },
+                      ),
+                  ],
                 ],
               );
 
-              return BeariscopeModal(
+              return BearingsModal(
                 title: titleText,
-                size: BeariscopeModalSize.tall,
+                size: BearingsModalSize.tall,
                 content: formBody,
                 actions: [
                   if (isEdit) ...[
-                    BeariscopeModalAction(
+                    BearingsModalAction(
                       label: 'Duplicate role',
                       icon: LucideIcons.copy,
                       enabled: !busy,
-                      onPressed: () => BeariscopeModal.complete(
+                      onPressed: () => BearingsModal.complete(
                         dialogContext,
                         _RoleEditorAction.duplicate,
                       ),
                     ),
-                    BeariscopeModalAction(
+                    BearingsModalAction(
                       label: assignedUsers == 0
                           ? 'Delete role'
                           : 'Delete (assigned to $assignedUsers users)',
@@ -338,7 +276,7 @@ class _TeamRoleSettingsPageState extends ConsumerState<TeamRoleSettingsPage>
                             assignedUsers,
                           );
                           if (deleted && dialogContext.mounted) {
-                            BeariscopeModal.complete<_RoleEditorAction>(
+                            BearingsModal.complete<_RoleEditorAction>(
                               dialogContext,
                             );
                           }
@@ -352,7 +290,7 @@ class _TeamRoleSettingsPageState extends ConsumerState<TeamRoleSettingsPage>
                   ],
                 ],
                 canDismiss: !busy,
-                primaryAction: BeariscopeModalPrimaryAction(
+                primaryAction: BearingsModalPrimaryAction(
                   label: 'Save',
                   icon: LucideIcons.check,
                   enabled: canSave && !deleting,
@@ -371,72 +309,49 @@ class _TeamRoleSettingsPageState extends ConsumerState<TeamRoleSettingsPage>
       await _showRoleDialog(
         role: role,
         permissions: permissions,
-        currentRoles: currentRoles,
         duplicate: true,
       );
     }
   }
 
-  Future<bool> _deleteRole(ManagedRole role, int assignedUsers) async {
+  Future<bool> _deleteRole(GroveRole role, int assignedUsers) async {
     if (assignedUsers > 0) {
-      await BeariscopeAlertDialog.show<void>(
+      await BearingsAlertDialog.show<void>(
         context: context,
         title: 'Cannot delete role',
         message:
             'This role is assigned to $assignedUsers users. Please reassign them before deleting.',
         actions: const [
-          BeariscopeAlertAction(
+          BearingsAlertAction(
             label: 'OK',
-            role: BeariscopeAlertActionRole.primary,
+            role: BearingsAlertActionRole.primary,
           ),
         ],
       );
       return false;
     }
 
-    final confirmed = await BeariscopeAlertDialog.show<bool>(
+    final confirmed = await BearingsAlertDialog.show<bool>(
       context: context,
       title: 'Delete Role',
       message: 'Delete ${role.name}?',
       actions: const [
-        BeariscopeAlertAction(label: 'Cancel', result: false),
-        BeariscopeAlertAction(
+        BearingsAlertAction(label: 'Cancel', result: false),
+        BearingsAlertAction(
           label: 'Delete',
           result: true,
-          role: BeariscopeAlertActionRole.destructive,
+          role: BearingsAlertActionRole.destructive,
         ),
       ],
     );
 
     if (confirmed != true || !mounted) return false;
 
-    final previousRoles = List<ManagedRole>.from(
-      _optimisticRoles ??
-          ref.read(rbacRolesProvider).asData?.value ??
-          const <ManagedRole>[],
-    );
-    final previousUsers = List<ManagedUser>.from(
-      _optimisticUsers ??
-          ref.read(rbacUsersProvider).asData?.value ??
-          const <ManagedUser>[],
-    );
-
     try {
-      setState(() {
-        _optimisticRoles = previousRoles
-            .where((entry) => entry.id != role.id)
-            .toList();
-      });
-
       await ref.read(rbacManagementServiceProvider).deleteRole(role.id);
-      await _refreshRbacData();
       return true;
     } catch (error) {
       if (!mounted) return false;
-      setState(() {
-        _optimisticRoles = previousRoles;
-        _optimisticUsers = previousUsers;
-      });
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text('Failed to delete role: $error')));
@@ -445,18 +360,18 @@ class _TeamRoleSettingsPageState extends ConsumerState<TeamRoleSettingsPage>
   }
 
   Future<void> _showUserDialog({
-    required ManagedUser user,
-    required List<ManagedRole> roles,
-    required List<ManagedUser> currentUsers,
+    required GroveUser user,
+    required List<GroveRole> roles,
   }) async {
     final initialName = user.name ?? '';
-    final initialRoles = <String>{...user.roles};
+    final roleIds = user.roles.map((role) => role.id).toList();
+    final initialRoles = roleIds.toSet();
 
     final nameController = TextEditingController(text: initialName);
     final selectedRoles = <String>{...initialRoles};
     var saving = false;
 
-    await BeariscopeModal.show<void>(
+    await BearingsModal.show<void>(
       context,
       useRootNavigator: true,
       builder: (dialogContext) {
@@ -466,7 +381,7 @@ class _TeamRoleSettingsPageState extends ConsumerState<TeamRoleSettingsPage>
 
             final hasChanges =
                 currentName != initialName ||
-                !_sameStringListAsSet(user.roles, selectedRoles);
+                !_sameStringListAsSet(roleIds, selectedRoles);
 
             final canSave = hasChanges;
 
@@ -475,40 +390,22 @@ class _TeamRoleSettingsPageState extends ConsumerState<TeamRoleSettingsPage>
               setDialogState(() => saving = true);
               final messenger = ScaffoldMessenger.of(context);
 
-              final previousUsers = List<ManagedUser>.from(
-                _optimisticUsers ?? currentUsers,
-              );
-              final nextUser = ManagedUser(
-                id: user.id,
-                name: currentName.isEmpty ? null : currentName,
-                avatarUrl: user.avatarUrl,
-                roles: selectedRoles.toList()..sort(),
-              );
-
-              setState(() {
-                _optimisticUsers = previousUsers
-                    .map((entry) => entry.id == user.id ? nextUser : entry)
-                    .toList();
-              });
-
               try {
                 await ref
                     .read(rbacManagementServiceProvider)
                     .updateUserRoles(
                       userId: user.id,
-                      name: currentName.isEmpty ? null : currentName,
-                      roles: selectedRoles.toList()..sort(),
+                      name: currentName == initialName ? null : currentName,
+                      roles: _sameStringListAsSet(roleIds, selectedRoles)
+                          ? null
+                          : (selectedRoles.toList()..sort()),
                     );
                 if (!mounted) return;
-                await _refreshRbacData();
                 if (dialogContext.mounted) {
-                  BeariscopeModal.complete<void>(dialogContext);
+                  BearingsModal.complete<void>(dialogContext);
                 }
               } catch (error) {
                 if (!mounted) return;
-                setState(() {
-                  _optimisticUsers = previousUsers;
-                });
                 messenger.showSnackBar(
                   SnackBar(content: Text('Failed to update user: $error')),
                 );
@@ -555,13 +452,13 @@ class _TeamRoleSettingsPageState extends ConsumerState<TeamRoleSettingsPage>
               ],
             );
 
-            return BeariscopeModal(
+            return BearingsModal(
               title: 'Edit User',
-              size: BeariscopeModalSize.tall,
+              size: BearingsModalSize.tall,
               content: formBody,
               actions: const [],
               canDismiss: !saving,
-              primaryAction: BeariscopeModalPrimaryAction(
+              primaryAction: BearingsModalPrimaryAction(
                 label: 'Save',
                 icon: LucideIcons.check,
                 enabled: canSave,
@@ -580,14 +477,15 @@ class _TeamRoleSettingsPageState extends ConsumerState<TeamRoleSettingsPage>
     required String title,
     required String subtitle,
   }) {
-    return BeariscopeStatusView(icon: icon, title: title, subtitle: subtitle);
+    return BearingsStatusView(icon: icon, title: title, subtitle: subtitle);
   }
 
-  Widget _buildSearchBar() {
-    return BeariscopeSearchBar(
+  BearingsSearch _buildSearch(String hintText) {
+    return BearingsSearch(
+      id: 'people-search',
       controller: _searchController,
       focusNode: _searchFocusNode,
-      hintText: _selectedTab == 0 ? 'Search users' : 'Search roles',
+      hintText: hintText,
     );
   }
 
@@ -610,531 +508,347 @@ class _TeamRoleSettingsPageState extends ConsumerState<TeamRoleSettingsPage>
     return KeyEventResult.handled;
   }
 
-  Widget _buildRoleFabTransition(
-    Widget fab, {
-    required bool includeBottomSpacing,
-  }) {
-    final tabAnimation = _tabController.animation;
-    final child = includeBottomSpacing
-        ? Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [fab, const SizedBox(height: 8)],
-          )
-        : fab;
-
-    if (tabAnimation == null) return child;
-
-    return AnimatedBuilder(
-      animation: tabAnimation,
-      child: child,
-      builder: (context, child) {
-        final opacity = tabAnimation.value.clamp(0.0, 1.0).toDouble();
-        return IgnorePointer(
-          ignoring: opacity < 1.0,
-          child: Align(
-            alignment: Alignment.bottomCenter,
-            heightFactor: opacity,
-            child: Opacity(opacity: opacity, child: child),
-          ),
-        );
-      },
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final metadataAsync = ref.watch(rbacMetadataProvider);
-        final rolesAsync = ref.watch(rbacRolesProvider);
-        final usersAsync = ref.watch(rbacUsersProvider);
-        final searchQuery = _searchQuery;
-        final isMobile = PlatformUtils.isMobile();
-        final searchInAppBar = !isMobile && constraints.maxWidth > 900;
-        final searchAtTop = !isMobile && !searchInAppBar;
-        final safeAreaBottom = MediaQuery.of(context).padding.bottom;
-        final listPadding = searchInAppBar
-            ? const EdgeInsets.all(16)
-            : searchAtTop
-            ? const EdgeInsets.fromLTRB(16, 72, 16, 16)
-            : EdgeInsets.fromLTRB(16, 16, 16, 128 + safeAreaBottom);
-        final newRoleFab = metadataAsync.when(
-          loading: () => null,
-          error: (_, _) => null,
-          data: (metadata) {
-            return FloatingActionButton.extended(
-              onPressed: () {
-                _showRoleDialog(
-                  permissions: metadata.permissions,
-                  currentRoles:
-                      _optimisticRoles ??
-                      rolesAsync.asData?.value ??
-                      const <ManagedRole>[],
-                );
-              },
-              icon: Icon(LucideIcons.plus),
-              label: const Text('New Role'),
-            );
-          },
-        );
+    final grove = ref.watch(bearingsGroveProvider);
+    final permissions = permissionMetadataFor(grove.registry);
+    final permissionMap = {
+      for (final permission in permissions) permission.key: permission,
+    };
+    final rolesAsync = ref
+        .watch(groveQueryProvider(grove.query<GroveRole>()))
+        .whenData((result) => result.requireAvailable());
+    final usersAsync = ref
+        .watch(groveQueryProvider(grove.query<GroveUser>()))
+        .whenData((result) => result.requireAvailable());
+    final searchQuery = _searchQuery;
+    final checker = ref.watch(permissionCheckerProvider);
+    final canCreateRole =
+        ref.watch(honeycombConnectionProvider).value ==
+            GroveConnectionState.connected &&
+        (checker?.hasPermission(PermissionKey.rolesManage) ?? false);
+    final canManageRoles = rolesAsync.value?.complete == true && canCreateRole;
+    final canManageUsers =
+        usersAsync.value?.complete == true &&
+        rolesAsync.value?.complete == true &&
+        (checker?.hasPermission(PermissionKey.usersManage) ?? false);
+    final newRoleAction = canCreateRole
+        ? BearingsAction(
+            icon: const Icon(LucideIcons.plus),
+            label: 'New Role',
+            onPressed: () => _showRoleDialog(permissions: permissions),
+          )
+        : null;
 
-        return Focus(
-          focusNode: _pageFocusNode,
-          autofocus: true,
-          onKeyEvent: (node, event) => _handleTypeToSearch(event),
-          child: Scaffold(
-            appBar: AppBar(
-              titleSpacing: 8,
-              title: const Text('Users & Roles'),
-              flexibleSpace: searchInAppBar
-                  ? BeariscopeCenteredAppBarSearch(searchBar: _buildSearchBar())
-                  : null,
-              bottom: TabBar(
-                controller: _tabController,
-                tabs: const [
-                  Tab(text: 'Users'),
-                  Tab(text: 'Roles'),
-                ],
-              ),
-              actions: const [SizedBox(width: 48)],
-            ),
-            body: Stack(
-              children: [
-                Positioned.fill(
-                  child: metadataAsync.when(
-                    loading: () =>
-                        const Center(child: CircularProgressIndicator()),
-                    error: (error, _) => BeariscopeStatusView(
-                      icon: LucideIcons.circleAlert,
-                      iconColor: Theme.of(context).colorScheme.error,
-                      title: 'RBAC metadata unavailable',
-                      subtitle: 'Failed to load metadata: $error',
-                    ),
-                    data: (metadata) {
-                      final permissionMap = {
-                        for (final permission in metadata.permissions)
-                          permission.key: permission,
-                      };
+    return Focus(
+      focusNode: _pageFocusNode,
+      autofocus: true,
+      onKeyEvent: (node, event) => _handleTypeToSearch(event),
+      child: BearingsScaffold(
+        title: const Text('Users & Roles'),
+        titleSpacing: 8,
+        content: BearingsTabs(
+          tabs: [
+            BearingsTab(
+              id: 'users',
+              label: const Text('Users'),
+              page: BearingsPage(
+                search: _buildSearch('Search users'),
+                bodyBuilder: (context, layout) => usersAsync.when(
+                  loading: () => const Center(child: BearingsSpinner()),
+                  error: (error, _) => BearingsStatusView(
+                    icon: LucideIcons.circleAlert,
+                    iconColor: Theme.of(context).colorScheme.error,
+                    title: 'Users unavailable',
+                    subtitle: groveLoadMessage(error),
+                  ),
+                  data: (users) {
+                    final effectiveUsers = users.items;
+                    final effectiveRolesForUsers =
+                        rolesAsync.value?.items ?? const <GroveRole>[];
+                    final roleMap = {
+                      for (final role in effectiveRolesForUsers) role.id: role,
+                    };
 
-                      return TabBarView(
-                        controller: _tabController,
+                    final filteredUsers = effectiveUsers.where((user) {
+                      if (searchQuery.isEmpty) return true;
+                      final roleNames = user.roles
+                          .map((roleId) => roleMap[roleId.id]?.name ?? '')
+                          .join(' ');
+                      final userText =
+                          '${user.name ?? ''} ${user.email ?? ''} $roleNames'
+                              .toLowerCase();
+                      return userText.contains(searchQuery);
+                    }).toList();
+
+                    if (filteredUsers.isEmpty) {
+                      return ListView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: layout.scrollPadding,
                         children: [
-                          usersAsync.when(
-                            loading: () => const Center(
-                              child: CircularProgressIndicator(),
+                          SizedBox(
+                            height: 320,
+                            child: _emptyState(
+                              icon: LucideIcons.users,
+                              title: 'No users found',
+                              subtitle: _searchQuery.isEmpty
+                                  ? 'No users have been added yet.'
+                                  : 'Try adjusting your search.',
                             ),
-                            error: (error, _) => BeariscopeStatusView(
-                              icon: LucideIcons.circleAlert,
-                              iconColor: Theme.of(context).colorScheme.error,
-                              title: 'Users unavailable',
-                              subtitle: 'Failed to load users: $error',
-                            ),
-                            data: (users) {
-                              final effectiveUsers = _optimisticUsers ?? users;
-                              final effectiveRolesForUsers =
-                                  _optimisticRoles ??
-                                  rolesAsync.asData?.value ??
-                                  const <ManagedRole>[];
-                              final roleMap = {
-                                for (final role in effectiveRolesForUsers)
-                                  role.id: role,
-                              };
-
-                              final filteredUsers = effectiveUsers.where((
-                                user,
-                              ) {
-                                if (searchQuery.isEmpty) return true;
-                                final roleNames = user.roles
-                                    .map(
-                                      (roleId) => roleMap[roleId]?.name ?? '',
-                                    )
-                                    .join(' ');
-                                final userText = '${user.name ?? ''} $roleNames'
-                                    .toLowerCase();
-                                return userText.contains(searchQuery);
-                              }).toList();
-
-                              if (filteredUsers.isEmpty) {
-                                return RefreshIndicator(
-                                  onRefresh: _refreshRbacData,
-                                  child: ListView(
-                                    physics:
-                                        const AlwaysScrollableScrollPhysics(),
-                                    padding: listPadding,
-                                    children: [
-                                      SizedBox(
-                                        height: 320,
-                                        child: _emptyState(
-                                          icon: LucideIcons.users,
-                                          title: 'No users found',
-                                          subtitle: _searchQuery.isEmpty
-                                              ? 'No users have been added yet.'
-                                              : 'Try adjusting your search.',
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                );
-                              }
-
-                              return RefreshIndicator(
-                                onRefresh: _refreshRbacData,
-                                child: BeariscopeCardList(
-                                  padding: listPadding,
-                                  children: filteredUsers
-                                      .map(
-                                        (user) => Card(
-                                          color: Theme.of(context)
-                                              .colorScheme
-                                              .surfaceContainer,
-                                          margin: EdgeInsets.zero,
-                                          clipBehavior: Clip.antiAlias,
-                                          elevation: 0,
-                                          child: Padding(
-                                            padding: const EdgeInsets.all(16),
-                                            child: Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              children: [
-                                                Row(
-                                                  children: [
-                                                    CircleAvatar(
-                                                      radius: 18,
-                                                      backgroundImage:
-                                                          (user.avatarUrl ?? '')
-                                                              .isNotEmpty
-                                                          ? NetworkImage(
-                                                              user.avatarUrl!,
-                                                            )
-                                                          : null,
-                                                      child:
-                                                          (user.avatarUrl ?? '')
-                                                              .isEmpty
-                                                          ? const Icon(
-                                                              LucideIcons.user,
-                                                            )
-                                                          : null,
-                                                    ),
-                                                    const SizedBox(width: 10),
-                                                    Expanded(
-                                                      child: Text(
-                                                        user.name?.isNotEmpty ==
-                                                                true
-                                                            ? user.name!
-                                                            : 'Unknown User',
-                                                        style: const TextStyle(
-                                                          fontWeight:
-                                                              FontWeight.bold,
-                                                          fontSize: 16,
-                                                        ),
-                                                      ),
-                                                    ),
-                                                    IconButton(
-                                                      onPressed: () =>
-                                                          _showUserDialog(
-                                                            user: user,
-                                                            roles:
-                                                                effectiveRolesForUsers,
-                                                            currentUsers:
-                                                                effectiveUsers,
-                                                          ),
-                                                      icon: Icon(
-                                                        LucideIcons.pencil,
-                                                      ),
-                                                    ),
-                                                  ],
-                                                ),
-                                                const SizedBox(height: 8),
-                                                if (user.roles.isEmpty)
-                                                  const Text(
-                                                    'No roles assigned',
-                                                  )
-                                                else
-                                                  Wrap(
-                                                    spacing: 8,
-                                                    runSpacing: 4,
-                                                    children: user.roles.map((
-                                                      roleId,
-                                                    ) {
-                                                      final roleName =
-                                                          roleMap[roleId]
-                                                              ?.name ??
-                                                          'Unknown Role';
-                                                      return Chip(
-                                                        label: Text(
-                                                          roleName,
-                                                          style:
-                                                              const TextStyle(
-                                                                fontSize: 12,
-                                                              ),
-                                                        ),
-                                                        padding:
-                                                            EdgeInsets.zero,
-                                                        labelPadding:
-                                                            const EdgeInsets.symmetric(
-                                                              horizontal: 8,
-                                                              vertical: -2,
-                                                            ),
-                                                        visualDensity:
-                                                            VisualDensity
-                                                                .standard,
-                                                        materialTapTargetSize:
-                                                            MaterialTapTargetSize
-                                                                .shrinkWrap,
-                                                      );
-                                                    }).toList(),
-                                                  ),
-                                              ],
-                                            ),
-                                          ),
-                                        ),
-                                      )
-                                      .toList(),
-                                ),
-                              );
-                            },
-                          ),
-                          rolesAsync.when(
-                            loading: () => const Center(
-                              child: CircularProgressIndicator(),
-                            ),
-                            error: (error, _) => BeariscopeStatusView(
-                              icon: LucideIcons.circleAlert,
-                              iconColor: Theme.of(context).colorScheme.error,
-                              title: 'Roles unavailable',
-                              subtitle: 'Failed to load roles: $error',
-                            ),
-                            data: (roles) {
-                              final effectiveRoles = _optimisticRoles ?? roles;
-                              final users =
-                                  _optimisticUsers ??
-                                  usersAsync.asData?.value ??
-                                  const <ManagedUser>[];
-                              final roleUserCounts = <String, int>{};
-                              for (final user in users) {
-                                for (final roleId in user.roles) {
-                                  roleUserCounts.update(
-                                    roleId,
-                                    (value) => value + 1,
-                                    ifAbsent: () => 1,
-                                  );
-                                }
-                              }
-
-                              final filteredRoles = effectiveRoles.where((
-                                role,
-                              ) {
-                                if (searchQuery.isEmpty) return true;
-                                final roleText =
-                                    '${role.name} ${role.description ?? ''} ${role.permissions.join(' ')}'
-                                        .toLowerCase();
-                                return roleText.contains(searchQuery);
-                              }).toList();
-
-                              if (filteredRoles.isEmpty) {
-                                return RefreshIndicator(
-                                  onRefresh: _refreshRbacData,
-                                  child: ListView(
-                                    physics:
-                                        const AlwaysScrollableScrollPhysics(),
-                                    padding: listPadding,
-                                    children: [
-                                      SizedBox(
-                                        height: 320,
-                                        child: _emptyState(
-                                          icon: LucideIcons.shield,
-                                          title: 'No roles defined',
-                                          subtitle: _searchQuery.isEmpty
-                                              ? 'Create a role to control team access.'
-                                              : 'Try adjusting your search.',
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                );
-                              }
-
-                              return RefreshIndicator(
-                                onRefresh: _refreshRbacData,
-                                child: BeariscopeCardList(
-                                  padding: listPadding,
-                                  children: filteredRoles
-                                      .map(
-                                        (role) => Card(
-                                          color: Theme.of(context)
-                                              .colorScheme
-                                              .surfaceContainer,
-                                          margin: EdgeInsets.zero,
-                                          clipBehavior: Clip.antiAlias,
-                                          elevation: 0,
-                                          child: Padding(
-                                            padding: const EdgeInsets.all(16),
-                                            child: Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              children: [
-                                                Row(
-                                                  children: [
-                                                    Expanded(
-                                                      child: Text(
-                                                        role.name,
-                                                        style: const TextStyle(
-                                                          fontWeight:
-                                                              FontWeight.bold,
-                                                          fontSize: 16,
-                                                        ),
-                                                      ),
-                                                    ),
-                                                    IconButton(
-                                                      tooltip: 'Edit role',
-                                                      icon: const Icon(
-                                                        LucideIcons.ellipsis,
-                                                      ),
-                                                      onPressed: () =>
-                                                          _showRoleDialog(
-                                                            role: role,
-                                                            permissions: metadata
-                                                                .permissions,
-                                                            currentRoles:
-                                                                effectiveRoles,
-                                                            assignedUsers:
-                                                                roleUserCounts[role
-                                                                    .id] ??
-                                                                0,
-                                                          ),
-                                                    ),
-                                                  ],
-                                                ),
-                                                if ((role.description ?? '')
-                                                    .isNotEmpty)
-                                                  Padding(
-                                                    padding:
-                                                        const EdgeInsets.only(
-                                                          top: 4,
-                                                        ),
-                                                    child: Text(
-                                                      role.description!,
-                                                    ),
-                                                  ),
-                                                const SizedBox(height: 10),
-                                                Wrap(
-                                                  spacing: 8,
-                                                  runSpacing: 4,
-                                                  children: role.permissions.map((
-                                                    permissionKey,
-                                                  ) {
-                                                    final metadataEntry =
-                                                        permissionMap[permissionKey];
-                                                    return Tooltip(
-                                                      message:
-                                                          metadataEntry
-                                                              ?.description ??
-                                                          '',
-                                                      child: Chip(
-                                                        label: Text(
-                                                          metadataEntry?.name ?? 'Unknown Permission',
-                                                          style:
-                                                              const TextStyle(
-                                                                fontSize: 12,
-                                                              ),
-                                                        ),
-                                                        padding:
-                                                            EdgeInsets.zero,
-                                                        labelPadding:
-                                                            const EdgeInsets.symmetric(
-                                                              horizontal: 8,
-                                                              vertical: -2,
-                                                            ),
-                                                        visualDensity:
-                                                            VisualDensity
-                                                                .standard,
-                                                        materialTapTargetSize:
-                                                            MaterialTapTargetSize
-                                                                .shrinkWrap,
-                                                      ),
-                                                    );
-                                                  }).toList(),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        ),
-                                      )
-                                      .toList(),
-                                ),
-                              );
-                            },
                           ),
                         ],
                       );
-                    },
-                  ),
-                ),
-                if (!searchInAppBar && searchAtTop)
-                  Positioned(
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    child: SafeArea(
-                      bottom: false,
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
-                        child: Center(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 720),
-                            child: _buildSearchBar(),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                if (!searchInAppBar && !searchAtTop)
-                  Positioned(
-                    left: 8,
-                    right: 8,
-                    bottom: 8,
-                    child: SafeArea(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (newRoleFab != null)
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.end,
-                              children: [
-                                _buildRoleFabTransition(
-                                  newRoleFab,
-                                  includeBottomSpacing: true,
+                    }
+
+                    return BearingsCardList(
+                      padding: layout.scrollPadding,
+                      children: filteredUsers
+                          .map(
+                            (user) => Card(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .surfaceContainer,
+                              margin: EdgeInsets.zero,
+                              clipBehavior: Clip.antiAlias,
+                              elevation: 0,
+                              child: Padding(
+                                padding: const EdgeInsets.all(16),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        CircleAvatar(
+                                          radius: 18,
+                                          backgroundImage:
+                                              (user.avatarUrl ?? '').isNotEmpty
+                                              ? NetworkImage(user.avatarUrl!)
+                                              : null,
+                                          child: (user.avatarUrl ?? '').isEmpty
+                                              ? const Icon(LucideIcons.user)
+                                              : null,
+                                        ),
+                                        const SizedBox(width: 10),
+                                        Expanded(
+                                          child: Text(
+                                            user.name?.isNotEmpty == true
+                                                ? user.name!
+                                                : user.email ?? user.id,
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.bold,
+                                              fontSize: 16,
+                                            ),
+                                          ),
+                                        ),
+                                        IconButton(
+                                          onPressed: !canManageUsers
+                                              ? null
+                                              : () => _showUserDialog(
+                                                  user: user,
+                                                  roles: effectiveRolesForUsers,
+                                                ),
+                                          icon: Icon(LucideIcons.pencil),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 8),
+                                    if (user.roles.isEmpty)
+                                      const Text('No roles assigned')
+                                    else
+                                      Wrap(
+                                        spacing: 8,
+                                        runSpacing: 4,
+                                        children: user.roles.map((roleId) {
+                                          final roleName =
+                                              roleMap[roleId.id]?.name ??
+                                              'Unknown Role';
+                                          return Chip(
+                                            label: Text(
+                                              roleName,
+                                              style: const TextStyle(
+                                                fontSize: 12,
+                                              ),
+                                            ),
+                                            padding: EdgeInsets.zero,
+                                            labelPadding:
+                                                const EdgeInsets.symmetric(
+                                                  horizontal: 8,
+                                                  vertical: -2,
+                                                ),
+                                            visualDensity:
+                                                VisualDensity.standard,
+                                            materialTapTargetSize:
+                                                MaterialTapTargetSize
+                                                    .shrinkWrap,
+                                          );
+                                        }).toList(),
+                                      ),
+                                  ],
                                 ),
-                              ],
+                              ),
                             ),
-                          _buildSearchBar(),
-                        ],
-                      ),
-                    ),
+                          )
+                          .toList(),
+                    );
+                  },
+                ),
+              ),
+            ),
+            BearingsTab(
+              id: 'roles',
+              label: const Text('Roles'),
+              page: BearingsPage(
+                search: _buildSearch('Search roles'),
+                primaryAction: newRoleAction,
+                bodyBuilder: (context, layout) => rolesAsync.when(
+                  loading: () => const Center(child: BearingsSpinner()),
+                  error: (error, _) => BearingsStatusView(
+                    icon: LucideIcons.circleAlert,
+                    iconColor: Theme.of(context).colorScheme.error,
+                    title: 'Roles unavailable',
+                    subtitle: groveLoadMessage(error),
                   ),
-                if ((searchAtTop || searchInAppBar) && newRoleFab != null)
-                  Positioned(
-                    left: 8,
-                    right: 8,
-                    bottom: 8,
-                    child: SafeArea(
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
+                  data: (roles) {
+                    final effectiveRoles = roles.items;
+                    final users =
+                        usersAsync.value?.items ?? const <GroveUser>[];
+                    final roleUserCounts = <String, int>{};
+                    for (final user in users) {
+                      for (final roleId in user.roles) {
+                        roleUserCounts.update(
+                          roleId.id,
+                          (value) => value + 1,
+                          ifAbsent: () => 1,
+                        );
+                      }
+                    }
+
+                    final filteredRoles = effectiveRoles.where((role) {
+                      if (searchQuery.isEmpty) return true;
+                      final roleText =
+                          '${role.name} ${role.description ?? ''} ${role.permissions.map((key) => permissionMap[key]?.name ?? key).join(' ')}'
+                              .toLowerCase();
+                      return roleText.contains(searchQuery);
+                    }).toList();
+
+                    if (filteredRoles.isEmpty) {
+                      return ListView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: layout.scrollPadding,
                         children: [
-                          _buildRoleFabTransition(
-                            newRoleFab,
-                            includeBottomSpacing: false,
+                          SizedBox(
+                            height: 320,
+                            child: _emptyState(
+                              icon: LucideIcons.shield,
+                              title: 'No roles defined',
+                              subtitle: _searchQuery.isEmpty
+                                  ? 'Create a role to control team access.'
+                                  : 'Try adjusting your search.',
+                            ),
                           ),
                         ],
-                      ),
-                    ),
-                  ),
-              ],
+                      );
+                    }
+
+                    return BearingsCardList(
+                      padding: layout.scrollPadding,
+                      children: filteredRoles
+                          .map(
+                            (role) => Card(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .surfaceContainer,
+                              margin: EdgeInsets.zero,
+                              clipBehavior: Clip.antiAlias,
+                              elevation: 0,
+                              child: Padding(
+                                padding: const EdgeInsets.all(16),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            role.name,
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.bold,
+                                              fontSize: 16,
+                                            ),
+                                          ),
+                                        ),
+                                        IconButton(
+                                          tooltip: 'Edit role',
+                                          icon: const Icon(
+                                            LucideIcons.ellipsis,
+                                          ),
+                                          onPressed: !canManageRoles
+                                              ? null
+                                              : () => _showRoleDialog(
+                                                  role: role,
+                                                  permissions: permissions,
+
+                                                  assignedUsers:
+                                                      roleUserCounts[role.id] ??
+                                                      0,
+                                                ),
+                                        ),
+                                      ],
+                                    ),
+                                    if ((role.description ?? '').isNotEmpty)
+                                      Padding(
+                                        padding: const EdgeInsets.only(top: 4),
+                                        child: Text(role.description!),
+                                      ),
+                                    const SizedBox(height: 10),
+                                    Wrap(
+                                      spacing: 8,
+                                      runSpacing: 4,
+                                      children: role.permissions.map((
+                                        permissionKey,
+                                      ) {
+                                        final metadataEntry =
+                                            permissionMap[permissionKey];
+                                        return Tooltip(
+                                          message:
+                                              metadataEntry?.description ?? '',
+                                          child: Chip(
+                                            label: Text(
+                                              metadataEntry?.name ??
+                                                  'Unknown Permission',
+                                              style: const TextStyle(
+                                                fontSize: 12,
+                                              ),
+                                            ),
+                                            padding: EdgeInsets.zero,
+                                            labelPadding:
+                                                const EdgeInsets.symmetric(
+                                                  horizontal: 8,
+                                                  vertical: -2,
+                                                ),
+                                            visualDensity:
+                                                VisualDensity.standard,
+                                            materialTapTargetSize:
+                                                MaterialTapTargetSize
+                                                    .shrinkWrap,
+                                          ),
+                                        );
+                                      }).toList(),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          )
+                          .toList(),
+                    );
+                  },
+                ),
+              ),
             ),
-          ),
-        );
-      },
+          ],
+        ),
+      ),
     );
   }
 }

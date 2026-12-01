@@ -1,0 +1,3751 @@
+{
+  "formatVersion": 6,
+  "name": "2026 REBUILT",
+  "season": 2026,
+  "fields": [
+    {
+      "id": "auto_a_stop",
+      "label": "A-Stop",
+      "required": false,
+      "type": "boolean",
+      "defaultValue": false
+    },
+    {
+      "id": "auto_fuel_scored",
+      "label": "Scored",
+      "required": false,
+      "type": "integer",
+      "defaultValue": 0,
+      "minimum": 0
+    },
+    {
+      "id": "auto_fuel_passed",
+      "label": "Passed",
+      "required": false,
+      "type": "integer",
+      "defaultValue": 0,
+      "minimum": 0
+    },
+    {
+      "id": "auto_climb_l1",
+      "label": "Climb",
+      "required": false,
+      "type": "text",
+      "choices": [
+        "N/A",
+        "Successful",
+        "Attempted"
+      ]
+    },
+    {
+      "id": "auto_entered_neutral_zone",
+      "label": "Entered Neutral Zone",
+      "required": false,
+      "type": "boolean",
+      "defaultValue": false
+    },
+    {
+      "id": "auto_collect_from_outpost",
+      "label": "Outpost",
+      "required": false,
+      "type": "boolean",
+      "defaultValue": false
+    },
+    {
+      "id": "auto_collect_from_depot",
+      "label": "Depot",
+      "required": false,
+      "type": "boolean",
+      "defaultValue": false
+    },
+    {
+      "id": "auto_start_positions",
+      "label": "Start Pos",
+      "required": false,
+      "type": "text",
+      "choices": [
+        "P1",
+        "P2",
+        "P3",
+        "P4",
+        "P5"
+      ]
+    },
+    {
+      "id": "auto_collided",
+      "label": "Collided",
+      "required": false,
+      "type": "boolean",
+      "defaultValue": false
+    },
+    {
+      "id": "auto_fuel_accuracy",
+      "label": "Accuracy",
+      "required": false,
+      "minimum": 0,
+      "maximum": 100
+    },
+    {
+      "id": "tele_stopped_working",
+      "label": "Stopped working",
+      "required": false,
+      "type": "boolean",
+      "defaultValue": false
+    },
+    {
+      "id": "tele_lost_comms",
+      "label": "Lost Comms",
+      "required": false,
+      "type": "boolean",
+      "defaultValue": false
+    },
+    {
+      "id": "tele_periods_started_with_full_hopper",
+      "label": "Periods started with Full Hopper",
+      "required": false,
+      "type": "integer",
+      "defaultValue": 0,
+      "minimum": 0
+    },
+    {
+      "id": "tele_beached_high_center",
+      "label": "Beached / High Center",
+      "required": false,
+      "type": "integer",
+      "defaultValue": 0,
+      "minimum": 0
+    },
+    {
+      "id": "tele_fuel_scored",
+      "label": "Scored",
+      "required": false,
+      "type": "integer",
+      "defaultValue": 0,
+      "minimum": 0
+    },
+    {
+      "id": "tele_fuel_passed",
+      "label": "Passed",
+      "required": false,
+      "type": "integer",
+      "defaultValue": 0,
+      "minimum": 0
+    },
+    {
+      "id": "tele_fuel_poached",
+      "label": "Poached",
+      "required": false,
+      "type": "integer",
+      "defaultValue": 0,
+      "minimum": 0
+    },
+    {
+      "id": "tele_fuel_accuracy",
+      "label": "Accuracy",
+      "required": false,
+      "minimum": 0,
+      "maximum": 100
+    },
+    {
+      "id": "endgame_notes",
+      "label": "Notes",
+      "required": false,
+      "type": "text"
+    },
+    {
+      "id": "endgame_climb",
+      "label": "Climb",
+      "required": false,
+      "type": "text",
+      "choices": [
+        "N/A",
+        "Attempted",
+        "L1",
+        "L2",
+        "L3"
+      ]
+    },
+    {
+      "id": "endgame_climb_location",
+      "label": "Climb Pos",
+      "required": false,
+      "type": "text",
+      "choices": [
+        "N/A",
+        "Left",
+        "Center",
+        "Right"
+      ]
+    },
+    {
+      "id": "endgame_played_defense_on_shift",
+      "label": "On Shift Defense",
+      "required": false,
+      "type": "boolean",
+      "defaultValue": false
+    },
+    {
+      "id": "endgame_played_defense_off_shift",
+      "label": "OFF Shift Defense",
+      "required": false,
+      "type": "boolean",
+      "defaultValue": false
+    },
+    {
+      "id": "endgame_defended_against",
+      "label": "Defended by Opponents",
+      "required": false,
+      "type": "boolean",
+      "defaultValue": false
+    },
+    {
+      "id": "endgame_play_style",
+      "label": "Preferred Play Style",
+      "required": false,
+      "type": {
+        "list": "text"
+      },
+      "choices": [
+        "Passing",
+        "Cycling",
+        "Shooting",
+        "Defense",
+        "Bulldozing"
+      ]
+    },
+    {
+      "id": "endgame_no_show",
+      "label": "No Show",
+      "required": false,
+      "type": "boolean",
+      "defaultValue": false
+    },
+    {
+      "id": "endgame_fouls",
+      "label": "Fouls",
+      "required": false,
+      "type": "integer",
+      "defaultValue": 0,
+      "minimum": 0
+    },
+    {
+      "id": "driver_skill",
+      "label": "Driver Skill",
+      "required": true,
+      "type": {
+        "list": "text"
+      }
+    },
+    {
+      "id": "defense_resilience",
+      "label": "Defensive Resilience",
+      "required": true,
+      "type": {
+        "list": "text"
+      }
+    },
+    {
+      "id": "defense_skill",
+      "label": "Defensive Skill",
+      "required": true,
+      "type": {
+        "list": "text"
+      }
+    },
+    {
+      "id": "mechanical_stability",
+      "label": "Mechanical Stability",
+      "required": true,
+      "type": {
+        "list": "text"
+      }
+    },
+    {
+      "id": "auto_human_player",
+      "label": "Auto Human Player",
+      "required": true,
+      "type": "integer",
+      "defaultValue": 0,
+      "minimum": 0
+    },
+    {
+      "id": "tele_human_player",
+      "label": "Tele Human Player",
+      "required": true,
+      "type": "integer",
+      "defaultValue": 0,
+      "minimum": 0
+    },
+    {
+      "id": "pit_hopper_size",
+      "label": "Hopper Size (Max. Fuel Quantity)",
+      "required": false
+    },
+    {
+      "id": "pit_motor_type",
+      "label": "Motor Type",
+      "required": false,
+      "type": "text",
+      "defaultValue": "X60",
+      "choices": [
+        "X60",
+        "X44",
+        "Neo Vortex",
+        "Neo",
+        "Falcon",
+        "Other"
+      ]
+    },
+    {
+      "id": "pit_drivetrain_type",
+      "label": "Drivetrain Type",
+      "required": false,
+      "type": "text",
+      "defaultValue": "Swerve",
+      "choices": [
+        "Swerve",
+        "Tank",
+        "Mecanum"
+      ]
+    },
+    {
+      "id": "pit_swerve_brand",
+      "label": "Swerve Brand",
+      "required": false,
+      "type": "text",
+      "defaultValue": "REV",
+      "choices": [
+        "REV",
+        "WCP",
+        "SDS",
+        "Thrifty Bot",
+        "Andymark",
+        "No Swerve"
+      ]
+    },
+    {
+      "id": "pit_swerve_gear_ratio",
+      "label": "Swerve Gear Ratio",
+      "required": false,
+      "type": "text",
+      "defaultValue": "L1",
+      "choices": [
+        "L1",
+        "L2",
+        "L3",
+        "L4",
+        "No Swerve"
+      ]
+    },
+    {
+      "id": "pit_wheel_type",
+      "label": "Wheel Type",
+      "required": false,
+      "type": "text",
+      "defaultValue": "Colson",
+      "choices": [
+        "Colson",
+        "Pneumatic",
+        "Spike",
+        "Billet",
+        "Other"
+      ]
+    },
+    {
+      "id": "pit_chassis_length",
+      "label": "Chassis Length (in)",
+      "required": false
+    },
+    {
+      "id": "pit_chassis_width",
+      "label": "Chassis Width (in)",
+      "required": false
+    },
+    {
+      "id": "pit_chassis_height",
+      "label": "Chassis Height (in)",
+      "required": false
+    },
+    {
+      "id": "pit_horizontal_extension_limit",
+      "label": "Horizontal Extension Limit (in)",
+      "required": false
+    },
+    {
+      "id": "pit_vertical_extension_limit",
+      "label": "Vertical Extension Limit (in)",
+      "required": false
+    },
+    {
+      "id": "pit_weight",
+      "label": "Weight (lbs)",
+      "required": false
+    },
+    {
+      "id": "pit_trench_capability",
+      "label": "Trench Capability",
+      "required": false,
+      "type": "text",
+      "defaultValue": "Trench Capable",
+      "choices": [
+        "Trench Capable",
+        "Trench Incapable"
+      ]
+    },
+    {
+      "id": "pit_tower_capability",
+      "label": "Tower Capability (Can Drive Through?)",
+      "required": false,
+      "type": "text",
+      "defaultValue": "Fits Inside Tower",
+      "choices": [
+        "Fits Inside Tower",
+        "Doesn't Fit Inside Tower"
+      ]
+    },
+    {
+      "id": "pit_climb_method",
+      "label": "Climb Method",
+      "required": false,
+      "type": "text",
+      "defaultValue": "Rotation",
+      "choices": [
+        "Rotation",
+        "Elevator",
+        "Arm",
+        "No Climb",
+        "Other"
+      ]
+    },
+    {
+      "id": "pit_climb_level",
+      "label": "Climb Level",
+      "required": false,
+      "type": {
+        "list": "text"
+      },
+      "defaultValue": [],
+      "choices": [
+        "Level 1",
+        "Level 2",
+        "Level 3"
+      ]
+    },
+    {
+      "id": "pit_climb_consistency",
+      "label": "Climb Consistency out of 10",
+      "required": false,
+      "defaultValue": 0,
+      "minimum": 0,
+      "maximum": 10
+    },
+    {
+      "id": "pit_auto_climb",
+      "label": "Auto Climb",
+      "required": false,
+      "type": "text",
+      "defaultValue": "Climb",
+      "choices": [
+        "Climb",
+        "No Climb"
+      ]
+    },
+    {
+      "id": "pit_fuel_collection_location",
+      "label": "Fuel Collection Location",
+      "required": false,
+      "type": {
+        "list": "text"
+      },
+      "defaultValue": [],
+      "choices": [
+        "Outpost",
+        "Depot",
+        "Neutral Zone"
+      ]
+    },
+    {
+      "id": "pit_auto_paths",
+      "label": "Auto Paths",
+      "required": false,
+      "type": "text",
+      "defaultValue": ""
+    },
+    {
+      "id": "pit_pathway_details",
+      "label": "Auto Pathway Details",
+      "required": false,
+      "type": {
+        "list": "text"
+      },
+      "defaultValue": [],
+      "choices": [
+        "Bump Capable",
+        "Trench Capable",
+        "Never Over Bump"
+      ]
+    },
+    {
+      "id": "pit_shooter",
+      "label": "Shooter",
+      "required": false,
+      "type": "text",
+      "defaultValue": "Turret",
+      "choices": [
+        "Turret",
+        "Adjustable Hood",
+        "Drum",
+        "Stationary",
+        "Other"
+      ]
+    },
+    {
+      "id": "pit_shooter_number",
+      "label": "Number of Shooters",
+      "required": false
+    },
+    {
+      "id": "pit_collector_type",
+      "label": "Collector Type",
+      "required": false,
+      "type": "text",
+      "defaultValue": "4 Bar",
+      "choices": [
+        "4 Bar",
+        "Linear",
+        "Pivot"
+      ]
+    },
+    {
+      "id": "pit_fuel_outtake_rate",
+      "label": "Fuel Outtake Rate/sec",
+      "required": false
+    },
+    {
+      "id": "pit_average_accuracy",
+      "label": "Average Accuracy %",
+      "required": false,
+      "defaultValue": 0,
+      "minimum": 0,
+      "maximum": 100
+    },
+    {
+      "id": "pit_move_while_shooting",
+      "label": "Move while Shooting?",
+      "required": false,
+      "type": {
+        "list": "text"
+      },
+      "defaultValue": [],
+      "choices": [
+        "Mobile Shooting",
+        "Stationary Shooting"
+      ]
+    },
+    {
+      "id": "pit_shooting_range",
+      "label": "Shooting Range",
+      "required": false,
+      "type": {
+        "list": "text"
+      },
+      "defaultValue": [],
+      "choices": [
+        "Full Field",
+        "From Depot",
+        "From Trench",
+        "From Outpost",
+        "From Tower"
+      ]
+    },
+    {
+      "id": "pit_indexer_type",
+      "label": "Indexer Type",
+      "required": false,
+      "type": "text",
+      "defaultValue": "Dye Rotor",
+      "choices": [
+        "Dye Rotor",
+        "Spindexer",
+        "Roller Bed",
+        "Belt Bed",
+        "Dual Spindexer",
+        "Other"
+      ]
+    },
+    {
+      "id": "pit_notes",
+      "label": "Additional Comments",
+      "required": false,
+      "type": "text",
+      "defaultValue": ""
+    },
+    {
+      "id": "field_note",
+      "label": "Notes",
+      "required": true,
+      "type": "text"
+    }
+  ],
+  "forms": [
+    {
+      "id": "match",
+      "label": "Match scouting",
+      "kind": "match",
+      "pages": [
+        {
+          "id": "auto",
+          "label": "Autonomous",
+          "layout": "grid",
+          "columns": 4,
+          "rows": 8,
+          "controls": [
+            {
+              "field": "auto_a_stop",
+              "type": "toggle",
+              "placement": {
+                "x": 3,
+                "y": 0,
+                "width": 1,
+                "height": 1
+              }
+            },
+            {
+              "field": "auto_fuel_scored",
+              "type": "counter",
+              "placement": {
+                "x": 0,
+                "y": 4,
+                "width": 2,
+                "height": 4
+              }
+            },
+            {
+              "field": "auto_fuel_passed",
+              "type": "counter",
+              "placement": {
+                "x": 2,
+                "y": 4,
+                "width": 2,
+                "height": 4
+              }
+            },
+            {
+              "field": "auto_climb_l1",
+              "type": "segmented",
+              "placement": {
+                "x": 2,
+                "y": 1,
+                "width": 2,
+                "height": 1
+              }
+            },
+            {
+              "field": "auto_entered_neutral_zone",
+              "type": "toggle",
+              "placement": {
+                "x": 0,
+                "y": 1,
+                "width": 2,
+                "height": 1
+              }
+            },
+            {
+              "field": "auto_collect_from_outpost",
+              "type": "toggle",
+              "placement": {
+                "x": 0,
+                "y": 2,
+                "width": 1,
+                "height": 1
+              }
+            },
+            {
+              "field": "auto_collect_from_depot",
+              "type": "toggle",
+              "placement": {
+                "x": 1,
+                "y": 2,
+                "width": 1,
+                "height": 1
+              }
+            },
+            {
+              "field": "auto_start_positions",
+              "type": "segmented",
+              "placement": {
+                "x": 0,
+                "y": 0,
+                "width": 3,
+                "height": 1
+              }
+            },
+            {
+              "field": "auto_collided",
+              "type": "toggle",
+              "placement": {
+                "x": 2,
+                "y": 2,
+                "width": 2,
+                "height": 1
+              }
+            },
+            {
+              "field": "auto_fuel_accuracy",
+              "type": "slider",
+              "placement": {
+                "x": 0,
+                "y": 3,
+                "width": 4,
+                "height": 1
+              }
+            }
+          ]
+        },
+        {
+          "id": "tele",
+          "label": "Tele",
+          "layout": "grid",
+          "columns": 6,
+          "rows": 16,
+          "controls": [
+            {
+              "field": "tele_stopped_working",
+              "type": "toggle",
+              "placement": {
+                "x": 0,
+                "y": 0,
+                "width": 2,
+                "height": 3
+              }
+            },
+            {
+              "field": "tele_lost_comms",
+              "type": "toggle",
+              "placement": {
+                "x": 0,
+                "y": 3,
+                "width": 2,
+                "height": 3
+              }
+            },
+            {
+              "field": "tele_periods_started_with_full_hopper",
+              "type": "stepper",
+              "placement": {
+                "x": 2,
+                "y": 0,
+                "width": 2,
+                "height": 6
+              }
+            },
+            {
+              "field": "tele_beached_high_center",
+              "type": "stepper",
+              "placement": {
+                "x": 4,
+                "y": 0,
+                "width": 2,
+                "height": 6
+              }
+            },
+            {
+              "field": "tele_fuel_scored",
+              "type": "counter",
+              "placement": {
+                "x": 0,
+                "y": 8,
+                "width": 2,
+                "height": 8
+              }
+            },
+            {
+              "field": "tele_fuel_passed",
+              "type": "counter",
+              "placement": {
+                "x": 2,
+                "y": 8,
+                "width": 2,
+                "height": 8
+              }
+            },
+            {
+              "field": "tele_fuel_poached",
+              "type": "counter",
+              "placement": {
+                "x": 4,
+                "y": 8,
+                "width": 2,
+                "height": 8
+              }
+            },
+            {
+              "field": "tele_fuel_accuracy",
+              "type": "slider",
+              "placement": {
+                "x": 0,
+                "y": 6,
+                "width": 6,
+                "height": 2
+              }
+            }
+          ]
+        },
+        {
+          "id": "endgame",
+          "label": "Endgame",
+          "layout": "grid",
+          "columns": 6,
+          "rows": 6,
+          "controls": [
+            {
+              "field": "endgame_notes",
+              "type": "multiline",
+              "placement": {
+                "x": 0,
+                "y": 3,
+                "width": 6,
+                "height": 1
+              }
+            },
+            {
+              "field": "endgame_climb",
+              "type": "segmented",
+              "placement": {
+                "x": 0,
+                "y": 0,
+                "width": 6,
+                "height": 1
+              }
+            },
+            {
+              "field": "endgame_climb_location",
+              "type": "segmented",
+              "placement": {
+                "x": 0,
+                "y": 1,
+                "width": 6,
+                "height": 1
+              }
+            },
+            {
+              "field": "endgame_played_defense_on_shift",
+              "type": "toggle",
+              "placement": {
+                "x": 0,
+                "y": 2,
+                "width": 2,
+                "height": 1
+              }
+            },
+            {
+              "field": "endgame_played_defense_off_shift",
+              "type": "toggle",
+              "placement": {
+                "x": 2,
+                "y": 2,
+                "width": 2,
+                "height": 1
+              }
+            },
+            {
+              "field": "endgame_defended_against",
+              "type": "toggle",
+              "placement": {
+                "x": 4,
+                "y": 2,
+                "width": 2,
+                "height": 1
+              }
+            },
+            {
+              "field": "endgame_play_style",
+              "type": "multiChoice",
+              "placement": {
+                "x": 0,
+                "y": 4,
+                "width": 5,
+                "height": 1
+              }
+            },
+            {
+              "field": "endgame_no_show",
+              "type": "toggle",
+              "placement": {
+                "x": 5,
+                "y": 4,
+                "width": 1,
+                "height": 1
+              }
+            },
+            {
+              "field": "endgame_fouls",
+              "type": "stepper",
+              "placement": {
+                "x": 0,
+                "y": 5,
+                "width": 6,
+                "height": 1
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "strategy",
+      "label": "Strategy scouting",
+      "kind": "strategy",
+      "pages": [
+        {
+          "id": "rankings",
+          "label": "Strategy",
+          "layout": "scrolling",
+          "sections": [
+            {
+              "id": "rankings",
+              "label": "Alliance rankings",
+              "items": [
+                {
+                  "kind": "control",
+                  "control": {
+                    "field": "driver_skill",
+                    "type": "ranking"
+                  }
+                },
+                {
+                  "kind": "control",
+                  "control": {
+                    "field": "defense_resilience",
+                    "type": "ranking"
+                  }
+                },
+                {
+                  "kind": "control",
+                  "control": {
+                    "field": "defense_skill",
+                    "type": "ranking"
+                  }
+                },
+                {
+                  "kind": "control",
+                  "control": {
+                    "field": "mechanical_stability",
+                    "type": "ranking"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "human_player",
+              "label": "Human player",
+              "items": [
+                {
+                  "kind": "control",
+                  "control": {
+                    "field": "auto_human_player",
+                    "type": "stepper"
+                  }
+                },
+                {
+                  "kind": "control",
+                  "control": {
+                    "field": "tele_human_player",
+                    "type": "stepper"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pit",
+      "label": "Pit scouting",
+      "kind": "pit",
+      "pages": [
+        {
+          "id": "pit",
+          "label": "Pit scouting",
+          "layout": "scrolling",
+          "sections": [
+            {
+              "id": "bot",
+              "label": "Bot",
+              "items": [
+                {
+                  "kind": "control",
+                  "control": {
+                    "field": "pit_hopper_size",
+                    "type": "number"
+                  }
+                },
+                {
+                  "kind": "control",
+                  "control": {
+                    "field": "pit_motor_type",
+                    "type": "choice"
+                  }
+                },
+                {
+                  "kind": "control",
+                  "control": {
+                    "field": "pit_drivetrain_type",
+                    "type": "choice"
+                  }
+                },
+                {
+                  "kind": "control",
+                  "control": {
+                    "field": "pit_swerve_brand",
+                    "type": "choice"
+                  }
+                },
+                {
+                  "kind": "control",
+                  "control": {
+                    "field": "pit_swerve_gear_ratio",
+                    "type": "choice"
+                  }
+                },
+                {
+                  "kind": "control",
+                  "control": {
+                    "field": "pit_wheel_type",
+                    "type": "choice"
+                  }
+                },
+                {
+                  "kind": "control",
+                  "control": {
+                    "field": "pit_chassis_length",
+                    "type": "number"
+                  }
+                },
+                {
+                  "kind": "control",
+                  "control": {
+                    "field": "pit_chassis_width",
+                    "type": "number"
+                  }
+                },
+                {
+                  "kind": "control",
+                  "control": {
+                    "field": "pit_chassis_height",
+                    "type": "number"
+                  }
+                },
+                {
+                  "kind": "control",
+                  "control": {
+                    "field": "pit_horizontal_extension_limit",
+                    "type": "number"
+                  }
+                },
+                {
+                  "kind": "control",
+                  "control": {
+                    "field": "pit_vertical_extension_limit",
+                    "type": "number"
+                  }
+                },
+                {
+                  "kind": "control",
+                  "control": {
+                    "field": "pit_weight",
+                    "type": "number"
+                  }
+                },
+                {
+                  "kind": "control",
+                  "control": {
+                    "field": "pit_trench_capability",
+                    "type": "segmented"
+                  }
+                },
+                {
+                  "kind": "control",
+                  "control": {
+                    "field": "pit_tower_capability",
+                    "type": "segmented"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "climb",
+              "label": "Climb",
+              "items": [
+                {
+                  "kind": "control",
+                  "control": {
+                    "field": "pit_climb_method",
+                    "type": "choice"
+                  }
+                },
+                {
+                  "kind": "control",
+                  "control": {
+                    "field": "pit_climb_level",
+                    "type": "multiChoice"
+                  }
+                },
+                {
+                  "kind": "control",
+                  "control": {
+                    "field": "pit_climb_consistency",
+                    "type": "slider"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "auto",
+              "label": "Auto",
+              "items": [
+                {
+                  "kind": "control",
+                  "control": {
+                    "field": "pit_auto_climb",
+                    "type": "segmented"
+                  }
+                },
+                {
+                  "kind": "control",
+                  "control": {
+                    "field": "pit_fuel_collection_location",
+                    "type": "multiChoice"
+                  }
+                },
+                {
+                  "kind": "control",
+                  "control": {
+                    "field": "pit_auto_paths",
+                    "type": "multiline"
+                  }
+                },
+                {
+                  "kind": "control",
+                  "control": {
+                    "field": "pit_pathway_details",
+                    "type": "multiChoice"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "outtake",
+              "label": "Outtake",
+              "items": [
+                {
+                  "kind": "control",
+                  "control": {
+                    "field": "pit_shooter",
+                    "type": "choice"
+                  }
+                },
+                {
+                  "kind": "control",
+                  "control": {
+                    "field": "pit_shooter_number",
+                    "type": "number"
+                  }
+                },
+                {
+                  "kind": "control",
+                  "control": {
+                    "field": "pit_collector_type",
+                    "type": "choice"
+                  }
+                },
+                {
+                  "kind": "control",
+                  "control": {
+                    "field": "pit_fuel_outtake_rate",
+                    "type": "number"
+                  }
+                },
+                {
+                  "kind": "control",
+                  "control": {
+                    "field": "pit_average_accuracy",
+                    "type": "slider"
+                  }
+                },
+                {
+                  "kind": "control",
+                  "control": {
+                    "field": "pit_move_while_shooting",
+                    "type": "multiChoice"
+                  }
+                },
+                {
+                  "kind": "control",
+                  "control": {
+                    "field": "pit_shooting_range",
+                    "type": "multiChoice"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "indexer",
+              "label": "Indexer",
+              "items": [
+                {
+                  "kind": "control",
+                  "control": {
+                    "field": "pit_indexer_type",
+                    "type": "choice"
+                  }
+                },
+                {
+                  "kind": "control",
+                  "control": {
+                    "field": "pit_notes",
+                    "type": "multiline"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "notes",
+      "label": "Field notes",
+      "kind": "notes",
+      "pages": [
+        {
+          "id": "notes",
+          "label": "Field notes",
+          "layout": "scrolling",
+          "sections": [
+            {
+              "id": "notes",
+              "label": "Notes",
+              "items": [
+                {
+                  "kind": "control",
+                  "control": {
+                    "field": "field_note",
+                    "type": "multiline"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "outputs": {
+    "layouts": [
+      {
+        "kind": "compact",
+        "sections": [
+          {
+            "id": "overview",
+            "blocks": [
+              {
+                "id": "capabilities",
+                "kind": "chips",
+                "metrics": [
+                  {
+                    "label": "Play style",
+                    "result": "play_style",
+                    "tone": "accent",
+                    "missing": "hide"
+                  },
+                  {
+                    "label": "Trench",
+                    "result": "trench",
+                    "tone": "info",
+                    "onlyWhenTrue": true
+                  },
+                  {
+                    "label": "Climb",
+                    "result": "climb_method",
+                    "tone": "info",
+                    "missing": "hide"
+                  }
+                ]
+              },
+              {
+                "id": "trend",
+                "kind": "trend",
+                "chart": {
+                  "result": "match_trend",
+                  "x": "match",
+                  "series": [
+                    {
+                      "field": "auto",
+                      "label": "Auto",
+                      "tone": "danger"
+                    },
+                    {
+                      "field": "tele",
+                      "label": "Tele",
+                      "tone": "info"
+                    },
+                    {
+                      "field": "total",
+                      "label": "Total",
+                      "tone": "positive"
+                    }
+                  ],
+                  "markers": [
+                    {
+                      "field": "breakdown",
+                      "label": "Breakdown or lost comms",
+                      "icon": "breakdown",
+                      "tone": "danger"
+                    },
+                    {
+                      "field": "defense",
+                      "label": "Played defense",
+                      "icon": "defense",
+                      "tone": "neutral"
+                    },
+                    {
+                      "field": "no_show",
+                      "label": "No show",
+                      "icon": "absent",
+                      "tone": "neutral"
+                    }
+                  ],
+                  "sharedScale": true,
+                  "minimumPoints": 2
+                }
+              },
+              {
+                "id": "strategy",
+                "kind": "metrics",
+                "metrics": [
+                  {
+                    "label": "Driver",
+                    "result": "driver_skill_rank",
+                    "prefix": "#",
+                    "missing": "hide"
+                  },
+                  {
+                    "label": "Defense",
+                    "result": "defense_skill_rank",
+                    "prefix": "#",
+                    "missing": "hide"
+                  },
+                  {
+                    "label": "Def. Resilience",
+                    "result": "defense_resilience_rank",
+                    "prefix": "#",
+                    "missing": "hide"
+                  },
+                  {
+                    "label": "Stability",
+                    "result": "mechanical_stability_rank",
+                    "prefix": "#",
+                    "missing": "hide"
+                  }
+                ]
+              },
+              {
+                "id": "scoring",
+                "kind": "metrics",
+                "metrics": [
+                  {
+                    "label": "Auto",
+                    "result": "auto_fuel",
+                    "decimals": 1,
+                    "missing": "hide"
+                  },
+                  {
+                    "label": "Tele",
+                    "result": "tele_fuel",
+                    "decimals": 1,
+                    "missing": "hide"
+                  },
+                  {
+                    "label": "Total",
+                    "result": "total_fuel",
+                    "decimals": 1,
+                    "tone": "accent",
+                    "missing": "hide"
+                  },
+                  {
+                    "label": "Accuracy",
+                    "result": "accuracy",
+                    "decimals": 1,
+                    "suffix": "%",
+                    "tone": "accent",
+                    "missing": "hide"
+                  }
+                ]
+              },
+              {
+                "id": "event_rank",
+                "kind": "eventRank"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "kind": "details",
+        "sections": [
+          {
+            "id": "scoring",
+            "title": "Scoring",
+            "blocks": [
+              {
+                "id": "trend",
+                "kind": "trend",
+                "title": "Fuel scored by match",
+                "chart": {
+                  "result": "match_trend",
+                  "x": "match",
+                  "series": [
+                    {
+                      "field": "auto",
+                      "label": "Auto",
+                      "tone": "danger"
+                    },
+                    {
+                      "field": "tele",
+                      "label": "Tele",
+                      "tone": "info"
+                    },
+                    {
+                      "field": "total",
+                      "label": "Total",
+                      "tone": "positive"
+                    }
+                  ],
+                  "markers": [
+                    {
+                      "field": "breakdown",
+                      "label": "Breakdown or lost comms",
+                      "icon": "breakdown",
+                      "tone": "danger"
+                    },
+                    {
+                      "field": "defense",
+                      "label": "Played defense",
+                      "icon": "defense",
+                      "tone": "neutral"
+                    },
+                    {
+                      "field": "no_show",
+                      "label": "No show",
+                      "icon": "absent",
+                      "tone": "neutral"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "fuel",
+                "kind": "metrics",
+                "metrics": [
+                  {
+                    "label": "Total Avg Fuel / Match",
+                    "result": "total_fuel",
+                    "decimals": 1,
+                    "tone": "accent"
+                  },
+                  {
+                    "label": "Auto Avg Fuel",
+                    "result": "auto_fuel",
+                    "decimals": 1
+                  },
+                  {
+                    "label": "Tele Avg Fuel",
+                    "result": "tele_fuel",
+                    "decimals": 1
+                  },
+                  {
+                    "label": "Auto Accuracy",
+                    "result": "auto_accuracy",
+                    "decimals": 1,
+                    "suffix": "%"
+                  },
+                  {
+                    "label": "Tele Accuracy",
+                    "result": "tele_accuracy",
+                    "decimals": 1,
+                    "suffix": "%"
+                  },
+                  {
+                    "label": "Avg Fuel Passed (Tele)",
+                    "result": "tele_passed",
+                    "decimals": 1
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "endgame",
+            "title": "Endgame",
+            "blocks": [
+              {
+                "id": "climb",
+                "kind": "metrics",
+                "metrics": [
+                  {
+                    "label": "Endgame Climb Rate",
+                    "result": "end_climb",
+                    "decimals": 1,
+                    "suffix": "%"
+                  },
+                  {
+                    "label": "Most Common Climb Level",
+                    "result": "climb_level"
+                  },
+                  {
+                    "label": "Auto L1 Climb Rate",
+                    "result": "auto_climb",
+                    "decimals": 1,
+                    "suffix": "%"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "reliability",
+            "title": "Defense & Reliability",
+            "blocks": [
+              {
+                "id": "reliability",
+                "kind": "metrics",
+                "metrics": [
+                  {
+                    "label": "Defense Frequency",
+                    "result": "played_defense",
+                    "decimals": 1,
+                    "suffix": "%"
+                  },
+                  {
+                    "label": "Defended Against Frequency",
+                    "result": "defended_against",
+                    "decimals": 1,
+                    "suffix": "%"
+                  },
+                  {
+                    "label": "Stopped Working Rate",
+                    "result": "stopped_working",
+                    "decimals": 1,
+                    "suffix": "%"
+                  },
+                  {
+                    "label": "No Show Rate",
+                    "result": "no_show",
+                    "decimals": 1,
+                    "suffix": "%"
+                  },
+                  {
+                    "label": "Beached / High Center Rate",
+                    "result": "high_center",
+                    "decimals": 1,
+                    "suffix": "%"
+                  },
+                  {
+                    "label": "Avg Fouls",
+                    "result": "fouls",
+                    "decimals": 1
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "robot",
+            "title": "Robot",
+            "blocks": [
+              {
+                "id": "robot",
+                "kind": "metrics",
+                "metrics": [
+                  {
+                    "label": "Drivetrain",
+                    "result": "pit.pit_drivetrain_type"
+                  },
+                  {
+                    "label": "Shooter Type",
+                    "result": "pit.pit_shooter"
+                  },
+                  {
+                    "label": "Number of Shooters",
+                    "result": "pit.pit_shooter_number",
+                    "decimals": 0
+                  },
+                  {
+                    "label": "Collector Type",
+                    "result": "pit.pit_collector_type"
+                  },
+                  {
+                    "label": "Trench Capable",
+                    "result": "pit.pit_trench_capability"
+                  },
+                  {
+                    "label": "Claimed Accuracy (Pits)",
+                    "result": "pit.pit_average_accuracy",
+                    "decimals": 1,
+                    "suffix": "%"
+                  },
+                  {
+                    "label": "Observed Tele Accuracy",
+                    "result": "tele_accuracy",
+                    "decimals": 1,
+                    "suffix": "%",
+                    "tone": "accent"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "scouting_statistics",
+            "title": "More scouting stats",
+            "blocks": [
+              {
+                "id": "additional_stats",
+                "kind": "metrics",
+                "metrics": [
+                  {
+                    "label": "Avg Fuel Passed (Auto)",
+                    "result": "auto_passed"
+                  },
+                  {
+                    "label": "Avg Fuel Poached",
+                    "result": "poached"
+                  },
+                  {
+                    "label": "Full-Hopper Periods Avg",
+                    "result": "full_hopper"
+                  },
+                  {
+                    "label": "Most Common Play Style",
+                    "result": "play_style"
+                  },
+                  {
+                    "label": "Driver Skill (σ)",
+                    "result": "driver_skill"
+                  },
+                  {
+                    "label": "Defensive Resilience (σ)",
+                    "result": "defense_resilience"
+                  },
+                  {
+                    "label": "Defensive Skill (σ)",
+                    "result": "defense_skill"
+                  },
+                  {
+                    "label": "Mechanical Stability (σ)",
+                    "result": "mechanical_stability"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "pit_scouting",
+            "title": "Pit scouting",
+            "blocks": [
+              {
+                "id": "pit_fields_0",
+                "kind": "metrics",
+                "metrics": [
+                  {
+                    "label": "Hopper Size (Max. Fuel Quantity)",
+                    "result": "pit.pit_hopper_size",
+                    "missing": "hide"
+                  },
+                  {
+                    "label": "Motor Type",
+                    "result": "pit.pit_motor_type",
+                    "missing": "hide"
+                  },
+                  {
+                    "label": "Swerve Brand",
+                    "result": "pit.pit_swerve_brand",
+                    "missing": "hide"
+                  },
+                  {
+                    "label": "Swerve Gear Ratio",
+                    "result": "pit.pit_swerve_gear_ratio",
+                    "missing": "hide"
+                  },
+                  {
+                    "label": "Wheel Type",
+                    "result": "pit.pit_wheel_type",
+                    "missing": "hide"
+                  },
+                  {
+                    "label": "Chassis Length (in)",
+                    "result": "pit.pit_chassis_length",
+                    "missing": "hide"
+                  },
+                  {
+                    "label": "Chassis Width (in)",
+                    "result": "pit.pit_chassis_width",
+                    "missing": "hide"
+                  },
+                  {
+                    "label": "Chassis Height (in)",
+                    "result": "pit.pit_chassis_height",
+                    "missing": "hide"
+                  }
+                ]
+              },
+              {
+                "id": "pit_fields_8",
+                "kind": "metrics",
+                "metrics": [
+                  {
+                    "label": "Horizontal Extension Limit (in)",
+                    "result": "pit.pit_horizontal_extension_limit",
+                    "missing": "hide"
+                  },
+                  {
+                    "label": "Vertical Extension Limit (in)",
+                    "result": "pit.pit_vertical_extension_limit",
+                    "missing": "hide"
+                  },
+                  {
+                    "label": "Weight (lbs)",
+                    "result": "pit.pit_weight",
+                    "missing": "hide"
+                  },
+                  {
+                    "label": "Tower Capability (Can Drive Through?)",
+                    "result": "pit.pit_tower_capability",
+                    "missing": "hide"
+                  },
+                  {
+                    "label": "Climb Method",
+                    "result": "pit.pit_climb_method",
+                    "missing": "hide"
+                  },
+                  {
+                    "label": "Climb Consistency out of 10",
+                    "result": "pit.pit_climb_consistency",
+                    "missing": "hide"
+                  },
+                  {
+                    "label": "Auto Climb",
+                    "result": "pit.pit_auto_climb",
+                    "missing": "hide"
+                  },
+                  {
+                    "label": "Auto Paths",
+                    "result": "pit.pit_auto_paths",
+                    "missing": "hide"
+                  }
+                ]
+              },
+              {
+                "id": "pit_fields_16",
+                "kind": "metrics",
+                "metrics": [
+                  {
+                    "label": "Fuel Outtake Rate/sec",
+                    "result": "pit.pit_fuel_outtake_rate",
+                    "missing": "hide"
+                  },
+                  {
+                    "label": "Indexer Type",
+                    "result": "pit.pit_indexer_type",
+                    "missing": "hide"
+                  },
+                  {
+                    "label": "Additional Comments",
+                    "result": "pit.pit_notes",
+                    "missing": "hide"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "notes",
+            "blocks": [
+              {
+                "id": "latest_note",
+                "kind": "text",
+                "metrics": [
+                  {
+                    "label": "Latest note",
+                    "result": "latest_note",
+                    "missing": "hide"
+                  }
+                ]
+              },
+              {
+                "id": "sample_size",
+                "kind": "text",
+                "metrics": [
+                  {
+                    "label": "Based on",
+                    "result": "sample_size",
+                    "missing": "hide"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "sorts": [
+      {
+        "id": "auto_fuel",
+        "label": "Auto Avg Fuel",
+        "result": "auto_fuel"
+      },
+      {
+        "id": "tele_fuel",
+        "label": "Tele Avg Fuel",
+        "result": "tele_fuel"
+      },
+      {
+        "id": "auto_passed",
+        "label": "Avg Fuel Passed (Auto)",
+        "result": "auto_passed"
+      },
+      {
+        "id": "tele_passed",
+        "label": "Avg Fuel Passed (Tele)",
+        "result": "tele_passed"
+      },
+      {
+        "id": "poached",
+        "label": "Avg Fuel Poached",
+        "result": "poached"
+      },
+      {
+        "id": "auto_accuracy",
+        "label": "Auto Accuracy (%)",
+        "result": "auto_accuracy"
+      },
+      {
+        "id": "tele_accuracy",
+        "label": "Tele Accuracy (%)",
+        "result": "tele_accuracy"
+      },
+      {
+        "id": "auto_climb",
+        "label": "Auto L1 Climb Rate (%)",
+        "result": "auto_climb"
+      },
+      {
+        "id": "end_climb",
+        "label": "Endgame Climb Rate (%)",
+        "result": "end_climb"
+      },
+      {
+        "id": "played_defense",
+        "label": "Defense Frequency (on shift) (%)",
+        "result": "played_defense"
+      },
+      {
+        "id": "defended_against",
+        "label": "Defended Against Frequency (%)",
+        "result": "defended_against"
+      },
+      {
+        "id": "stopped_working",
+        "label": "Stopped Working Rate (%)",
+        "result": "stopped_working"
+      },
+      {
+        "id": "no_show",
+        "label": "No Show Rate (%)",
+        "result": "no_show"
+      },
+      {
+        "id": "high_center",
+        "label": "Beached / High Center Rate (%)",
+        "result": "high_center"
+      },
+      {
+        "id": "full_hopper",
+        "label": "Full-Hopper Periods Avg",
+        "result": "full_hopper"
+      },
+      {
+        "id": "fouls",
+        "label": "Avg Fouls",
+        "result": "fouls"
+      },
+      {
+        "id": "climb_level",
+        "label": "Most Common Climb Level",
+        "result": "climb_level"
+      },
+      {
+        "id": "play_style",
+        "label": "Most Common Play Style",
+        "result": "play_style"
+      },
+      {
+        "id": "total_fuel",
+        "label": "Total Avg Fuel / Match",
+        "result": "total_fuel"
+      },
+      {
+        "id": "driver_skill",
+        "label": "Driver Skill (σ)",
+        "result": "driver_skill"
+      },
+      {
+        "id": "defense_resilience",
+        "label": "Defensive Resilience (σ)",
+        "result": "defense_resilience"
+      },
+      {
+        "id": "defense_skill",
+        "label": "Defensive Skill (σ)",
+        "result": "defense_skill"
+      },
+      {
+        "id": "mechanical_stability",
+        "label": "Mechanical Stability (σ)",
+        "result": "mechanical_stability"
+      }
+    ],
+    "filters": [],
+    "sheets": [
+      {
+        "id": "analysis",
+        "name": "Analysis",
+        "rows": "teams",
+        "columns": [
+          {
+            "id": "teamnumber",
+            "heading": "Team number",
+            "info": "teamNumber"
+          },
+          {
+            "id": "teamname",
+            "heading": "Team name",
+            "info": "teamName"
+          },
+          {
+            "id": "auto_fuel",
+            "heading": "Auto Avg Fuel",
+            "result": "auto_fuel"
+          },
+          {
+            "id": "tele_fuel",
+            "heading": "Tele Avg Fuel",
+            "result": "tele_fuel"
+          },
+          {
+            "id": "auto_passed",
+            "heading": "Avg Fuel Passed (Auto)",
+            "result": "auto_passed"
+          },
+          {
+            "id": "tele_passed",
+            "heading": "Avg Fuel Passed (Tele)",
+            "result": "tele_passed"
+          },
+          {
+            "id": "poached",
+            "heading": "Avg Fuel Poached",
+            "result": "poached"
+          },
+          {
+            "id": "auto_accuracy",
+            "heading": "Auto Accuracy (%)",
+            "result": "auto_accuracy"
+          },
+          {
+            "id": "tele_accuracy",
+            "heading": "Tele Accuracy (%)",
+            "result": "tele_accuracy"
+          },
+          {
+            "id": "auto_climb",
+            "heading": "Auto L1 Climb Rate (%)",
+            "result": "auto_climb"
+          },
+          {
+            "id": "end_climb",
+            "heading": "Endgame Climb Rate (%)",
+            "result": "end_climb"
+          },
+          {
+            "id": "played_defense",
+            "heading": "Defense Frequency (on shift) (%)",
+            "result": "played_defense"
+          },
+          {
+            "id": "defended_against",
+            "heading": "Defended Against Frequency (%)",
+            "result": "defended_against"
+          },
+          {
+            "id": "stopped_working",
+            "heading": "Stopped Working Rate (%)",
+            "result": "stopped_working"
+          },
+          {
+            "id": "no_show",
+            "heading": "No Show Rate (%)",
+            "result": "no_show"
+          },
+          {
+            "id": "high_center",
+            "heading": "Beached / High Center Rate (%)",
+            "result": "high_center"
+          },
+          {
+            "id": "full_hopper",
+            "heading": "Full-Hopper Periods Avg",
+            "result": "full_hopper"
+          },
+          {
+            "id": "fouls",
+            "heading": "Avg Fouls",
+            "result": "fouls"
+          },
+          {
+            "id": "climb_level",
+            "heading": "Most Common Climb Level",
+            "result": "climb_level"
+          },
+          {
+            "id": "play_style",
+            "heading": "Most Common Play Style",
+            "result": "play_style"
+          },
+          {
+            "id": "total_fuel",
+            "heading": "Total Avg Fuel / Match",
+            "result": "total_fuel"
+          },
+          {
+            "id": "driver_skill",
+            "heading": "Driver Skill (σ)",
+            "result": "driver_skill"
+          },
+          {
+            "id": "defense_resilience",
+            "heading": "Defensive Resilience (σ)",
+            "result": "defense_resilience"
+          },
+          {
+            "id": "defense_skill",
+            "heading": "Defensive Skill (σ)",
+            "result": "defense_skill"
+          },
+          {
+            "id": "mechanical_stability",
+            "heading": "Mechanical Stability (σ)",
+            "result": "mechanical_stability"
+          }
+        ]
+      },
+      {
+        "id": "normalized_matches",
+        "name": "Normalized Match Data",
+        "rows": "matches",
+        "columns": [
+          {
+            "id": "match",
+            "heading": "Match",
+            "info": "match"
+          },
+          {
+            "id": "teamnumber",
+            "heading": "Team number",
+            "info": "teamNumber"
+          },
+          {
+            "id": "alliance",
+            "heading": "Alliance",
+            "info": "alliance"
+          },
+          {
+            "id": "station",
+            "heading": "Station",
+            "info": "station"
+          },
+          {
+            "id": "report_id",
+            "heading": "Report ID",
+            "result": "report_id"
+          },
+          {
+            "id": "auto_fuel",
+            "heading": "Auto Avg Fuel",
+            "result": "adjusted_auto_fuel"
+          },
+          {
+            "id": "tele_fuel",
+            "heading": "Tele Avg Fuel",
+            "result": "adjusted_tele_fuel"
+          },
+          {
+            "id": "auto_passed",
+            "heading": "Avg Fuel Passed (Auto)",
+            "result": "match.auto_fuel_passed"
+          },
+          {
+            "id": "tele_passed",
+            "heading": "Avg Fuel Passed (Tele)",
+            "result": "match.tele_fuel_passed"
+          },
+          {
+            "id": "poached",
+            "heading": "Avg Fuel Poached",
+            "result": "match.tele_fuel_poached"
+          }
+        ]
+      },
+      {
+        "id": "reports_match",
+        "name": "Match scouting",
+        "rows": "reports",
+        "columns": [
+          {
+            "id": "teamnumber",
+            "heading": "Team number",
+            "info": "teamNumber"
+          },
+          {
+            "id": "match",
+            "heading": "Match",
+            "info": "match"
+          },
+          {
+            "id": "alliance",
+            "heading": "Alliance",
+            "info": "alliance"
+          },
+          {
+            "id": "station",
+            "heading": "Station",
+            "info": "station"
+          },
+          {
+            "id": "reportid",
+            "heading": "Report ID",
+            "info": "reportId"
+          },
+          {
+            "id": "capturedat",
+            "heading": "Captured at (UTC)",
+            "info": "capturedAt"
+          },
+          {
+            "id": "scout",
+            "heading": "Scout",
+            "info": "scout"
+          },
+          {
+            "id": "auto_a_stop",
+            "heading": "A-Stop",
+            "path": "auto_a_stop"
+          },
+          {
+            "id": "auto_fuel_scored",
+            "heading": "Autonomous · Scored",
+            "path": "auto_fuel_scored"
+          },
+          {
+            "id": "auto_fuel_passed",
+            "heading": "Autonomous · Passed",
+            "path": "auto_fuel_passed"
+          },
+          {
+            "id": "auto_climb_l1",
+            "heading": "Autonomous · Climb",
+            "path": "auto_climb_l1"
+          },
+          {
+            "id": "auto_entered_neutral_zone",
+            "heading": "Entered Neutral Zone",
+            "path": "auto_entered_neutral_zone"
+          },
+          {
+            "id": "auto_collect_from_outpost",
+            "heading": "Outpost",
+            "path": "auto_collect_from_outpost"
+          },
+          {
+            "id": "auto_collect_from_depot",
+            "heading": "Depot",
+            "path": "auto_collect_from_depot"
+          },
+          {
+            "id": "auto_start_positions",
+            "heading": "Start Pos",
+            "path": "auto_start_positions"
+          },
+          {
+            "id": "auto_collided",
+            "heading": "Collided",
+            "path": "auto_collided"
+          },
+          {
+            "id": "auto_fuel_accuracy",
+            "heading": "Autonomous · Accuracy",
+            "path": "auto_fuel_accuracy"
+          },
+          {
+            "id": "tele_stopped_working",
+            "heading": "Stopped working",
+            "path": "tele_stopped_working"
+          },
+          {
+            "id": "tele_lost_comms",
+            "heading": "Lost Comms",
+            "path": "tele_lost_comms"
+          },
+          {
+            "id": "tele_periods_started_with_full_hopper",
+            "heading": "Periods started with Full Hopper",
+            "path": "tele_periods_started_with_full_hopper"
+          },
+          {
+            "id": "tele_beached_high_center",
+            "heading": "Beached / High Center",
+            "path": "tele_beached_high_center"
+          },
+          {
+            "id": "tele_fuel_scored",
+            "heading": "Tele · Scored",
+            "path": "tele_fuel_scored"
+          },
+          {
+            "id": "tele_fuel_passed",
+            "heading": "Tele · Passed",
+            "path": "tele_fuel_passed"
+          },
+          {
+            "id": "tele_fuel_poached",
+            "heading": "Poached",
+            "path": "tele_fuel_poached"
+          },
+          {
+            "id": "tele_fuel_accuracy",
+            "heading": "Tele · Accuracy",
+            "path": "tele_fuel_accuracy"
+          },
+          {
+            "id": "endgame_notes",
+            "heading": "Notes",
+            "path": "endgame_notes"
+          },
+          {
+            "id": "endgame_climb",
+            "heading": "Endgame · Climb",
+            "path": "endgame_climb"
+          },
+          {
+            "id": "endgame_climb_location",
+            "heading": "Climb Pos",
+            "path": "endgame_climb_location"
+          },
+          {
+            "id": "endgame_played_defense_on_shift",
+            "heading": "On Shift Defense",
+            "path": "endgame_played_defense_on_shift"
+          },
+          {
+            "id": "endgame_played_defense_off_shift",
+            "heading": "OFF Shift Defense",
+            "path": "endgame_played_defense_off_shift"
+          },
+          {
+            "id": "endgame_defended_against",
+            "heading": "Defended by Opponents",
+            "path": "endgame_defended_against"
+          },
+          {
+            "id": "endgame_play_style",
+            "heading": "Preferred Play Style",
+            "path": "endgame_play_style"
+          },
+          {
+            "id": "endgame_no_show",
+            "heading": "No Show",
+            "path": "endgame_no_show"
+          },
+          {
+            "id": "endgame_fouls",
+            "heading": "Fouls",
+            "path": "endgame_fouls"
+          }
+        ],
+        "form": "match"
+      },
+      {
+        "id": "reports_strategy",
+        "name": "Strategy scouting",
+        "rows": "reports",
+        "columns": [
+          {
+            "id": "match",
+            "heading": "Match",
+            "info": "match"
+          },
+          {
+            "id": "alliance",
+            "heading": "Alliance",
+            "info": "alliance"
+          },
+          {
+            "id": "station",
+            "heading": "Station",
+            "info": "station"
+          },
+          {
+            "id": "reportid",
+            "heading": "Report ID",
+            "info": "reportId"
+          },
+          {
+            "id": "capturedat",
+            "heading": "Captured at (UTC)",
+            "info": "capturedAt"
+          },
+          {
+            "id": "scout",
+            "heading": "Scout",
+            "info": "scout"
+          },
+          {
+            "id": "driver_skill",
+            "heading": "Driver Skill",
+            "path": "driver_skill"
+          },
+          {
+            "id": "defense_resilience",
+            "heading": "Defensive Resilience",
+            "path": "defense_resilience"
+          },
+          {
+            "id": "defense_skill",
+            "heading": "Defensive Skill",
+            "path": "defense_skill"
+          },
+          {
+            "id": "mechanical_stability",
+            "heading": "Mechanical Stability",
+            "path": "mechanical_stability"
+          },
+          {
+            "id": "auto_human_player",
+            "heading": "Auto Human Player",
+            "path": "auto_human_player"
+          },
+          {
+            "id": "tele_human_player",
+            "heading": "Tele Human Player",
+            "path": "tele_human_player"
+          }
+        ],
+        "form": "strategy"
+      },
+      {
+        "id": "reports_pit",
+        "name": "Pit scouting",
+        "rows": "reports",
+        "columns": [
+          {
+            "id": "teamnumber",
+            "heading": "Team number",
+            "info": "teamNumber"
+          },
+          {
+            "id": "reportid",
+            "heading": "Report ID",
+            "info": "reportId"
+          },
+          {
+            "id": "capturedat",
+            "heading": "Captured at (UTC)",
+            "info": "capturedAt"
+          },
+          {
+            "id": "scout",
+            "heading": "Scout",
+            "info": "scout"
+          },
+          {
+            "id": "pit_hopper_size",
+            "heading": "Hopper Size (Max. Fuel Quantity)",
+            "path": "pit_hopper_size"
+          },
+          {
+            "id": "pit_motor_type",
+            "heading": "Motor Type",
+            "path": "pit_motor_type"
+          },
+          {
+            "id": "pit_drivetrain_type",
+            "heading": "Drivetrain Type",
+            "path": "pit_drivetrain_type"
+          },
+          {
+            "id": "pit_swerve_brand",
+            "heading": "Swerve Brand",
+            "path": "pit_swerve_brand"
+          },
+          {
+            "id": "pit_swerve_gear_ratio",
+            "heading": "Swerve Gear Ratio",
+            "path": "pit_swerve_gear_ratio"
+          },
+          {
+            "id": "pit_wheel_type",
+            "heading": "Wheel Type",
+            "path": "pit_wheel_type"
+          },
+          {
+            "id": "pit_chassis_length",
+            "heading": "Chassis Length (in)",
+            "path": "pit_chassis_length"
+          },
+          {
+            "id": "pit_chassis_width",
+            "heading": "Chassis Width (in)",
+            "path": "pit_chassis_width"
+          },
+          {
+            "id": "pit_chassis_height",
+            "heading": "Chassis Height (in)",
+            "path": "pit_chassis_height"
+          },
+          {
+            "id": "pit_horizontal_extension_limit",
+            "heading": "Horizontal Extension Limit (in)",
+            "path": "pit_horizontal_extension_limit"
+          },
+          {
+            "id": "pit_vertical_extension_limit",
+            "heading": "Vertical Extension Limit (in)",
+            "path": "pit_vertical_extension_limit"
+          },
+          {
+            "id": "pit_weight",
+            "heading": "Weight (lbs)",
+            "path": "pit_weight"
+          },
+          {
+            "id": "pit_trench_capability",
+            "heading": "Trench Capability",
+            "path": "pit_trench_capability"
+          },
+          {
+            "id": "pit_tower_capability",
+            "heading": "Tower Capability (Can Drive Through?)",
+            "path": "pit_tower_capability"
+          },
+          {
+            "id": "pit_climb_method",
+            "heading": "Climb Method",
+            "path": "pit_climb_method"
+          },
+          {
+            "id": "pit_climb_level",
+            "heading": "Climb Level",
+            "path": "pit_climb_level"
+          },
+          {
+            "id": "pit_climb_consistency",
+            "heading": "Climb Consistency out of 10",
+            "path": "pit_climb_consistency"
+          },
+          {
+            "id": "pit_auto_climb",
+            "heading": "Auto Climb",
+            "path": "pit_auto_climb"
+          },
+          {
+            "id": "pit_fuel_collection_location",
+            "heading": "Fuel Collection Location",
+            "path": "pit_fuel_collection_location"
+          },
+          {
+            "id": "pit_auto_paths",
+            "heading": "Auto Paths",
+            "path": "pit_auto_paths"
+          },
+          {
+            "id": "pit_pathway_details",
+            "heading": "Auto Pathway Details",
+            "path": "pit_pathway_details"
+          },
+          {
+            "id": "pit_shooter",
+            "heading": "Shooter",
+            "path": "pit_shooter"
+          },
+          {
+            "id": "pit_shooter_number",
+            "heading": "Number of Shooters",
+            "path": "pit_shooter_number"
+          },
+          {
+            "id": "pit_collector_type",
+            "heading": "Collector Type",
+            "path": "pit_collector_type"
+          },
+          {
+            "id": "pit_fuel_outtake_rate",
+            "heading": "Fuel Outtake Rate/sec",
+            "path": "pit_fuel_outtake_rate"
+          },
+          {
+            "id": "pit_average_accuracy",
+            "heading": "Average Accuracy %",
+            "path": "pit_average_accuracy"
+          },
+          {
+            "id": "pit_move_while_shooting",
+            "heading": "Move while Shooting?",
+            "path": "pit_move_while_shooting"
+          },
+          {
+            "id": "pit_shooting_range",
+            "heading": "Shooting Range",
+            "path": "pit_shooting_range"
+          },
+          {
+            "id": "pit_indexer_type",
+            "heading": "Indexer Type",
+            "path": "pit_indexer_type"
+          },
+          {
+            "id": "pit_notes",
+            "heading": "Additional Comments",
+            "path": "pit_notes"
+          }
+        ],
+        "form": "pit"
+      },
+      {
+        "id": "reports_notes",
+        "name": "Field notes",
+        "rows": "reports",
+        "columns": [
+          {
+            "id": "teamnumber",
+            "heading": "Team number",
+            "info": "teamNumber"
+          },
+          {
+            "id": "match",
+            "heading": "Match",
+            "info": "match"
+          },
+          {
+            "id": "reportid",
+            "heading": "Report ID",
+            "info": "reportId"
+          },
+          {
+            "id": "capturedat",
+            "heading": "Captured at (UTC)",
+            "info": "capturedAt"
+          },
+          {
+            "id": "scout",
+            "heading": "Scout",
+            "info": "scout"
+          },
+          {
+            "id": "field_note",
+            "heading": "Notes",
+            "path": "field_note"
+          }
+        ],
+        "form": "notes"
+      },
+      {
+        "id": "needs_correction",
+        "name": "Correction To-Do List",
+        "rows": "calculation",
+        "columns": [
+          {
+            "id": "match",
+            "heading": "Match",
+            "path": "match"
+          },
+          {
+            "id": "alliance",
+            "heading": "Alliance",
+            "path": "alliance"
+          },
+          {
+            "id": "scouted",
+            "heading": "Scouted",
+            "path": "scouted"
+          },
+          {
+            "id": "official",
+            "heading": "Official",
+            "path": "official"
+          },
+          {
+            "id": "deviation_percent",
+            "heading": "Difference (%)",
+            "path": "deviation_percent"
+          }
+        ],
+        "table": "needs_correction"
+      }
+    ]
+  },
+  "tbaFields": [
+    {
+      "id": "official_auto_fuel",
+      "label": "Official Auto Fuel",
+      "grain": "allianceMatch",
+      "type": "number",
+      "paths": [
+        "score_breakdown.{alliance}.hubScore.autoCount",
+        "score_breakdown.{alliance}.hubScore.autoFuelScored",
+        "score_breakdown.{alliance}.hubScore.autoFuelCount",
+        "score_breakdown.{alliance}.autoCount",
+        "score_breakdown.{alliance}.autoFuelScored",
+        "score_breakdown.{alliance}.autoFuelCount"
+      ],
+      "numericText": true
+    },
+    {
+      "id": "official_tele_fuel",
+      "label": "Official Teleop Fuel",
+      "grain": "allianceMatch",
+      "type": "number",
+      "paths": [
+        "score_breakdown.{alliance}.hubScore.teleopCount",
+        "score_breakdown.{alliance}.hubScore.teleFuelScored",
+        "score_breakdown.{alliance}.hubScore.teleopFuelScored",
+        "score_breakdown.{alliance}.hubScore.teleopFuelCount",
+        "score_breakdown.{alliance}.teleopCount",
+        "score_breakdown.{alliance}.teleFuelScored",
+        "score_breakdown.{alliance}.teleopFuelScored",
+        "score_breakdown.{alliance}.teleopFuelCount"
+      ],
+      "numericText": true
+    }
+  ],
+  "calculations": [
+    {
+      "id": "adjusted_auto_fuel",
+      "label": "Adjusted auto_fuel",
+      "result": "result",
+      "nodes": [
+        {
+          "kind": "field",
+          "id": "field_1",
+          "field": "match.auto_fuel_scored"
+        },
+        {
+          "kind": "field",
+          "id": "field_2",
+          "field": "official_auto_fuel"
+        },
+        {
+          "kind": "field",
+          "id": "field_3",
+          "field": "strategy.auto_human_player"
+        },
+        {
+          "kind": "step",
+          "id": "result",
+          "operation": "scale",
+          "grain": "teamMatch",
+          "inputs": {
+            "scouted": "field_1",
+            "official": "field_2",
+            "extra": "field_3"
+          }
+        }
+      ]
+    },
+    {
+      "id": "auto_fuel",
+      "label": "Auto Avg Fuel",
+      "result": "result",
+      "nodes": [
+        {
+          "kind": "field",
+          "id": "field_1",
+          "field": "adjusted_auto_fuel"
+        },
+        {
+          "kind": "step",
+          "id": "result",
+          "operation": "average",
+          "grain": "team",
+          "inputs": {
+            "value": "field_1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "adjusted_tele_fuel",
+      "label": "Adjusted tele_fuel",
+      "result": "result",
+      "nodes": [
+        {
+          "kind": "field",
+          "id": "field_1",
+          "field": "match.tele_fuel_scored"
+        },
+        {
+          "kind": "field",
+          "id": "field_2",
+          "field": "official_tele_fuel"
+        },
+        {
+          "kind": "field",
+          "id": "field_3",
+          "field": "strategy.tele_human_player"
+        },
+        {
+          "kind": "step",
+          "id": "result",
+          "operation": "scale",
+          "grain": "teamMatch",
+          "inputs": {
+            "scouted": "field_1",
+            "official": "field_2",
+            "extra": "field_3"
+          }
+        }
+      ]
+    },
+    {
+      "id": "tele_fuel",
+      "label": "Tele Avg Fuel",
+      "result": "result",
+      "nodes": [
+        {
+          "kind": "field",
+          "id": "field_1",
+          "field": "adjusted_tele_fuel"
+        },
+        {
+          "kind": "step",
+          "id": "result",
+          "operation": "average",
+          "grain": "team",
+          "inputs": {
+            "value": "field_1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "auto_passed",
+      "label": "Avg Fuel Passed (Auto)",
+      "result": "result",
+      "nodes": [
+        {
+          "kind": "field",
+          "id": "field_1",
+          "field": "match.auto_fuel_passed"
+        },
+        {
+          "kind": "step",
+          "id": "result",
+          "operation": "average",
+          "grain": "team",
+          "inputs": {
+            "value": "field_1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "tele_passed",
+      "label": "Avg Fuel Passed (Tele)",
+      "result": "result",
+      "nodes": [
+        {
+          "kind": "field",
+          "id": "field_1",
+          "field": "match.tele_fuel_passed"
+        },
+        {
+          "kind": "step",
+          "id": "result",
+          "operation": "average",
+          "grain": "team",
+          "inputs": {
+            "value": "field_1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "poached",
+      "label": "Avg Fuel Poached",
+      "result": "result",
+      "nodes": [
+        {
+          "kind": "field",
+          "id": "field_1",
+          "field": "match.tele_fuel_poached"
+        },
+        {
+          "kind": "step",
+          "id": "result",
+          "operation": "average",
+          "grain": "team",
+          "inputs": {
+            "value": "field_1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "auto_accuracy",
+      "label": "Auto Accuracy (%)",
+      "result": "result",
+      "nodes": [
+        {
+          "kind": "field",
+          "id": "field_1",
+          "field": "match.auto_fuel_accuracy"
+        },
+        {
+          "kind": "step",
+          "id": "result",
+          "operation": "average",
+          "grain": "team",
+          "inputs": {
+            "value": "field_1"
+          },
+          "positiveOnly": true
+        }
+      ]
+    },
+    {
+      "id": "tele_accuracy",
+      "label": "Tele Accuracy (%)",
+      "result": "result",
+      "nodes": [
+        {
+          "kind": "field",
+          "id": "field_1",
+          "field": "match.tele_fuel_accuracy"
+        },
+        {
+          "kind": "step",
+          "id": "result",
+          "operation": "average",
+          "grain": "team",
+          "inputs": {
+            "value": "field_1"
+          },
+          "positiveOnly": true
+        }
+      ]
+    },
+    {
+      "id": "auto_climb_succeeded",
+      "label": "Auto climb succeeded",
+      "result": "result",
+      "nodes": [
+        {
+          "kind": "field",
+          "id": "field_1",
+          "field": "match.auto_climb_l1"
+        },
+        {
+          "kind": "step",
+          "id": "result",
+          "operation": "condition",
+          "grain": "teamMatch",
+          "inputs": {
+            "value": "field_1"
+          },
+          "missingAsZero": true,
+          "condition": "equals",
+          "comparisonValue": "Successful"
+        }
+      ]
+    },
+    {
+      "id": "auto_climb",
+      "label": "Auto L1 Climb Rate (%)",
+      "result": "result",
+      "nodes": [
+        {
+          "kind": "field",
+          "id": "field_1",
+          "field": "auto_climb_succeeded"
+        },
+        {
+          "kind": "step",
+          "id": "result",
+          "operation": "rate",
+          "grain": "team",
+          "inputs": {
+            "value": "field_1"
+          },
+          "missingAsZero": true
+        }
+      ]
+    },
+    {
+      "id": "end_climb_reported",
+      "label": "Endgame climb reported",
+      "result": "result",
+      "nodes": [
+        {
+          "kind": "field",
+          "id": "field_1",
+          "field": "match.endgame_climb"
+        },
+        {
+          "kind": "step",
+          "id": "result",
+          "operation": "condition",
+          "grain": "teamMatch",
+          "inputs": {
+            "value": "field_1"
+          },
+          "condition": "provided"
+        }
+      ]
+    },
+    {
+      "id": "end_climb",
+      "label": "Endgame Climb Rate (%)",
+      "result": "result",
+      "nodes": [
+        {
+          "kind": "field",
+          "id": "field_1",
+          "field": "end_climb_reported"
+        },
+        {
+          "kind": "step",
+          "id": "result",
+          "operation": "rate",
+          "grain": "team",
+          "inputs": {
+            "value": "field_1"
+          },
+          "missingAsZero": true
+        }
+      ]
+    },
+    {
+      "id": "played_defense",
+      "label": "Defense Frequency (on shift) (%)",
+      "result": "result",
+      "nodes": [
+        {
+          "kind": "field",
+          "id": "field_1",
+          "field": "match.endgame_played_defense_on_shift"
+        },
+        {
+          "kind": "step",
+          "id": "result",
+          "operation": "rate",
+          "grain": "team",
+          "inputs": {
+            "value": "field_1"
+          },
+          "missingAsZero": true
+        }
+      ]
+    },
+    {
+      "id": "defended_against",
+      "label": "Defended Against Frequency (%)",
+      "result": "result",
+      "nodes": [
+        {
+          "kind": "field",
+          "id": "field_1",
+          "field": "match.endgame_defended_against"
+        },
+        {
+          "kind": "step",
+          "id": "result",
+          "operation": "rate",
+          "grain": "team",
+          "inputs": {
+            "value": "field_1"
+          },
+          "missingAsZero": true
+        }
+      ]
+    },
+    {
+      "id": "stopped_working",
+      "label": "Stopped Working Rate (%)",
+      "result": "result",
+      "nodes": [
+        {
+          "kind": "field",
+          "id": "field_1",
+          "field": "match.tele_stopped_working"
+        },
+        {
+          "kind": "step",
+          "id": "result",
+          "operation": "rate",
+          "grain": "team",
+          "inputs": {
+            "value": "field_1"
+          },
+          "missingAsZero": true
+        }
+      ]
+    },
+    {
+      "id": "no_show",
+      "label": "No Show Rate (%)",
+      "result": "result",
+      "nodes": [
+        {
+          "kind": "field",
+          "id": "field_1",
+          "field": "match.endgame_no_show"
+        },
+        {
+          "kind": "step",
+          "id": "result",
+          "operation": "rate",
+          "grain": "team",
+          "inputs": {
+            "value": "field_1"
+          },
+          "missingAsZero": true
+        }
+      ]
+    },
+    {
+      "id": "was_high_centered",
+      "label": "Was high centered",
+      "result": "result",
+      "nodes": [
+        {
+          "kind": "field",
+          "id": "field_1",
+          "field": "match.tele_beached_high_center"
+        },
+        {
+          "kind": "step",
+          "id": "result",
+          "operation": "condition",
+          "grain": "teamMatch",
+          "inputs": {
+            "value": "field_1"
+          },
+          "missingAsZero": true,
+          "condition": "positive"
+        }
+      ]
+    },
+    {
+      "id": "high_center",
+      "label": "Beached / High Center Rate (%)",
+      "result": "result",
+      "nodes": [
+        {
+          "kind": "field",
+          "id": "field_1",
+          "field": "was_high_centered"
+        },
+        {
+          "kind": "step",
+          "id": "result",
+          "operation": "rate",
+          "grain": "team",
+          "inputs": {
+            "value": "field_1"
+          },
+          "missingAsZero": true
+        }
+      ]
+    },
+    {
+      "id": "full_hopper",
+      "label": "Full-Hopper Periods Avg",
+      "result": "result",
+      "nodes": [
+        {
+          "kind": "field",
+          "id": "field_1",
+          "field": "match.tele_periods_started_with_full_hopper"
+        },
+        {
+          "kind": "step",
+          "id": "result",
+          "operation": "average",
+          "grain": "team",
+          "inputs": {
+            "value": "field_1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "fouls",
+      "label": "Avg Fouls",
+      "result": "result",
+      "nodes": [
+        {
+          "kind": "field",
+          "id": "field_1",
+          "field": "match.endgame_fouls"
+        },
+        {
+          "kind": "step",
+          "id": "result",
+          "operation": "average",
+          "grain": "team",
+          "inputs": {
+            "value": "field_1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "climb_level",
+      "label": "Most Common Climb Level",
+      "result": "result",
+      "nodes": [
+        {
+          "kind": "field",
+          "id": "field_1",
+          "field": "match.endgame_climb"
+        },
+        {
+          "kind": "step",
+          "id": "result",
+          "operation": "mostCommon",
+          "grain": "team",
+          "inputs": {
+            "value": "field_1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "play_style_text",
+      "label": "Play style in match",
+      "result": "result",
+      "nodes": [
+        {
+          "kind": "field",
+          "id": "field_1",
+          "field": "match.endgame_play_style"
+        },
+        {
+          "kind": "step",
+          "id": "result",
+          "operation": "text",
+          "grain": "teamMatch",
+          "inputs": {
+            "value": "field_1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "play_style",
+      "label": "Most Common Play Style",
+      "result": "result",
+      "nodes": [
+        {
+          "kind": "field",
+          "id": "field_1",
+          "field": "play_style_text"
+        },
+        {
+          "kind": "step",
+          "id": "result",
+          "operation": "mostCommon",
+          "grain": "team",
+          "inputs": {
+            "value": "field_1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "total_fuel",
+      "label": "Total Avg Fuel / Match",
+      "result": "result",
+      "nodes": [
+        {
+          "kind": "field",
+          "id": "field_1",
+          "field": "auto_fuel"
+        },
+        {
+          "kind": "field",
+          "id": "field_2",
+          "field": "tele_fuel"
+        },
+        {
+          "kind": "step",
+          "id": "result",
+          "operation": "add",
+          "grain": "team",
+          "inputs": {
+            "auto": "field_1",
+            "tele": "field_2"
+          }
+        }
+      ]
+    },
+    {
+      "id": "fuel_per_match",
+      "label": "Combined Fuel in Match",
+      "result": "result",
+      "nodes": [
+        {
+          "kind": "field",
+          "id": "field_1",
+          "field": "adjusted_auto_fuel"
+        },
+        {
+          "kind": "field",
+          "id": "field_2",
+          "field": "adjusted_tele_fuel"
+        },
+        {
+          "kind": "step",
+          "id": "result",
+          "operation": "add",
+          "grain": "teamMatch",
+          "inputs": {
+            "auto": "field_1",
+            "tele": "field_2"
+          }
+        }
+      ]
+    },
+    {
+      "id": "submissions",
+      "label": "Match scouting submissions for team",
+      "result": "result",
+      "nodes": [
+        {
+          "kind": "field",
+          "id": "field_1",
+          "field": "report_id"
+        },
+        {
+          "kind": "step",
+          "id": "result",
+          "operation": "count",
+          "grain": "team",
+          "inputs": {
+            "value": "field_1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "driver_skill",
+      "label": "Driver Skill (σ)",
+      "result": "result",
+      "nodes": [
+        {
+          "kind": "field",
+          "id": "field_1",
+          "field": "strategy.driver_skill"
+        },
+        {
+          "kind": "step",
+          "id": "result",
+          "operation": "ballotScore",
+          "grain": "team",
+          "inputs": {
+            "value": "field_1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "driver_skill_rank",
+      "label": "Driver Skill Rank",
+      "result": "result",
+      "nodes": [
+        {
+          "kind": "field",
+          "id": "field_1",
+          "field": "strategy.driver_skill"
+        },
+        {
+          "kind": "step",
+          "id": "result",
+          "operation": "ballotRank",
+          "grain": "team",
+          "inputs": {
+            "value": "field_1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "defense_resilience",
+      "label": "Defensive Resilience (σ)",
+      "result": "result",
+      "nodes": [
+        {
+          "kind": "field",
+          "id": "field_1",
+          "field": "strategy.defense_resilience"
+        },
+        {
+          "kind": "step",
+          "id": "result",
+          "operation": "ballotScore",
+          "grain": "team",
+          "inputs": {
+            "value": "field_1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "defense_resilience_rank",
+      "label": "Defensive Resilience Rank",
+      "result": "result",
+      "nodes": [
+        {
+          "kind": "field",
+          "id": "field_1",
+          "field": "strategy.defense_resilience"
+        },
+        {
+          "kind": "step",
+          "id": "result",
+          "operation": "ballotRank",
+          "grain": "team",
+          "inputs": {
+            "value": "field_1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "defense_skill",
+      "label": "Defensive Skill (σ)",
+      "result": "result",
+      "nodes": [
+        {
+          "kind": "field",
+          "id": "field_1",
+          "field": "strategy.defense_skill"
+        },
+        {
+          "kind": "step",
+          "id": "result",
+          "operation": "ballotScore",
+          "grain": "team",
+          "inputs": {
+            "value": "field_1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "defense_skill_rank",
+      "label": "Defensive Skill Rank",
+      "result": "result",
+      "nodes": [
+        {
+          "kind": "field",
+          "id": "field_1",
+          "field": "strategy.defense_skill"
+        },
+        {
+          "kind": "step",
+          "id": "result",
+          "operation": "ballotRank",
+          "grain": "team",
+          "inputs": {
+            "value": "field_1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "mechanical_stability",
+      "label": "Mechanical Stability (σ)",
+      "result": "result",
+      "nodes": [
+        {
+          "kind": "field",
+          "id": "field_1",
+          "field": "strategy.mechanical_stability"
+        },
+        {
+          "kind": "step",
+          "id": "result",
+          "operation": "ballotScore",
+          "grain": "team",
+          "inputs": {
+            "value": "field_1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "mechanical_stability_rank",
+      "label": "Mechanical Stability Rank",
+      "result": "result",
+      "nodes": [
+        {
+          "kind": "field",
+          "id": "field_1",
+          "field": "strategy.mechanical_stability"
+        },
+        {
+          "kind": "step",
+          "id": "result",
+          "operation": "ballotRank",
+          "grain": "team",
+          "inputs": {
+            "value": "field_1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "score_discrepancies",
+      "label": "Score discrepancies",
+      "result": "result",
+      "nodes": [
+        {
+          "kind": "field",
+          "id": "field_1",
+          "field": "match.auto_fuel_scored"
+        },
+        {
+          "kind": "field",
+          "id": "field_2",
+          "field": "match.tele_fuel_scored"
+        },
+        {
+          "kind": "field",
+          "id": "field_3",
+          "field": "official_score"
+        },
+        {
+          "kind": "step",
+          "id": "result",
+          "operation": "compare",
+          "grain": "event",
+          "inputs": {
+            "scouted": "field_1",
+            "scouted_other": "field_2",
+            "official": "field_3"
+          },
+          "threshold": 0.4,
+          "minimumReports": 3,
+          "qualificationsOnly": true
+        }
+      ]
+    },
+    {
+      "id": "needs_correction",
+      "label": "Correction To-Do List",
+      "result": "result",
+      "nodes": [
+        {
+          "kind": "field",
+          "id": "field_1",
+          "field": "score_discrepancies"
+        },
+        {
+          "kind": "step",
+          "id": "result",
+          "operation": "flagged",
+          "grain": "event",
+          "inputs": {
+            "value": "field_1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "breakdown",
+      "label": "Breakdown or lost comms",
+      "result": "result",
+      "nodes": [
+        {
+          "kind": "field",
+          "id": "field_1",
+          "field": "match.tele_stopped_working"
+        },
+        {
+          "kind": "field",
+          "id": "field_2",
+          "field": "match.tele_lost_comms"
+        },
+        {
+          "kind": "step",
+          "id": "result",
+          "operation": "any",
+          "grain": "teamMatch",
+          "inputs": {
+            "stopped": "field_1",
+            "comms": "field_2"
+          },
+          "missingAsZero": true
+        }
+      ]
+    },
+    {
+      "id": "defense",
+      "label": "Played defense",
+      "result": "result",
+      "nodes": [
+        {
+          "kind": "field",
+          "id": "field_1",
+          "field": "match.endgame_played_defense_on_shift"
+        },
+        {
+          "kind": "field",
+          "id": "field_2",
+          "field": "match.endgame_played_defense_off_shift"
+        },
+        {
+          "kind": "step",
+          "id": "result",
+          "operation": "any",
+          "grain": "teamMatch",
+          "inputs": {
+            "on_shift": "field_1",
+            "off_shift": "field_2"
+          },
+          "missingAsZero": true
+        }
+      ]
+    },
+    {
+      "id": "no_show_marker",
+      "label": "No show in match",
+      "result": "result",
+      "nodes": [
+        {
+          "kind": "field",
+          "id": "field_1",
+          "field": "match.endgame_no_show"
+        },
+        {
+          "kind": "step",
+          "id": "result",
+          "operation": "any",
+          "grain": "teamMatch",
+          "inputs": {
+            "value": "field_1"
+          },
+          "missingAsZero": true
+        }
+      ]
+    },
+    {
+      "id": "match_trend",
+      "label": "Fuel scored by match",
+      "result": "result",
+      "nodes": [
+        {
+          "kind": "field",
+          "id": "field_1",
+          "field": "match_label"
+        },
+        {
+          "kind": "field",
+          "id": "field_2",
+          "field": "adjusted_auto_fuel"
+        },
+        {
+          "kind": "field",
+          "id": "field_3",
+          "field": "adjusted_tele_fuel"
+        },
+        {
+          "kind": "field",
+          "id": "field_4",
+          "field": "fuel_per_match"
+        },
+        {
+          "kind": "field",
+          "id": "field_5",
+          "field": "breakdown"
+        },
+        {
+          "kind": "field",
+          "id": "field_6",
+          "field": "defense"
+        },
+        {
+          "kind": "field",
+          "id": "field_7",
+          "field": "no_show_marker"
+        },
+        {
+          "kind": "step",
+          "id": "result",
+          "operation": "rows",
+          "grain": "team",
+          "inputs": {
+            "match": "field_1",
+            "auto": "field_2",
+            "tele": "field_3",
+            "total": "field_4",
+            "breakdown": "field_5",
+            "defense": "field_6",
+            "no_show": "field_7"
+          },
+          "rowGrain": "teamMatch"
+        }
+      ]
+    },
+    {
+      "id": "latest_note",
+      "label": "Latest note",
+      "result": "result",
+      "nodes": [
+        {
+          "kind": "field",
+          "id": "field_1",
+          "field": "match.endgame_notes"
+        },
+        {
+          "kind": "field",
+          "id": "field_2",
+          "field": "pit.pit_notes"
+        },
+        {
+          "kind": "field",
+          "id": "field_3",
+          "field": "notes.field_note"
+        },
+        {
+          "kind": "step",
+          "id": "result",
+          "operation": "latestNote",
+          "grain": "team",
+          "inputs": {
+            "match": "field_1",
+            "pit": "field_2",
+            "team_note": "field_3"
+          }
+        }
+      ]
+    },
+    {
+      "id": "trench",
+      "label": "Trench capable",
+      "result": "result",
+      "nodes": [
+        {
+          "kind": "field",
+          "id": "field_1",
+          "field": "pit.pit_trench_capability"
+        },
+        {
+          "kind": "step",
+          "id": "result",
+          "operation": "condition",
+          "grain": "team",
+          "inputs": {
+            "value": "field_1"
+          },
+          "condition": "equals",
+          "comparisonValue": "Trench Capable"
+        }
+      ]
+    },
+    {
+      "id": "climb_method",
+      "label": "Climb method",
+      "result": "result",
+      "nodes": [
+        {
+          "kind": "field",
+          "id": "field_1",
+          "field": "pit.pit_climb_method"
+        },
+        {
+          "kind": "step",
+          "id": "result",
+          "operation": "excludeValue",
+          "grain": "team",
+          "inputs": {
+            "value": "field_1"
+          },
+          "comparisonValue": "No Climb"
+        }
+      ]
+    },
+    {
+      "id": "accuracy",
+      "label": "Overall accuracy",
+      "result": "result",
+      "nodes": [
+        {
+          "kind": "field",
+          "id": "field_1",
+          "field": "auto_accuracy"
+        },
+        {
+          "kind": "field",
+          "id": "field_2",
+          "field": "tele_accuracy"
+        },
+        {
+          "kind": "step",
+          "id": "result",
+          "operation": "meanOf",
+          "grain": "team",
+          "inputs": {
+            "auto": "field_1",
+            "tele": "field_2"
+          }
+        }
+      ]
+    },
+    {
+      "id": "sample_size",
+      "label": "Based on matches",
+      "result": "result",
+      "nodes": [
+        {
+          "kind": "field",
+          "id": "field_1",
+          "field": "submissions"
+        },
+        {
+          "kind": "step",
+          "id": "result",
+          "operation": "countLabel",
+          "grain": "team",
+          "inputs": {
+            "value": "field_1"
+          },
+          "singular": "match",
+          "plural": "matches"
+        }
+      ]
+    }
+  ]
+}

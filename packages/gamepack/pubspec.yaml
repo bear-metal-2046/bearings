@@ -1,0 +1,9 @@
+name: gamepack
+description: Declarative scouting forms and analysis evaluation for Bearings
+version: 26.6.3+24
+publish_to: none
+resolution: workspace
+environment:
+  sdk: ^3.14.0
+dev_dependencies:
+  test: ^1.32.0

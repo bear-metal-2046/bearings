@@ -1,4 +1,3 @@
-import 'package:beariscope/models/match_nexus_info.dart';
 import 'package:beariscope/models/up_next_match.dart';
 import 'package:beariscope/pages/main_view.dart';
 import 'package:beariscope/pages/up_next/up_next_provider.dart';
@@ -6,14 +5,18 @@ import 'package:beariscope/pages/up_next/up_next_widget.dart';
 import 'package:beariscope/providers/current_event_provider.dart';
 import 'package:beariscope/providers/nexus_event_key_provider.dart';
 import 'package:beariscope/providers/tba_preferences_provider.dart';
-import 'package:beariscope/widgets/beariscope_card.dart';
-import 'package:beariscope/widgets/beariscope_status_view.dart';
+import 'package:ui/widgets/bearings_card.dart';
+import 'package:ui/widgets/bearings_popup_menu.dart';
+import 'package:ui/widgets/bearings_status_view.dart';
+import 'package:core/core.dart' show EventStatusSnapshot;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:grove/grove.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderException;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:services/services.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:ui/widgets/bearings_spinner.dart';
 
 enum _MatchFilter { all, bearMetal }
 
@@ -39,11 +42,10 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
     final currentEventKey = ref.watch(currentEventProvider);
 
     Future<void> refreshSchedule() async {
-      ref.invalidate(nexusEventStatusProvider(currentEventKey));
-      ref.invalidate(scheduleMatchesProvider(currentEventKey));
-      ref.invalidate(teamEventsProvider);
+      final container = ProviderScope.containerOf(context, listen: false);
+      retryCompetitionMatches(container, currentEventKey);
       try {
-        await ref.read(upNextProvider.future);
+        await refreshNexusStatus(container, currentEventKey);
       } catch (error) {
         debugPrint('Up Next: refresh failed for $currentEventKey: $error');
       }
@@ -59,7 +61,7 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
                 onPressed: controller.openDrawer,
               ),
         actions: [
-          PopupMenuButton<_MatchFilter>(
+          BearingsPopupMenu.icon(
             icon: Icon(
               _filter == _MatchFilter.bearMetal
                   ? LucideIcons.funnel
@@ -69,65 +71,60 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
                   : null,
             ),
             tooltip: 'Filter matches',
-            onSelected: (value) => setState(() => _filter = value),
-            itemBuilder: (context) => [
-              _filterMenuItem(
-                value: _MatchFilter.all,
-                label: 'All Matches',
-                current: _filter,
+            menuChildren: [
+              BearingsMenuItem(
+                selected: _filter == _MatchFilter.all,
+                onPressed: () => setState(() => _filter = _MatchFilter.all),
+                child: const Text('All Matches'),
               ),
-              _filterMenuItem(
-                value: _MatchFilter.bearMetal,
-                label: 'Just 2046',
-                current: _filter,
+              BearingsMenuItem(
+                selected: _filter == _MatchFilter.bearMetal,
+                onPressed: () =>
+                    setState(() => _filter = _MatchFilter.bearMetal),
+                child: const Text('Just 2046'),
               ),
             ],
           ),
-          PopupMenuButton<_EventAction>(
-            icon: const Icon(LucideIcons.ellipsisVertical),
+          BearingsPopupMenu.overflow(
             tooltip: 'More options',
-            onSelected: (action) => _handleAction(action, currentEventKey, ref),
-            itemBuilder: (context) => const [
-              PopupMenuItem(
-                value: _EventAction.openTba,
-                child: ListTile(
-                  leading: Icon(LucideIcons.externalLink),
-                  title: Text('View Event in TBA'),
-                  contentPadding: EdgeInsets.zero,
-                ),
+            menuChildren: [
+              BearingsMenuItem(
+                leadingIcon: const Icon(LucideIcons.externalLink),
+                onPressed: () =>
+                    _handleAction(_EventAction.openTba, currentEventKey, ref),
+                child: const Text('View Event in TBA'),
               ),
-              PopupMenuItem(
-                value: _EventAction.openStatbotics,
-                child: ListTile(
-                  leading: Icon(LucideIcons.externalLink),
-                  title: Text('View Event in Statbotics'),
-                  contentPadding: EdgeInsets.zero,
+              BearingsMenuItem(
+                leadingIcon: const Icon(LucideIcons.externalLink),
+                onPressed: () => _handleAction(
+                  _EventAction.openStatbotics,
+                  currentEventKey,
+                  ref,
                 ),
+                child: const Text('View Event in Statbotics'),
               ),
-              PopupMenuItem(
-                value: _EventAction.openFrcEvents,
-                child: ListTile(
-                  leading: Icon(LucideIcons.externalLink),
-                  title: Text('View Event in FIRST Events'),
-                  contentPadding: EdgeInsets.zero,
+              BearingsMenuItem(
+                leadingIcon: const Icon(LucideIcons.externalLink),
+                onPressed: () => _handleAction(
+                  _EventAction.openFrcEvents,
+                  currentEventKey,
+                  ref,
                 ),
+                child: const Text('View Event in FIRST Events'),
               ),
-              PopupMenuItem(
-                value: _EventAction.openNexus,
-                child: ListTile(
-                  leading: Icon(LucideIcons.externalLink),
-                  title: Text('Open Schedule in Nexus'),
-                  contentPadding: EdgeInsets.zero,
-                ),
+              BearingsMenuItem(
+                leadingIcon: const Icon(LucideIcons.externalLink),
+                onPressed: () =>
+                    _handleAction(_EventAction.openNexus, currentEventKey, ref),
+                child: const Text('Open Schedule in Nexus'),
               ),
             ],
           ),
         ],
       ),
       body: schedule.when(
-        skipLoadingOnReload: true,
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (err, stack) => BeariscopeStatusView(
+        loading: () => const Center(child: BearingsSpinner()),
+        error: (err, stack) => BearingsStatusView(
           icon: LucideIcons.triangleAlert,
           title: 'Error fetching schedule',
           subtitle: '${_rootError(err)}',
@@ -178,7 +175,11 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
         );
       case _EventAction.openNexus:
         final nexusEventKey =
-            await ref.read(nexusEventKeyProvider.future) ?? eventKey;
+            await waitForValue(
+              ProviderScope.containerOf(context, listen: false),
+              nexusEventKeyProvider,
+            ) ??
+            eventKey;
         launchUrl(
           Uri.parse(
             'https://frc.nexus/en/event/$nexusEventKey/team/2046/matches',
@@ -186,35 +187,16 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
           mode: LaunchMode.externalApplication,
         );
       case _EventAction.openFrcEvents:
-        launchUrl(
-          Uri.parse(
-            'https://frc-events.firstinspires.org/${eventKey.substring(0, 4)}/${eventKey.substring(4)}',
-          ),
-          mode: LaunchMode.externalApplication,
-        );
+        final year = eventKey.length >= 4 ? eventKey.substring(0, 4) : '';
+        final code = eventKey.length > 4 ? eventKey.substring(4) : '';
+        if (year.isNotEmpty && code.isNotEmpty) {
+          launchUrl(
+            Uri.parse('https://frc-events.firstinspires.org/$year/$code'),
+            mode: LaunchMode.externalApplication,
+          );
+        }
     }
   }
-}
-
-PopupMenuItem<_MatchFilter> _filterMenuItem({
-  required _MatchFilter value,
-  required String label,
-  required _MatchFilter current,
-}) {
-  return PopupMenuItem<_MatchFilter>(
-    value: value,
-    child: Row(
-      children: [
-        SizedBox(
-          width: 32,
-          child: current == value
-              ? const Icon(LucideIcons.check, size: 20)
-              : null,
-        ),
-        Text(label),
-      ],
-    ),
-  );
 }
 
 class _MatchList extends StatelessWidget {
@@ -231,7 +213,7 @@ class _MatchList extends StatelessWidget {
   final bool bearMetalOnly;
   final UpNextSource source;
   final String? nexusProblem;
-  final UpNextEventContext? eventContext;
+  final EventStatusSnapshot? eventContext;
   final Future<void> Function() onRefresh;
 
   @override
@@ -274,13 +256,14 @@ class _MatchList extends StatelessWidget {
     }
 
     final children = <Widget>[
-      if (eventContext != null)
-        _EventContextHeader(eventContext: eventContext!),
+      if (eventContext case final snapshot?
+          when snapshot.nowQueuing != null || snapshot.announcements.isNotEmpty)
+        _EventContextHeader(eventContext: snapshot),
       _SourceLine(source: source, nexusProblem: nexusProblem),
       if (items.isEmpty)
         const SizedBox(
           height: 320,
-          child: BeariscopeStatusView(
+          child: BearingsStatusView(
             icon: LucideIcons.calendar,
             title: 'No matches found',
             subtitle: 'Is the schedule released?',
@@ -292,7 +275,7 @@ class _MatchList extends StatelessWidget {
 
     return RefreshIndicator(
       onRefresh: onRefresh,
-      child: BeariscopeCardList(
+      child: BearingsCardList(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
         spacing: 8,
         physics: const AlwaysScrollableScrollPhysics(),
@@ -312,7 +295,7 @@ class _ScheduleList extends StatelessWidget {
   Widget build(BuildContext context) {
     return RefreshIndicator(
       onRefresh: onRefresh,
-      child: BeariscopeCardList(
+      child: BearingsCardList(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
         spacing: 8,
         physics: const AlwaysScrollableScrollPhysics(),
@@ -320,7 +303,7 @@ class _ScheduleList extends StatelessWidget {
           if (matches.isEmpty)
             const SizedBox(
               height: 320,
-              child: BeariscopeStatusView(
+              child: BearingsStatusView(
                 icon: LucideIcons.calendar,
                 title: 'No matches found',
                 subtitle: 'Is the schedule released?',
@@ -385,7 +368,7 @@ class _SourceLine extends StatelessWidget {
 class _EventContextHeader extends StatelessWidget {
   const _EventContextHeader({required this.eventContext});
 
-  final UpNextEventContext eventContext;
+  final EventStatusSnapshot eventContext;
 
   @override
   Widget build(BuildContext context) {
@@ -396,7 +379,7 @@ class _EventContextHeader extends StatelessWidget {
       spacing: 8,
       children: [
         if (eventContext.nowQueuing != null)
-          BeariscopeCard(
+          BearingsCard(
             title: 'Now queuing: ${eventContext.nowQueuing}',
             color: colorScheme.primaryContainer,
             leading: Icon(
@@ -409,9 +392,11 @@ class _EventContextHeader extends StatelessWidget {
             ),
           ),
         if (eventContext.announcements.isNotEmpty)
-          BeariscopeCard(
+          BearingsCard(
             title: 'Announcements',
-            subtitle: eventContext.announcements.join('\n'),
+            subtitle: eventContext.announcements
+                .map((announcement) => announcement.text)
+                .join('\n'),
             leading: const Icon(LucideIcons.megaphone, size: 18),
           ),
       ],

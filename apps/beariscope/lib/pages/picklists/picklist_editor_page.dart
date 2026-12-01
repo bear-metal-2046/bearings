@@ -1,34 +1,59 @@
-import 'package:beariscope/widgets/beariscope_alert_dialog.dart';
+import 'package:beariscope/providers/current_event_provider.dart';
+import 'package:services/providers/competition_provider.dart';
+import 'package:ui/widgets/bearings_popup_menu.dart';
+import 'package:ui/widgets/bearings_alert_dialog.dart';
 import 'package:beariscope/pages/picklists/picklist_emoji.dart';
 // dart format width=120
 
 import 'dart:async';
 
 import 'package:beariscope/pages/picklists/picklist_options_sheet.dart';
+import 'package:beariscope/pages/picklists/picklist_presence.dart';
 import 'package:beariscope/pages/picklists/picklist_team_quick_view_sheet.dart';
 
 import 'package:beariscope/pages/picklists/picklist_presence_stack.dart';
 
 import 'dart:math' as math;
 
-import 'package:beariscope/models/match_field_ids.dart';
-import 'package:beariscope/models/team_scouting_bundle.dart';
+import 'package:beariscope/pages/gamepacks/gamepack_displays.dart';
 import 'package:beariscope/pages/picklists/picklist_model.dart';
 import 'package:beariscope/pages/picklists/picklist_provider.dart';
 import 'package:beariscope/pages/team_lookup/team_model.dart';
 import 'package:beariscope/pages/team_lookup/team_providers.dart';
+import 'package:beariscope/pages/team_lookup/team_sorting.dart';
 import 'package:beariscope/providers/rankings_provider.dart';
-import 'package:beariscope/providers/team_scouting_provider.dart';
-import 'package:beariscope/widgets/beariscope_modal.dart';
-import 'package:beariscope/widgets/beariscope_search_bar.dart';
-import 'package:beariscope/widgets/beariscope_status_view.dart';
+import 'package:beariscope/widgets/editor_draggable.dart';
+import 'package:ui/widgets/bearings_modal.dart';
+import 'package:ui/widgets/bearings_search_bar.dart';
+import 'package:ui/widgets/bearings_status_view.dart';
 import 'package:beariscope/widgets/screenshot_guard.dart';
 import 'package:beariscope/widgets/team_card.dart';
+import 'package:beariscope/utils/competition_media_display.dart';
+import 'package:core/core.dart' show GamePackValue;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:services/providers/gamepack_analysis_provider.dart';
+import 'package:services/providers/permissions_provider.dart';
+import 'package:ui/widgets/bearings_spinner.dart';
+
+final _eventTeamAvatarsProvider = Provider.autoDispose((ref) {
+  final media = ref.watch(eventTeamMediaProvider).value ?? const [];
+  final avatars = <String, Uint8List>{};
+  for (final record in media) {
+    if (!record.isAvatar) continue;
+    final bytes = record.avatarBytes;
+    if (bytes == null) continue;
+    for (final team in record.teams) {
+      if (record.preferred || !avatars.containsKey(team.id)) {
+        avatars[team.id] = bytes;
+      }
+    }
+  }
+  return avatars;
+});
 
 class PicklistEditorPage extends ConsumerStatefulWidget {
   final String picklistId;
@@ -62,6 +87,8 @@ class _PicklistEditorPageState extends ConsumerState<PicklistEditorPage>
 
   double get _collapsedSheetExtent => _collapsedSheetHeight + _safeAreaBottom;
 
+  PicklistPresence? _presence;
+
   @override
   void initState() {
     super.initState();
@@ -73,6 +100,23 @@ class _PicklistEditorPageState extends ConsumerState<PicklistEditorPage>
     _sheetController.addListener(() {
       if (!_draggingSheet) _sheetHeight.value = _sheetAnimation.value;
     });
+    _library = ref.read(picklistLibraryProvider.notifier);
+    _presence = _library!.open(widget.picklistId);
+    ref.listenManual(picklistLibraryProvider, (_, _) {
+      final updated = _library?.open(widget.picklistId);
+      if (!identical(updated, _presence) && mounted) {
+        setState(() => _presence = updated);
+      }
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant PicklistEditorPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.picklistId != widget.picklistId) {
+      _library?.close(oldWidget.picklistId);
+      _presence = _library?.open(widget.picklistId);
+    }
   }
 
   @override
@@ -102,12 +146,21 @@ class _PicklistEditorPageState extends ConsumerState<PicklistEditorPage>
         .where((item) => item.id == widget.picklistId)
         .firstOrNull;
     if (picklist == null) {
+      final shared = ref.watch(sharedPicklistsProvider);
+      if (shared?.isLoading ?? false) {
+        return const ScreenshotGuard(
+          child: Scaffold(body: Center(child: CircularProgressIndicator())),
+        );
+      }
       return ScreenshotGuard(child: _missingPicklist());
     }
 
-    _library = ref.read(picklistLibraryProvider.notifier);
-    final session = _library!.open(picklist.id);
+    _library ??= ref.read(picklistLibraryProvider.notifier);
+    final presence = _presence;
     final canEdit = _library!.canEdit(picklist);
+    final sharedOffline =
+        picklist.mode == PicklistMode.multiplayer &&
+        ref.watch(sharedPicklistsOfflineProvider);
 
     return ScreenshotGuard(
       child: LayoutBuilder(
@@ -176,8 +229,8 @@ class _PicklistEditorPageState extends ConsumerState<PicklistEditorPage>
                   ),
                 ),
                 actions: [
-                  if (session != null)
-                    PicklistPresenceStack(presence: session.presence),
+                  if (presence != null)
+                    PicklistPresenceStack(presence: presence),
                   if (desktop)
                     IconButton(
                       tooltip: 'Copy team numbers',
@@ -192,40 +245,54 @@ class _PicklistEditorPageState extends ConsumerState<PicklistEditorPage>
                         ),
                       ),
                     ),
-                  if (canEdit)
-                    PopupMenuButton<String>(
-                      onSelected: (value) {
-                        if (value == 'clear') _confirmClear(picklist);
-                        if (value == 'copy') _copyTeams(picklist.teamKeys);
-                      },
+                  if (canEdit || !desktop)
+                    BearingsPopupMenu.overflow(
                       tooltip: 'Picklist options',
-                      itemBuilder: (context) => [
+                      menuChildren: [
                         if (!desktop)
-                          PopupMenuItem(
-                            value: 'copy',
-                            enabled: picklist.teamKeys.isNotEmpty,
-                            child: ListTile(
-                              leading: Icon(LucideIcons.copy),
-                              title: Text('Copy team numbers'),
-                            ),
+                          BearingsMenuItem(
+                            leadingIcon: const Icon(LucideIcons.copy),
+                            onPressed: picklist.teamKeys.isEmpty
+                                ? null
+                                : () => _copyTeams(picklist.teamKeys),
+                            child: const Text('Copy team numbers'),
                           ),
-                        PopupMenuItem(
-                          enabled: canEdit,
-                          value: 'clear',
-                          child: Row(
-                            children: [
-                              Icon(LucideIcons.trash2),
-                              SizedBox(width: 12),
-                              Text('Clear picklist'),
-                            ],
+                        if (canEdit)
+                          BearingsMenuItem(
+                            destructive: true,
+                            leadingIcon: const Icon(LucideIcons.trash2),
+                            onPressed: () => _confirmClear(picklist),
+                            child: const Text('Clear picklist'),
                           ),
-                        ),
                       ],
                     ),
                 ],
               ),
               body: LayoutBuilder(
                 builder: (context, bodyConstraints) {
+                  if (sharedOffline) {
+                    return Column(
+                      children: [
+                        Semantics(
+                          liveRegion: true,
+                          child: Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 12,
+                            ),
+                            color: Theme.of(context)
+                                .colorScheme
+                                .surfaceContainerHigh,
+                            child: const Text(
+                              'Offline. Reconnect to edit this shared picklist.',
+                            ),
+                          ),
+                        ),
+                        Expanded(child: editor),
+                      ],
+                    );
+                  }
                   _mobileMaxHeight = math.max(
                     _collapsedSheetExtent,
                     math.min(700, bodyConstraints.maxHeight * .8),
@@ -433,7 +500,7 @@ class _PicklistEditorPageState extends ConsumerState<PicklistEditorPage>
     final index = picklist.teamKeys.indexOf(teamKey);
     if (index < 0) return;
     HapticFeedback.mediumImpact();
-    ref.read(picklistLibraryProvider.notifier).removeTeam(picklist.id, teamKey);
+    unawaited(_setTeams(picklist, [...picklist.teamKeys]..removeAt(index)));
   }
 
   void _insertTeam(Picklist picklist, String teamKey, int index) {
@@ -448,7 +515,20 @@ class _PicklistEditorPageState extends ConsumerState<PicklistEditorPage>
       if (previous < index) index--;
     }
     teams.insert(index.clamp(0, teams.length), teamKey);
-    ref.read(picklistLibraryProvider.notifier).setTeams(picklist.id, teams);
+    unawaited(_setTeams(picklist, teams));
+  }
+
+  Future<void> _setTeams(Picklist picklist, List<String> teams) async {
+    try {
+      await ref
+          .read(picklistLibraryProvider.notifier)
+          .setTeams(picklist.id, teams, basedOn: picklist);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not update the picklist: $error')),
+      );
+    }
   }
 
   void _toggleMobileLibrary() {
@@ -496,7 +576,7 @@ class _PicklistEditorPageState extends ConsumerState<PicklistEditorPage>
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const BeariscopeStatusView(
+            const BearingsStatusView(
               icon: LucideIcons.listX,
               title: 'Picklist unavailable',
               subtitle: 'This picklist is not available for the current event.',
@@ -525,22 +605,20 @@ class _PicklistEditorPageState extends ConsumerState<PicklistEditorPage>
   }
 
   Future<void> _confirmClear(Picklist picklist) async {
-    final clear = await BeariscopeAlertDialog.show<bool>(
+    final clear = await BearingsAlertDialog.show<bool>(
       context: context,
       title: 'Clear this picklist?',
-      message: 'All teams will be removed. The empty picklist will remain in your library.',
+      message: 'This removes the teams that were on the list when you opened this dialog. The picklist stays in your library.',
       actions: const [
-        BeariscopeAlertAction(label: 'Cancel', result: false),
-        BeariscopeAlertAction(
+        BearingsAlertAction(label: 'Cancel', result: false),
+        BearingsAlertAction(
           label: 'Clear',
           result: true,
-          role: BeariscopeAlertActionRole.destructive,
+          role: BearingsAlertActionRole.destructive,
         ),
       ],
     );
-    if (clear == true) {
-      ref.read(picklistLibraryProvider.notifier).setTeams(picklist.id, []);
-    }
+    if (clear == true && mounted) await _setTeams(picklist, []);
   }
 }
 
@@ -653,11 +731,22 @@ class _TeamLibrary extends ConsumerStatefulWidget {
 class _TeamLibraryState extends ConsumerState<_TeamLibrary> {
   final _searchController = TextEditingController();
   final _searchFocusNode = FocusNode();
+  String? _metricId;
+  Set<String> _filterIds = {};
+  bool _metricAscending = false;
 
   @override
   void initState() {
     super.initState();
     _searchController.addListener(_searchChanged);
+    ref.listenManual(currentEventProvider, (previous, next) {
+      if (previous != next && mounted) {
+        setState(() {
+          _metricId = null;
+          _filterIds = {};
+        });
+      }
+    });
   }
 
   void _searchChanged() => setState(() {});
@@ -674,19 +763,23 @@ class _TeamLibraryState extends ConsumerState<_TeamLibrary> {
   @override
   Widget build(BuildContext context) {
     final selectedSort = ref.watch(teamSortProvider);
+    final event = ref.watch(currentEventProvider);
+    final analysis =
+        ref.watch(permissionCheckerProvider)?.canReadGamePackAnalysis == true
+        ? ref.watch(gamePackEventAnalysisProvider(event)).value
+        : null;
+    final metrics = teamSortMetrics(analysis);
+    final filters = teamFilters(analysis);
+    final enabled = filters
+        .where((rule) => _filterIds.contains(rule.id))
+        .toList();
+    final session = analysis?.session(analysis.gamePack.definition.analysis);
+    final selectedMetric = metrics
+        .where((binding) => binding.id == _metricId)
+        .firstOrNull;
     final rankings =
         ref.watch(eventRankingsProvider).value ?? const <int, TeamRanking>{};
-    final mediaRecords =
-        ref.watch(eventTeamMediaProvider).value ?? const <TeamMediaRecord>[];
-    final avatarByTeam = <String, Uint8List>{};
-    for (final record in mediaRecords) {
-      if (!record.isAvatar || record.base64Image == null) continue;
-      for (final key in record.teamKeys) {
-        if (record.preferred || !avatarByTeam.containsKey(key)) {
-          avatarByTeam[key] = record.base64Image!;
-        }
-      }
-    }
+    final avatarByTeam = ref.watch(_eventTeamAvatarsProvider);
     return ColoredBox(
       color: Theme.of(context).colorScheme.surfaceContainerLow,
       child: Column(
@@ -701,38 +794,59 @@ class _TeamLibraryState extends ConsumerState<_TeamLibrary> {
             child: Row(
               children: [
                 Expanded(
-                  child: BeariscopeSearchBar(
+                  child: BearingsSearchBar(
                     focusNode: _searchFocusNode,
                     controller: _searchController,
                     hintText: 'Team name or number',
                     elevation: 0,
                   ),
                 ),
-                PopupMenuButton<TeamSortOptions>(
+                if (filters.isNotEmpty)
+                  GamePackTeamFilterMenu(
+                    filters: filters,
+                    enabled: enabled.map((rule) => rule.id).toSet(),
+                    onChanged: (ids) => setState(() => _filterIds = ids),
+                  ),
+                BearingsPopupMenu.icon(
                   tooltip: 'Sort teams',
                   icon: Icon(
-                    selectedSort.isAscending
+                    (selectedMetric == null
+                            ? selectedSort.isAscending
+                            : _metricAscending)
                         ? LucideIcons.arrowUpNarrowWide
                         : LucideIcons.arrowDownWideNarrow,
                   ),
-                  itemBuilder: (context) => TeamSortOptions.values
-                      .map(
-                        (sort) => CheckedPopupMenuItem<TeamSortOptions>(
-                          value: sort,
-                          checked: selectedSort.sort == sort,
-                          child: Text(sort.label),
-                        ),
-                      )
-                      .toList(),
-                  onSelected: (sort) {
-                    final ascending = selectedSort.sort == sort
-                        ? !selectedSort.isAscending
-                        : sort == TeamSortOptions.teamNumber ||
-                              sort == TeamSortOptions.rank;
-                    ref
-                        .read(teamSortProvider.notifier)
-                        .setSort(sort, ascending);
-                  },
+                  menuChildren: [
+                    for (final sort in TeamSortOptions.values)
+                      BearingsMenuItem(
+                        selected:
+                            selectedMetric == null && selectedSort.sort == sort,
+                        onPressed: () {
+                          final ascending =
+                              selectedMetric == null &&
+                                  selectedSort.sort == sort
+                              ? !selectedSort.isAscending
+                              : sort == TeamSortOptions.teamNumber ||
+                                    sort == TeamSortOptions.rank;
+                          setState(() => _metricId = null);
+                          ref
+                              .read(teamSortProvider.notifier)
+                              .setSort(sort, ascending);
+                        },
+                        child: Text(sort.label),
+                      ),
+                    for (final metric in metrics)
+                      BearingsMenuItem(
+                        selected: selectedMetric == metric,
+                        onPressed: () => setState(() {
+                          _metricAscending = selectedMetric == metric
+                              ? !_metricAscending
+                              : metric.ascending;
+                          _metricId = metric.id;
+                        }),
+                        child: Text(metric.label),
+                      ),
+                  ],
                 ),
               ],
             ),
@@ -740,25 +854,41 @@ class _TeamLibraryState extends ConsumerState<_TeamLibrary> {
           const Divider(height: 1),
           Expanded(
             child: ref
-                .watch(teamsProvider)
+                .watch(competitionTeamsProvider(event))
+                .whenData((result) => result.requireAvailable().items)
                 .when(
-                  loading: () =>
-                      const Center(child: CircularProgressIndicator()),
+                  loading: () => const Center(child: BearingsSpinner()),
                   error: (error, _) =>
                       Center(child: Text('Could not load teams: $error')),
                   data: (rawTeams) {
                     final teams = rawTeams
-                        .map(Team.fromJson)
+                        .map(Team.fromCompetition)
                         .where(
                           (team) =>
-                              teamMatchesSearch(team, _searchController.text),
+                              teamMatchesSearch(team, _searchController.text) &&
+                              (session == null ||
+                                  teamPassesFilters(
+                                    session,
+                                    team.key,
+                                    enabled,
+                                  )),
                         )
                         .toList();
-                    _sortTeams(teams, selectedSort, rankings);
+                    final values = selectedMetric == null
+                        ? const <String, GamePackValue>{}
+                        : sortTeamsByMetric(
+                            teams,
+                            analysis!,
+                            selectedMetric,
+                            ascending: _metricAscending,
+                          );
+                    if (selectedMetric == null) {
+                      sortTeams(teams, selectedSort, rankings);
+                    }
                     if (teams.isEmpty) {
                       return const Center(
                         child: SingleChildScrollView(
-                          child: BeariscopeStatusView(
+                          child: BearingsStatusView(
                             icon: LucideIcons.users,
                             title: 'No teams found',
                             subtitle: 'Try adjusting your search or selecting another event.',
@@ -774,9 +904,26 @@ class _TeamLibraryState extends ConsumerState<_TeamLibrary> {
                       itemBuilder: (context, index) => Center(
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 600),
-                          child: _draggableTeam(
-                            teams[index],
-                            avatarByTeam[teams[index].key],
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _draggableTeam(
+                                teams[index],
+                                avatarByTeam[teams[index].key],
+                              ),
+                              if (values[teams[index].key] case final value?)
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    12,
+                                    0,
+                                    12,
+                                    4,
+                                  ),
+                                  child: Text(
+                                    '${selectedMetric!.label} · ${formatGamePackValue(value)}',
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
                       ),
@@ -804,47 +951,6 @@ class _TeamLibraryState extends ConsumerState<_TeamLibrary> {
         icon: Icon(selected ? LucideIcons.check : LucideIcons.plus, size: 20),
       ),
     );
-  }
-
-  void _sortTeams(
-    List<Team> teams,
-    TeamSort selectedSort,
-    Map<int, TeamRanking> rankings,
-  ) {
-    final scores = <int, double>{};
-    final safety = <int, (int, int, int)>{};
-    final needsScouting =
-        selectedSort.sort != TeamSortOptions.teamNumber &&
-        selectedSort.sort != TeamSortOptions.rank;
-    if (needsScouting) {
-      for (final team in teams) {
-        final bundle = ref.watch(teamScoutingProvider(team.number)).value;
-        if (bundle == null) continue;
-        scores[team.number] = _totalAverage(bundle);
-        safety[team.number] = _safetyStats(bundle);
-      }
-    }
-    teams.sort((a, b) {
-      final comparison = switch (selectedSort.sort) {
-        TeamSortOptions.teamNumber => a.number.compareTo(b.number),
-        TeamSortOptions.rank => (rankings[a.number]?.rank ?? 999999).compareTo(
-          rankings[b.number]?.rank ?? 999999,
-        ),
-        TeamSortOptions.custom => (scores[a.number] ?? 0).compareTo(
-          scores[b.number] ?? 0,
-        ),
-        TeamSortOptions.defense => (safety[a.number]?.$1 ?? 0).compareTo(
-          safety[b.number]?.$1 ?? 0,
-        ),
-        TeamSortOptions.noShow => (safety[a.number]?.$2 ?? 0).compareTo(
-          safety[b.number]?.$2 ?? 0,
-        ),
-        TeamSortOptions.brokeDown => (safety[a.number]?.$3 ?? 0).compareTo(
-          safety[b.number]?.$3 ?? 0,
-        ),
-      };
-      return selectedSort.isAscending ? comparison : -comparison;
-    });
   }
 }
 
@@ -1069,7 +1175,12 @@ class _EditorTeamTile extends StatelessWidget {
     );
   }
 
-  Widget _card(BuildContext context, {int? landingRank, Widget? dragContent}) {
+  Widget _card(
+    BuildContext context, {
+    int? landingRank,
+    bool placeholder = false,
+  }) {
+    final content = _teamContent(context, landingRank: landingRank);
     return Material(
       color: Theme.of(context).colorScheme.surfaceContainer,
       borderRadius: BorderRadius.circular(12),
@@ -1077,8 +1188,7 @@ class _EditorTeamTile extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child:
-                dragContent ?? _teamContent(context, landingRank: landingRank),
+            child: placeholder ? Opacity(opacity: .2, child: content) : content,
           ),
           if (landingRank == null)
             action
@@ -1109,9 +1219,9 @@ class _EditorTeamTile extends StatelessWidget {
         ),
       );
 
-      final content = _teamContent(context);
+      final card = _card(context);
       if (selected || !draggable) {
-        return present(_card(context, dragContent: content));
+        return present(card);
       }
 
       final feedback = SizedBox(
@@ -1130,7 +1240,7 @@ class _EditorTeamTile extends StatelessWidget {
               child: child,
             ),
           ),
-          child: _card(context),
+          child: card,
         ),
       );
       void start() {
@@ -1139,102 +1249,28 @@ class _EditorTeamTile extends StatelessWidget {
         onDraggingChanged(teamKey);
       }
 
-      final dragContent = _AdaptiveTeamDrag(
-        teamKey: teamKey,
-        feedback: feedback,
-        placeholder: AnimatedOpacity(
-          opacity: .2,
-          duration: _motionDuration(context),
-          child: content,
-        ),
-        onStart: start,
-        onUpdate: onDragUpdate,
-        onEnd: () => onDraggingChanged(null),
-        child: content,
-      );
-      return present(_card(context, dragContent: dragContent));
-    },
-  );
-}
+      void finish() {
+        presentation.cardBuilder = null;
+        onDraggingChanged(null);
+      }
 
-/// Choose by pointer, not screen width: tablets can have mice and laptops touch.
-class _AdaptiveTeamDrag extends StatefulWidget {
-  final String teamKey;
-  final Widget feedback;
-  final Widget placeholder;
-  final Widget child;
-  final ValueChanged<Offset> onUpdate;
-  final VoidCallback onStart;
-  final VoidCallback onEnd;
-
-  const _AdaptiveTeamDrag({
-    required this.teamKey,
-    required this.feedback,
-    required this.placeholder,
-    required this.child,
-    required this.onStart,
-    required this.onUpdate,
-    required this.onEnd,
-  });
-
-  @override
-  State<_AdaptiveTeamDrag> createState() => _AdaptiveTeamDragState();
-}
-
-class _AdaptiveTeamDragState extends State<_AdaptiveTeamDrag> {
-  bool _mouse = false;
-  bool _active = false;
-
-  void _start() {
-    _active = true;
-    widget.onStart();
-  }
-
-  void _end(DraggableDetails details) {
-    _finish();
-  }
-
-  void _finish() {
-    if (!_active) return;
-    _active = false;
-    widget.onEnd();
-  }
-
-  @override
-  Widget build(BuildContext context) => MouseRegion(
-    cursor: SystemMouseCursors.grab,
-    onEnter: (_) {
-      if (!_active) setState(() => _mouse = true);
-    },
-    onExit: (_) {
-      if (!_active) setState(() => _mouse = false);
-    },
-    child: _mouse
-        ? Draggable<String>(
-            data: widget.teamKey,
-            maxSimultaneousDrags: 1,
-            feedback: widget.feedback,
-            onDragStarted: _start,
-            onDragUpdate: (details) => widget.onUpdate(details.globalPosition),
-            onDragEnd: _end,
-            onDragCompleted: _finish,
-            onDraggableCanceled: (_, _) => _finish(),
-            childWhenDragging: widget.placeholder,
-            child: widget.child,
-          )
-        : LongPressDraggable<String>(
-            data: widget.teamKey,
-            maxSimultaneousDrags: 1,
-            delay: const Duration(milliseconds: 250),
-            feedback: widget.feedback,
-            onDragStarted: _start,
-            onDragUpdate: (details) => widget.onUpdate(details.globalPosition),
-            onDragEnd: _end,
-            onDragCompleted: _finish,
-            onDraggableCanceled: (_, _) => _finish(),
-            childWhenDragging: widget.placeholder,
-            child: widget.child,
+      return present(
+        MouseRegion(
+          cursor: SystemMouseCursors.grab,
+          child: EditorDraggable<String>(
+            data: teamKey,
+            canStart: () => presentation.cardBuilder == null,
+            feedback: feedback,
+            childWhenDragging: _card(context, placeholder: true),
+            onDragStarted: start,
+            onDragUpdate: (details) => onDragUpdate(details.globalPosition),
+            onDragCompleted: finish,
+            onDraggableCanceled: (_, _) => finish(),
+            child: card,
           ),
+        ),
+      );
+    },
   );
 }
 
@@ -1395,21 +1431,17 @@ class _PicklistSurfaceState extends ConsumerState<_PicklistSurface> {
   Widget build(BuildContext context) {
     final teams = widget.picklist.teamKeys;
     final resolvedTeams = {
-      for (final raw
-          in ref.watch(teamsProvider).value ?? const <Map<String, dynamic>>[])
-        Team.fromJson(raw).key: Team.fromJson(raw),
+      for (final team
+          in ref
+                  .watch(
+                    competitionTeamsProvider(ref.watch(currentEventProvider)),
+                  )
+                  .value
+                  ?.items ??
+              const [])
+        team.id: Team.fromCompetition(team),
     };
-    final mediaRecords =
-        ref.watch(eventTeamMediaProvider).value ?? const <TeamMediaRecord>[];
-    final avatarByTeam = <String, Uint8List>{};
-    for (final record in mediaRecords) {
-      if (!record.isAvatar || record.base64Image == null) continue;
-      for (final key in record.teamKeys) {
-        if (record.preferred || !avatarByTeam.containsKey(key)) {
-          avatarByTeam[key] = record.base64Image!;
-        }
-      }
-    }
+    final avatarByTeam = ref.watch(_eventTeamAvatarsProvider);
     if (!widget.canEdit) {
       if (teams.isEmpty) return const SizedBox.expand();
       return _AnimatedRanking(
@@ -1496,77 +1528,70 @@ class _PicklistSurfaceState extends ConsumerState<_PicklistSurface> {
                           onDraggingChanged: widget.onDraggingChanged,
                           onDragUpdate: (position) =>
                               widget.dragPosition.value = position,
-                          action: PopupMenuButton<String>(
+                          action: BearingsPopupMenu.icon(
                             icon: const Icon(
                               LucideIcons.gripVertical,
                               size: 20,
                             ),
-                            onSelected: (value) async {
-                              if (value == 'details') {
-                                final team = resolvedTeams[teams[index]];
-                                if (team == null) return;
-                                final diveDeeper =
-                                    await BeariscopeModal.show<bool>(
+                            tooltip: 'Team actions',
+                            menuChildren: [
+                              if (resolvedTeams[teams[index]] case final team?)
+                                BearingsMenuItem(
+                                  leadingIcon: const Icon(LucideIcons.info),
+                                  onPressed: () async {
+                                    final diveDeeper =
+                                        await BearingsModal.show<bool>(
+                                          context,
+                                          builder: (_) =>
+                                              PicklistTeamQuickViewSheet(
+                                                team: team,
+                                              ),
+                                        );
+                                    if (!context.mounted ||
+                                        diveDeeper != true) {
+                                      return;
+                                    }
+                                    Navigator.of(
                                       context,
-                                      builder: (_) =>
-                                          PicklistTeamQuickViewSheet(
-                                            team: team,
-                                          ),
+                                      rootNavigator: true,
+                                    ).push(
+                                      MaterialPageRoute(
+                                        builder: (context) => TeamDetailsPage(
+                                          teamName: team.name,
+                                          teamNumber: team.number,
+                                          teamWebsite: team.website,
+                                        ),
+                                      ),
                                     );
-                                if (!context.mounted || diveDeeper != true) {
-                                  return;
-                                }
-                                Navigator.of(context, rootNavigator: true).push(
-                                  MaterialPageRoute(
-                                    builder: (context) => TeamDetailsPage(
-                                      teamName: team.name,
-                                      teamNumber: team.number,
-                                      teamWebsite: team.website,
-                                    ),
-                                  ),
-                                );
-                              }
-                              if (value == 'remove') {
-                                widget.onRemoveTeam(teams[index]);
-                              }
-                              if (value == 'up') {
-                                widget.onInsertTeam(teams[index], index - 1);
-                              }
-                              if (value == 'down') {
-                                widget.onInsertTeam(teams[index], index + 2);
-                              }
-                            },
-                            itemBuilder: (context) => [
-                              if (resolvedTeams[teams[index]] != null)
-                                const PopupMenuItem(
-                                  value: 'details',
-                                  child: ListTile(
-                                    leading: Icon(LucideIcons.info),
-                                    title: Text('View team details'),
-                                  ),
+                                  },
+                                  child: const Text('View team details'),
                                 ),
                               if (index > 0)
-                                const PopupMenuItem(
-                                  value: 'up',
-                                  child: ListTile(
-                                    leading: Icon(LucideIcons.moveUp),
-                                    title: Text('Move up'),
+                                BearingsMenuItem(
+                                  leadingIcon: const Icon(LucideIcons.moveUp),
+                                  onPressed: () => widget.onInsertTeam(
+                                    teams[index],
+                                    index - 1,
                                   ),
+                                  child: const Text('Move up'),
                                 ),
                               if (index < teams.length - 1)
-                                const PopupMenuItem(
-                                  value: 'down',
-                                  child: ListTile(
-                                    leading: Icon(LucideIcons.moveDown),
-                                    title: Text('Move down'),
+                                BearingsMenuItem(
+                                  leadingIcon: const Icon(LucideIcons.moveDown),
+                                  onPressed: () => widget.onInsertTeam(
+                                    teams[index],
+                                    index + 2,
                                   ),
+                                  child: const Text('Move down'),
                                 ),
-                              const PopupMenuItem(
-                                value: 'remove',
-                                child: ListTile(
-                                  leading: Icon(LucideIcons.squareMinus),
-                                  title: Text('Remove from list'),
+                              BearingsMenuItem(
+                                leadingIcon: const Icon(
+                                  LucideIcons.squareMinus,
                                 ),
+                                destructive: true,
+                                onPressed: () =>
+                                    widget.onRemoveTeam(teams[index]),
+                                child: const Text('Remove from list'),
                               ),
                             ],
                           ),
@@ -1746,7 +1771,7 @@ class _InsertionDropZone extends StatelessWidget {
           ),
           alignment: Alignment.center,
           child: SingleChildScrollView(
-            child: BeariscopeStatusView(
+            child: BearingsStatusView(
               icon: LucideIcons.listPlus,
               iconColor: colors.primary,
               title: hovering ? 'Drop to add first' : 'Picklist is empty',
@@ -1776,60 +1801,4 @@ class _InsertionDivider extends StatelessWidget {
       borderRadius: BorderRadius.circular(2),
     ),
   );
-}
-
-double _totalAverage(TeamScoutingBundle bundle) =>
-    bundle.avgMatchField(kSectionAuto, kAutoFuelScored) +
-    bundle.avgMatchField(kSectionTele, kTeleFuelScored);
-
-(int, int, int) _safetyStats(TeamScoutingBundle bundle) {
-  var defense = 0;
-  var noShow = 0;
-  var breakdown = 0;
-  for (final doc in bundle.matchDocs) {
-    final playedDefense =
-        _truthy(
-          TeamScoutingBundle.getMatchField(
-            doc.raw,
-            kSectionEndgame,
-            kEndPlayedDefenseOffShift,
-          ),
-        ) ||
-        _truthy(
-          TeamScoutingBundle.getMatchField(
-            doc.raw,
-            kSectionEndgame,
-            kEndPlayedDefenseOnShift,
-          ),
-        );
-    final absent = _truthy(
-      TeamScoutingBundle.getMatchField(doc.raw, kSectionEndgame, kEndNoShow),
-    );
-    final failed =
-        _truthy(
-          TeamScoutingBundle.getMatchField(
-            doc.raw,
-            kSectionTele,
-            kTeleStoppedWorking,
-          ),
-        ) ||
-        _truthy(
-          TeamScoutingBundle.getMatchField(
-            doc.raw,
-            kSectionTele,
-            kTeleLostComms,
-          ),
-        );
-    if (playedDefense) defense++;
-    if (absent) noShow++;
-    if (failed) breakdown++;
-  }
-  return (defense, noShow, breakdown);
-}
-
-bool _truthy(Object? value) {
-  if (value is bool) return value;
-  if (value is num) return value > 0;
-  final text = value?.toString().toLowerCase();
-  return text == 'true' || text == '1' || text == 'y';
 }
