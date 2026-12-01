@@ -438,6 +438,7 @@ class _GamePackScoutPageState extends ConsumerState<GamePackScoutPage> {
                           team: team,
                           position: widget.position,
                           gamePack: pack,
+                          isLastMatch: next == null,
                           onPreviousMatch: _navigating || previous == null
                               ? null
                               : () => _changeMatch(previous),
@@ -484,6 +485,7 @@ class _GamePackReportForm extends ConsumerStatefulWidget {
     required this.form,
     required this.definition,
     required this.scoutId,
+    required this.isLastMatch,
     required this.onPreviousMatch,
     required this.onNextMatch,
     required this.practice,
@@ -496,6 +498,7 @@ class _GamePackReportForm extends ConsumerStatefulWidget {
   final GamePackForm form;
   final GamePackDefinition definition;
   final String? scoutId;
+  final bool isLastMatch;
   final VoidCallback? onPreviousMatch;
   final VoidCallback? onNextMatch;
   final bool practice;
@@ -554,8 +557,6 @@ class _GamePackReportFormState extends ConsumerState<_GamePackReportForm> {
         if (visible.contains(entry.key)) entry.key: entry.value,
     };
   }
-
-  bool get _hasSubmitted => _submittedCanonical != null;
 
   bool get _changed => _submittedCanonical != null
       ? canonicalJson(_visibleAnswers(_answers)) != _submittedCanonical
@@ -710,48 +711,14 @@ class _GamePackReportFormState extends ConsumerState<_GamePackReportForm> {
             ?.where((r) => r.key == _draftKey)
             .firstOrNull ??
         _record;
-    final statusLabel = widget.practice
-        ? (_changed ? 'Draft' : (_hasSubmitted ? 'Practice saved' : 'Practice'))
-        : (liveRecord?.statusLabel ??
-              (_hasSubmitted && !_changed ? 'Queued' : 'Not submitted'));
-    final canSubmit =
-        !_saving && (!_hasSubmitted || _changed || liveRecord?.error != null);
+    final hasError = liveRecord?.error != null;
+    final showSaveButton = (widget.isLastMatch && _changed) || hasError;
 
     return Form(
       key: _form,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              alignment: WrapAlignment.spaceBetween,
-              children: [
-                Chip(
-                  visualDensity: VisualDensity.compact,
-                  label: Text(statusLabel),
-                ),
-                FilledButton.icon(
-                  onPressed: canSubmit ? () => _submit(explicit: true) : null,
-                  icon: Icon(
-                    _hasSubmitted && !_changed
-                        ? LucideIcons.checkCheck
-                        : LucideIcons.check,
-                  ),
-                  label: Text(
-                    _saving
-                        ? 'Saving…'
-                        : _hasSubmitted && !_changed
-                        ? 'Submitted'
-                        : 'Submit report',
-                  ),
-                ),
-              ],
-            ),
-          ),
           Expanded(
             child: GamePackFormView(
               fields: widget.definition.fieldById,
@@ -759,21 +726,32 @@ class _GamePackReportFormState extends ConsumerState<_GamePackReportForm> {
               answers: _answers,
               onChanged: _saveDraft,
               enabled: !_saving,
+              pageNavigationTrailing: _MatchNavigation(
+                onPrevious: _saving ? null : widget.onPreviousMatch,
+                onNext: _saving ? null : widget.onNextMatch,
+              ),
             ),
           ),
           if (_error case final error?)
             Padding(
-              padding: const EdgeInsets.only(top: 8, bottom: 4),
+              padding: const EdgeInsets.only(bottom: 12),
               child: Text(
                 error,
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
             ),
-          const Divider(height: 16),
-          _MatchNavigation(
-            onPrevious: _saving ? null : widget.onPreviousMatch,
-            onNext: _saving ? null : widget.onNextMatch,
-          ),
+          if (showSaveButton)
+            FilledButton.icon(
+              onPressed: _saving ? null : () => _submit(explicit: true),
+              icon: const Icon(LucideIcons.check),
+              label: Text(
+                _saving
+                    ? 'Saving…'
+                    : hasError && !_changed
+                    ? 'Retry upload'
+                    : 'Save report',
+              ),
+            ),
         ],
       ),
     );
@@ -792,7 +770,7 @@ class _MatchNavigation extends StatelessWidget {
     final scale = MediaQuery.textScalerOf(context).scale(12) / 12;
     final style = OutlinedButton.styleFrom(
       minimumSize: Size(48, 48 + (scale - 1).clamp(0.0, 2.0) * 14),
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 10),
       backgroundColor: colors.surfaceContainerHigh,
       disabledBackgroundColor: colors.surfaceContainerHigh,
       foregroundColor: colors.onSurface,
@@ -802,16 +780,15 @@ class _MatchNavigation extends StatelessWidget {
       textStyle: Theme.of(context).textTheme.labelLarge,
     );
     return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      spacing: 12,
+      mainAxisSize: MainAxisSize.min,
+      spacing: 8,
       children: [
         Tooltip(
           message: 'Previous Match',
-          child: OutlinedButton.icon(
+          child: OutlinedButton(
             style: style,
             onPressed: onPrevious,
-            icon: const Icon(LucideIcons.chevronLeft, size: 18),
-            label: const Text('Previous'),
+            child: const Icon(LucideIcons.chevronLeft, size: 18),
           ),
         ),
         Tooltip(
@@ -819,12 +796,18 @@ class _MatchNavigation extends StatelessWidget {
           child: OutlinedButton(
             style: style,
             onPressed: onNext,
-            child: const Row(
+            child: Row(
               mainAxisSize: MainAxisSize.min,
-              spacing: 4,
+              spacing: 2,
               children: [
-                Text('Next'),
-                Icon(LucideIcons.chevronRight, size: 18),
+                Text(
+                  'Next',
+                  style:
+                      (Theme.of(context).textTheme.labelMedium ??
+                              const TextStyle())
+                          .copyWith(fontWeight: FontWeight.w500),
+                ),
+                const Icon(LucideIcons.chevronRight, size: 18),
               ],
             ),
           ),

@@ -390,7 +390,7 @@ void main() {
         expect(find.text('Using the downloaded schedule'), findsOneWidget);
         expect(find.text('Match 4 · Blue 2 · Team 2046'), findsOneWidget);
         expect(find.text('Successful shots'), findsOneWidget);
-        expect(find.text('Submit report'), findsOneWidget);
+        expect(find.text('Save report'), findsNothing);
         expect(await offline.pendingMutationCount, 0);
         final input = find.byKey(const ValueKey('successes'));
         await tester.enterText(input, '0');
@@ -400,9 +400,10 @@ void main() {
         await tester.pumpWidget(collector());
         await tester.pumpAndSettle();
         expect(tester.widget<TextFormField>(input).controller?.text, '0');
-        await tester.tap(find.text('Submit report'));
+        expect(find.text('Save report'), findsOneWidget);
+        await tester.tap(find.text('Save report'));
         await tester.pumpAndSettle();
-        expect(find.text('Submitted'), findsOneWidget);
+        expect(find.text('Save report'), findsNothing);
         expect(await offline.pendingMutationCount, 0);
         final record = (await store.records()).single;
         expect(record.ready, {'successes': 0});
@@ -412,15 +413,15 @@ void main() {
         expect(record.subject.gamePack, pack.id);
         await tester.enterText(input, '1');
         await tester.pumpAndSettle();
-        expect(find.text('Submit report'), findsOneWidget);
+        expect(find.text('Save report'), findsOneWidget);
         await tester.enterText(input, '0');
         await tester.pumpAndSettle();
-        expect(find.text('Submitted'), findsOneWidget);
+        expect(find.text('Save report'), findsNothing);
         expect((await store.records()).single.ready, {'successes': 0});
 
         await tester.enterText(input, '2');
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Submit report'));
+        await tester.tap(find.text('Save report'));
         await tester.pumpAndSettle();
         expect((await store.records()).single.ready, {'successes': 2});
         await tester.enterText(input, '');
