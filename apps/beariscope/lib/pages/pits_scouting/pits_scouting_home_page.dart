@@ -155,6 +155,7 @@ class PitsScoutingHomePageState extends ConsumerState<PitsScoutingHomePage>
                     },
                   )
                 : null,
+            // Widget that works in AppBar(bottom: ) param and combines TabBar and the PitsProgressBar
             bottom: PreferredSize(
               preferredSize: Size.fromHeight(80),
               child: Column(
@@ -162,7 +163,7 @@ class PitsScoutingHomePageState extends ConsumerState<PitsScoutingHomePage>
                 // Prevents the Column from taking up the whole screen
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // The original TabBar
+                  // The TabBar
                   TabBar(
                     controller: _tabController,
                     tabs: const [
