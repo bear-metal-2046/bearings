@@ -141,7 +141,7 @@ void main() {
       final previous =
           (await transport.watchConnectionInfo().first).lastReplyAt!;
       final answered = transport.watchConnectionInfo().firstWhere(
-        (info) => info.lastReplyAt?.isAfter(previous) == true,
+        (info) => info.lastReplyAt?.isAfter(previous) ?? false,
       );
       transport.checkConnection();
       expect(
@@ -214,7 +214,7 @@ void main() {
       final previous =
           (await transport.watchConnectionInfo().first).lastReplyAt!;
       final answered = transport.watchConnectionInfo().firstWhere(
-        (info) => info.lastReplyAt?.isAfter(previous) == true,
+        (info) => info.lastReplyAt?.isAfter(previous) ?? false,
       );
       transport.checkConnection();
       expect(

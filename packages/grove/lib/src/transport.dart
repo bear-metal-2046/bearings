@@ -58,8 +58,9 @@ class QuerySnapshot {
 class FieldChange {
   FieldChange(List<String> path, this.value, {this.remove = false})
     : path = List.unmodifiable(path) {
-    if (path.isEmpty || path.any((p) => p.isEmpty))
+    if (path.isEmpty || path.any((p) => p.isEmpty)) {
       throw ArgumentError('Invalid field path');
+    }
   }
   final List<String> path;
   final Object? value;
@@ -171,8 +172,9 @@ List<FieldChange> changedFields(
   final changes = <FieldChange>[];
   for (final key in {...before.keys, ...after.keys}) {
     if (canonicalJson(before[key]) == canonicalJson(after[key]) &&
-        before.containsKey(key) == after.containsKey(key))
+        before.containsKey(key) == after.containsKey(key)) {
       continue;
+    }
     final path = [...prefix, key];
     if (!after.containsKey(key)) {
       changes.add(FieldChange(path, null, remove: true));
@@ -218,10 +220,12 @@ EntityRecord commitMutation(
   int revision,
 ) {
   final descriptor = registry.named(mutation.type);
-  if (mutation.id.isEmpty || mutation.mutationId.isEmpty)
+  if (mutation.id.isEmpty || mutation.mutationId.isEmpty) {
     throw ArgumentError('IDs must not be empty');
-  if (mutation.version < 1 || mutation.version > descriptor.version)
+  }
+  if (mutation.version < 1 || mutation.version > descriptor.version) {
     throw UnsupportedSchema(mutation.type, mutation.version);
+  }
   bool exceedsClientSchema(String field) =>
       (descriptor.fieldVersions[field] ?? 1) > mutation.version;
   if ((mutation.data?.keys.any(exceedsClientSchema) ?? false) ||
@@ -248,11 +252,13 @@ EntityRecord commitMutation(
       revision: revision,
     );
   }
-  if (current == null || current.deleted)
+  if (current == null || current.deleted) {
     throw const GroveException('not_found', 'Entity does not exist');
-  if (current.version > mutation.version)
+  }
+  if (current.version > mutation.version) {
     throw UnsupportedSchema(mutation.type, current.version);
-  if (mutation.kind == MutationKind.delete)
+  }
+  if (mutation.kind == MutationKind.delete) {
     return EntityRecord(
       type: current.type,
       id: current.id,
@@ -261,8 +267,10 @@ EntityRecord commitMutation(
       revision: revision,
       deleted: true,
     );
-  if (mutation.changes.any((c) => c.path.first == 'id'))
+  }
+  if (mutation.changes.any((c) => c.path.first == 'id')) {
     throw ArgumentError('Entity ID is immutable');
+  }
   var version = current.version;
   var data = cloneJson(current.data);
   if (mutation.changes.any(

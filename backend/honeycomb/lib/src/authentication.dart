@@ -1,7 +1,6 @@
 import 'package:grove/grove.dart';
+import 'package:honeycomb/src/authorization.dart';
 import 'package:jose_plus/jose.dart';
-
-import 'authorization.dart';
 
 typedef AuthenticateToken = Future<AuthenticatedActor> Function(String token);
 

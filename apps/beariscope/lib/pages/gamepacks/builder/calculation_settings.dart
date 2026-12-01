@@ -64,7 +64,7 @@ class _StepSettingsState extends State<_StepSettings> {
 
   Object? get _comparisonValue {
     final kind = widget.input?.type.kind;
-    if (_op == GamePackRecipe.constant)
+    if (_op == GamePackRecipe.constant) {
       return switch (_literal) {
         _LiteralType.number => num.tryParse(_value),
         _LiteralType.text => _value,
@@ -74,15 +74,18 @@ class _StepSettingsState extends State<_StepSettings> {
           _ => null,
         },
       };
-    if (_op == GamePackRecipe.quantile || kind == GamePackTypeKind.number)
+    }
+    if (_op == GamePackRecipe.quantile || kind == GamePackTypeKind.number) {
       return num.tryParse(_value);
+    }
     if (kind == GamePackTypeKind.integer) return int.tryParse(_value);
-    if (kind == GamePackTypeKind.boolean)
+    if (kind == GamePackTypeKind.boolean) {
       return switch (_value.toLowerCase()) {
         'yes' || 'true' => true,
         'no' || 'false' => false,
         _ => null,
       };
+    }
     return _comparison ? _value : null;
   }
 

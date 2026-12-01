@@ -475,8 +475,9 @@ class _GamePackCardBlockEditorState extends State<GamePackCardBlockEditor> {
                 ),
           ],
           onChanged: (field) {
-            if (field != null)
+            if (field != null) {
               setState(() => _tableColumns[field] = _fieldLabel(field));
+            }
           },
         ),
     ];

@@ -441,7 +441,7 @@ class GamePackCalculationCanvasState extends State<GamePackCalculationCanvas> {
         ? field!.label.split(' · ').last
         : field?.origin.label;
     final subtitle = [
-      if (isResult) 'Result' else if (source != null) source,
+      if (isResult) 'Result' else ?source,
       if (grain != null) grain.label,
     ].join(' · ');
     final tone = isResult || selected || wiring

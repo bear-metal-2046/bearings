@@ -3,9 +3,8 @@ import 'dart:convert';
 
 import 'package:core/core.dart';
 import 'package:grove/grove.dart';
+import 'package:honeycomb/src/entity_store.dart';
 import 'package:http/http.dart' as http;
-
-import 'entity_store.dart';
 
 /// Serves Nexus, historical TBA lookups and the legacy competition RPC.
 class CompetitionSources {

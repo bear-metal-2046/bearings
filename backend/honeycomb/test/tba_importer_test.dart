@@ -221,7 +221,7 @@ void main() {
       expect(
         calls.any(
           (call) => RegExp(
-            r'/insights|/coprs|/oprs|/predictions|/timeseries|/zebra_motionworks',
+            '/insights|/coprs|/oprs|/predictions|/timeseries|/zebra_motionworks',
           ).hasMatch(call.$1),
         ),
         isFalse,

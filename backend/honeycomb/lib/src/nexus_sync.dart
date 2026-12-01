@@ -7,9 +7,8 @@ import 'dart:typed_data';
 import 'package:core/core.dart';
 import 'package:dart_frog/dart_frog.dart';
 import 'package:grove/grove.dart';
+import 'package:honeycomb/src/entity_store.dart';
 import 'package:http/http.dart' as http;
-
-import 'entity_store.dart';
 
 enum _NexusFeed { status, pits }
 
@@ -189,8 +188,9 @@ class NexusSync {
 
   Future<bool> _syncNext() async {
     final now = _now();
-    if (_closed || !_canPull || (_pauseUntil?.isAfter(now) ?? false))
+    if (_closed || !_canPull || (_pauseUntil?.isAfter(now) ?? false)) {
       return false;
+    }
     if (!_catalogDue.isAfter(now)) {
       _catalogDue = now.add(const Duration(minutes: 5));
       try {
@@ -206,8 +206,9 @@ class NexusSync {
     MapEntry<(String, _NexusFeed), _Refresh>? next;
     for (final entry in _jobs.entries) {
       if (entry.value.due.isAfter(now)) continue;
-      if (next == null || entry.value.due.isBefore(next.value.due))
+      if (next == null || entry.value.due.isBefore(next.value.due)) {
         next = entry;
+      }
     }
     if (next == null) return false;
     final (event, feed) = next.key;
@@ -224,8 +225,9 @@ class NexusSync {
             }
           } else {
             final status = parseNexusEventSnapshot(response);
-            if (status.id != event)
+            if (status.id != event) {
               throw const FormatException('Unexpected Nexus event');
+            }
             _saveStatus(status);
             final due = _now().add(const Duration(seconds: 30));
             // A newer webhook can arrive while this request is in flight.

@@ -47,7 +47,7 @@ final class HoneycombEndpointPreferenceProvider
 }
 
 String _$honeycombEndpointPreferenceHash() =>
-    r'58bec5eb8ea0a6831b02f6fd79aabfe987f54318';
+    r'392ac2e88e04cc51f0c27dcd24efd6615c77e262';
 
 abstract class _$HoneycombEndpointPreference
     extends $Notifier<HoneycombEndpointSelection> {

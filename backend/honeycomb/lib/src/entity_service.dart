@@ -6,13 +6,13 @@ import 'package:dart_frog/dart_frog.dart';
 import 'package:dart_frog_web_socket/dart_frog_web_socket.dart';
 import 'package:grove/grove.dart';
 
-import 'account_service.dart';
-import 'authentication.dart';
-import 'authorization.dart';
-import 'competition_sources.dart';
-import 'entity_store.dart';
-import 'gamepack_mutations.dart';
-import 'nexus_sync.dart';
+import 'package:honeycomb/src/account_service.dart';
+import 'package:honeycomb/src/authentication.dart';
+import 'package:honeycomb/src/authorization.dart';
+import 'package:honeycomb/src/competition_sources.dart';
+import 'package:honeycomb/src/entity_store.dart';
+import 'package:honeycomb/src/gamepack_mutations.dart';
+import 'package:honeycomb/src/nexus_sync.dart';
 
 class EntityService {
   EntityService({
@@ -126,8 +126,9 @@ class EntityService {
     var pendingCompetition = 0;
     Timer? expiration;
     final authenticationTimeout = Timer(const Duration(seconds: 10), () {
-      if (actor == null)
+      if (actor == null) {
         unawaited(channel.sink.close(4401, 'Authentication required'));
+      }
     });
     void send(Json message) {
       if (closed) return;
@@ -253,7 +254,7 @@ class EntityService {
       }
     });
     var pendingOps = 0;
-    Future<void> tail = Future.value();
+    var tail = Future<void>.value();
     channel.stream.listen(
       (dynamic raw) {
         final Json message;
@@ -294,11 +295,12 @@ class EntityService {
           try {
             if (closed) return;
             if (actor == null) {
-              if (op != 'authenticate')
+              if (op != 'authenticate') {
                 throw const GroveException(
                   'unauthenticated',
                   'Authenticate first',
                 );
+              }
               final token = message['token'];
               if (token is! String || token.isEmpty) {
                 throw const GroveException(
@@ -341,8 +343,9 @@ class EntityService {
             authorization.permissions(
               actor!,
             ); // Re-check expiry on every operation.
-            if (id == null || id.length > 200)
+            if (id == null || id.length > 200) {
               throw ArgumentError('Request ID required');
+            }
             switch (op) {
               case 'joinPresence':
                 if (members.length >= 16 && !members.containsKey(id)) {
@@ -366,8 +369,9 @@ class EntityService {
                 queries.remove(id);
                 sent.remove(id);
               case 'subscribe':
-                if (queries.length >= 128 && !queries.containsKey(id))
+                if (queries.length >= 128 && !queries.containsKey(id)) {
                   throw ArgumentError('Too many subscriptions');
+                }
                 final query = QueryDescription.fromJson(
                   message['query'] as Json,
                 );
@@ -440,7 +444,7 @@ class EntityService {
                 );
                 void authorize() => authorization.mutate(actor!, mutation);
                 final accountService = accounts;
-                final result = accountService?.syncsMutation(mutation) == true
+                final result = accountService?.syncsMutation(mutation) ?? false
                     ? await accountService!.syncMutation(
                         mutation,
                         actor!,

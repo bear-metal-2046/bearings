@@ -10,10 +10,9 @@ import 'package:honeycomb/src/account_service.dart';
 class Auth0DirectorySync {
   /// Uses the same Management API client as interactive account writes.
   Auth0DirectorySync({
-    required AccountService accounts,
-    String? webhookToken,
-  }) : _accounts = accounts,
-       _webhookToken = webhookToken;
+    required this._accounts,
+    this._webhookToken,
+  });
 
   final AccountService _accounts;
   final String? _webhookToken;

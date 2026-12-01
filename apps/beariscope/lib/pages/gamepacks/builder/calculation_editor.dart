@@ -400,8 +400,9 @@ class _CalculationEditorState extends State<_CalculationEditor> {
     switch (node) {
       case GamePackInputNode():
         final ref = await _chooseField('Change field');
-        if (mounted && ref != null)
+        if (mounted && ref != null) {
           _replace(GamePackInputNode(id: node.id, field: ref.output));
+        }
       case GamePackStepNode():
         final settings = await editCalculationStep(
           context,
@@ -450,8 +451,9 @@ class _CalculationEditorState extends State<_CalculationEditor> {
         if (named.grain case final grain? when !fixed.canRead(grain)) {
           return 'This display needs ${fixed.label.toLowerCase()}. Add a step that combines these values at that scope.';
         }
-        if (!GamePackCardMetric.supports(named.type))
+        if (!GamePackCardMetric.supports(named.type)) {
           return 'Use a number, text, or yes/no as the result.';
+        }
       }
       for (final node in _nodes) {
         _draft.catalog.nodeInfo(_draftId, node.id);

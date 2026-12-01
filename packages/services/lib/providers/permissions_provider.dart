@@ -160,8 +160,9 @@ final groveAccessProvider = Provider<AsyncValue<QueryResult<GroveAccess>?>>((
 
 final permissionCheckerProvider = Provider<PermissionChecker?>((ref) {
   final result = ref.watch(groveAccessProvider).asData?.value;
-  if (result == null || result.updateRequired || !result.hasSnapshot)
+  if (result == null || result.updateRequired || !result.hasSnapshot) {
     return null;
+  }
   final access = result.items.singleOrNull;
   return access == null
       ? null

@@ -48,8 +48,9 @@ EntityService? honeycombService() {
   final issuer = Platform.environment['AUTH0_ISSUER'];
   final audience = Platform.environment['AUTH0_AUDIENCE'];
   final path = Platform.environment['HONEYCOMB_DATABASE'];
-  if (issuer == null || audience == null || path == null || path.isEmpty)
+  if (issuer == null || audience == null || path == null || path.isEmpty) {
     return null;
+  }
   if (_service case final running?) return running;
 
   final issuerUri = Uri.parse(issuer);

@@ -217,12 +217,13 @@ class _ScoutSelectionPageState extends ConsumerState<ScoutSelectionPage> {
         await grove.create(Scout.create(name));
         imported++;
       }
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text('Imported $imported scouts.')));
+      }
     } catch (error) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -230,6 +231,7 @@ class _ScoutSelectionPageState extends ConsumerState<ScoutSelectionPage> {
             ),
           ),
         );
+      }
     }
   }
 

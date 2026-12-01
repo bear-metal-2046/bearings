@@ -62,8 +62,9 @@ final competitionEventsProvider = Provider.autoDispose
       }
       final client = ref.watch(competitionProvider);
       final events = ref.watch(groveQueryProvider(client._events(year)));
-      if (team == null)
+      if (team == null) {
         return events.whenData((r) => r.requireAvailable().items);
+      }
       final roster = ref.watch(
         groveQueryProvider(client._teamEvents(year, team)),
       );
@@ -79,8 +80,9 @@ final competitionEventsProvider = Provider.autoDispose
 
 final competitionEventProvider = Provider.autoDispose
     .family<AsyncValue<CompetitionEvent?>, String>((ref, event) {
-      if (!isMirroredTbaKey(event))
+      if (!isMirroredTbaKey(event)) {
         return ref.watch(_historicalEventProvider(event));
+      }
       final grove = ref.watch(bearingsGroveProvider);
       return ref
           .watch(
@@ -91,8 +93,9 @@ final competitionEventProvider = Provider.autoDispose
 
 final competitionMatchProvider = Provider.autoDispose
     .family<AsyncValue<CompetitionMatch?>, String>((ref, match) {
-      if (!isMirroredTbaKey(match))
+      if (!isMirroredTbaKey(match)) {
         return ref.watch(_historicalMatchProvider(match));
+      }
       final grove = ref.watch(bearingsGroveProvider);
       return ref
           .watch(
@@ -103,8 +106,9 @@ final competitionMatchProvider = Provider.autoDispose
 
 final competitionRankingsProvider = Provider.autoDispose
     .family<AsyncValue<List<EventRanking>>, String>((ref, event) {
-      if (!isMirroredTbaKey(event))
+      if (!isMirroredTbaKey(event)) {
         return ref.watch(_historicalRankingsProvider(event));
+      }
       final grove = ref.watch(bearingsGroveProvider);
       final query = grove.query<EventRanking>().where(
         EventRankingFields.event.equals(EntityRef(event)),
@@ -120,8 +124,9 @@ final competitionRankingsProvider = Provider.autoDispose
 
 final competitionMediaProvider = Provider.autoDispose
     .family<AsyncValue<List<CompetitionMedia>>, String>((ref, event) {
-      if (!isMirroredTbaKey(event))
+      if (!isMirroredTbaKey(event)) {
         return ref.watch(_historicalMediaProvider(event));
+      }
       final client = ref.watch(competitionProvider);
       return ref
           .watch(groveQueryProvider(client._eventMedia(event)))
@@ -289,8 +294,9 @@ class CompetitionClient {
       });
       return rows.map(TbaApi.event).toList();
     }
-    if (team == null)
+    if (team == null) {
       return (await _events(year).result()).requireAvailable().items;
+    }
     final (events, roster) = await (
       _events(year).result(),
       _teamEvents(year, team).result(),

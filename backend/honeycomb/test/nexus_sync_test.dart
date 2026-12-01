@@ -97,7 +97,7 @@ void main() {
         }, token: null),
         200,
       );
-      expect(await postBody('{"eventKey":', token: 'test-token'), 400);
+      expect(await postBody('{"eventKey":'), 400);
       expect(await post({'eventKey': 'demo1234', 'matches': <Json>[]}), 400);
       expect(await query.oneOrNull(), isNull);
 

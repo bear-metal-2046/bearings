@@ -882,8 +882,9 @@ class _TeamLibraryState extends ConsumerState<_TeamLibrary> {
                             selectedMetric,
                             ascending: _metricAscending,
                           );
-                    if (selectedMetric == null)
+                    if (selectedMetric == null) {
                       sortTeams(teams, selectedSort, rankings);
+                    }
                     if (teams.isEmpty) {
                       return const Center(
                         child: SingleChildScrollView(

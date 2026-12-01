@@ -435,8 +435,9 @@ String _fromNow(DateTime time, DateTime now) {
   final minutes = time.difference(now).inMinutes;
   if (minutes < 1) return 'now';
   if (minutes < 60) return '~$minutes min${minutes == 1 ? '' : 's'}';
-  if (minutes >= 12 * 60)
+  if (minutes >= 12 * 60) {
     return DateFormat("EEE 'at' h:mm a").format(time.toLocal());
+  }
   final hours = minutes ~/ 60;
   final rest = minutes % 60;
   return '~$hours hr${rest == 0 ? '' : ' $rest min${rest == 1 ? '' : 's'}'}';

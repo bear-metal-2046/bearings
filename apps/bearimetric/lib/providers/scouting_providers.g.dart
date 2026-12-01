@@ -123,7 +123,7 @@ final class MatchesProvider
   }
 }
 
-String _$matchesHash() => r'80b5162b873f2abfc69065adb3fdb119ac130034';
+String _$matchesHash() => r'c6825e90168e38f86ec4706323d34306f53346fb';
 
 final class MatchesFamily extends $Family
     with $FunctionalFamilyOverride<AsyncValue<List<CompetitionMatch>>, String> {
@@ -176,7 +176,7 @@ final class ScoutingSessionNotifierProvider
 }
 
 String _$scoutingSessionNotifierHash() =>
-    r'14fbf32cbd71588ebd6fd253a0e93fa552bfe0d3';
+    r'7d183b2e4dcdafda3203ecf0013f33267bcbf138';
 
 abstract class _$ScoutingSessionNotifier extends $Notifier<ScoutingSession> {
   ScoutingSession build();

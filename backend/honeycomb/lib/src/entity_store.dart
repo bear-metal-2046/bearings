@@ -13,18 +13,21 @@ class EntityStore {
     database.execute('PRAGMA synchronous = NORMAL');
     database.execute('PRAGMA temp_store = MEMORY');
     database.execute('PRAGMA busy_timeout = 5000');
-    database.execute('''CREATE TABLE IF NOT EXISTS entities (
+    database.execute('''
+CREATE TABLE IF NOT EXISTS entities (
       type TEXT NOT NULL, id TEXT NOT NULL, version INTEGER NOT NULL,
       revision INTEGER NOT NULL, deleted INTEGER NOT NULL, data TEXT NOT NULL,
       PRIMARY KEY (type, id))''');
     database.execute(
       'CREATE INDEX IF NOT EXISTS entities_type_live ON entities(type, deleted, revision)',
     );
-    database.execute('''CREATE TABLE IF NOT EXISTS mutations (
+    database.execute('''
+CREATE TABLE IF NOT EXISTS mutations (
       revision INTEGER PRIMARY KEY AUTOINCREMENT, mutation_id TEXT NOT NULL UNIQUE,
       actor TEXT NOT NULL, timestamp TEXT NOT NULL, mutation TEXT NOT NULL,
       result TEXT NOT NULL)''');
-    database.execute('''CREATE TABLE IF NOT EXISTS external_revision (
+    database.execute('''
+CREATE TABLE IF NOT EXISTS external_revision (
       id INTEGER PRIMARY KEY CHECK (id = 1), revision INTEGER NOT NULL)''');
     database.execute('''
       CREATE TABLE IF NOT EXISTS external_records (
@@ -34,11 +37,11 @@ class EntityStore {
     database.execute(
       'CREATE INDEX IF NOT EXISTS external_records_source ON external_records(source)',
     );
-    database.execute('''
+    database.execute(r'''
       CREATE UNIQUE INDEX IF NOT EXISTS report_successor
-      ON entities(json_extract(data, '\$.supersedes'))
+      ON entities(json_extract(data, '$.supersedes'))
       WHERE type = 'gamepack.report' AND deleted = 0
-        AND json_extract(data, '\$.supersedes') IS NOT NULL
+        AND json_extract(data, '$.supersedes') IS NOT NULL
     ''');
     database.execute('''
       CREATE TABLE IF NOT EXISTS tba_match_revision_heads (
@@ -63,11 +66,11 @@ class EntityStore {
       CREATE INDEX IF NOT EXISTS entities_type_version ON entities(type, version)
       WHERE deleted = 0
     ''');
-    database.execute('''
+    database.execute(r'''
       CREATE INDEX IF NOT EXISTS mutations_entity
       ON mutations(
-        json_extract(mutation, '\$.type'),
-        json_extract(mutation, '\$.id'),
+        json_extract(mutation, '$.type'),
+        json_extract(mutation, '$.id'),
         revision
       )
     ''');
@@ -94,7 +97,8 @@ class EntityStore {
 
   int get revision =>
       database.select(
-            '''SELECT MAX(
+            '''
+SELECT MAX(
                   COALESCE((SELECT MAX(revision) FROM mutations), 0),
                   COALESCE((SELECT revision FROM external_revision WHERE id = 1), 0)
                 ) AS value''',
@@ -268,8 +272,9 @@ class EntityStore {
       if (!database.autocommit) database.execute('ROLLBACK');
       rethrow;
     }
-    if (changes.isNotEmpty)
+    if (changes.isNotEmpty) {
       _externalChanges.add(ExternalDatasetChange(dataset, changes));
+    }
   }
 
   static Object? _stripVolatileMatchFields(Object? payload) {
@@ -338,10 +343,10 @@ class EntityStore {
 
   bool hasReportSuccessor(String id) => database
       .select(
-        '''
+        r'''
     SELECT 1 FROM entities
     WHERE type = 'gamepack.report' AND deleted = 0
-          AND json_extract(data, '\$.supersedes') = ?
+          AND json_extract(data, '$.supersedes') = ?
     LIMIT 1
     ''',
         [id],
@@ -350,10 +355,10 @@ class EntityStore {
 
   bool hasEventReports(String event) => database
       .select(
-        '''
+        r'''
         SELECT 1 FROM entities
         WHERE type = 'gamepack.report' AND deleted = 0
-          AND json_extract(data, '\$.event') = ?
+          AND json_extract(data, '$.event') = ?
         LIMIT 1
         ''',
         [event],
@@ -362,10 +367,10 @@ class EntityStore {
 
   bool hasGamePackReports(String gamePack) => database
       .select(
-        '''
+        r'''
         SELECT 1 FROM entities
         WHERE type = 'gamepack.report' AND deleted = 0
-          AND json_extract(data, '\$.gamePack') = ?
+          AND json_extract(data, '$.gamePack') = ?
         LIMIT 1
         ''',
         [gamePack],
@@ -374,10 +379,10 @@ class EntityStore {
 
   bool isGamePackAssigned(String gamePack) => database
       .select(
-        '''
+        r'''
         SELECT 1 FROM entities
         WHERE type = 'gamepack.assignment' AND deleted = 0
-          AND json_extract(data, '\$.gamePack') = ?
+          AND json_extract(data, '$.gamePack') = ?
         LIMIT 1
         ''',
         [gamePack],
@@ -386,10 +391,10 @@ class EntityStore {
 
   List<String> gamePackEvents(String gamePack) => database
       .select(
-        '''
+        r'''
         SELECT id FROM entities
         WHERE type = 'gamepack.assignment' AND deleted = 0
-          AND json_extract(data, '\$.gamePack') = ?
+          AND json_extract(data, '$.gamePack') = ?
         ''',
         [gamePack],
       )
@@ -401,9 +406,9 @@ class EntityStore {
     int nextRevision,
   ) {
     final rows = database.select(
-      '''
+      r'''
       SELECT * FROM entities
-      WHERE type = ? AND deleted = 0 AND json_extract(data, '\$.gamePack') = ?
+      WHERE type = ? AND deleted = 0 AND json_extract(data, '$.gamePack') = ?
       ''',
       [gamePackFixtureEntity.type, gamePack],
     );
@@ -522,7 +527,8 @@ class EntityStore {
           ],
         );
         database.execute(
-          '''INSERT INTO entities (type,id,version,revision,deleted,data) VALUES (?,?,?,?,?,?)
+          '''
+INSERT INTO entities (type,id,version,revision,deleted,data) VALUES (?,?,?,?,?,?)
           ON CONFLICT(type,id) DO UPDATE SET version=excluded.version, revision=excluded.revision,
           deleted=excluded.deleted,data=excluded.data''',
           [
@@ -530,7 +536,7 @@ class EntityStore {
             result.id,
             result.version,
             result.revision,
-            result.deleted ? 1 : 0,
+            if (result.deleted) 1 else 0,
             jsonEncode(result.data),
           ],
         );
@@ -564,7 +570,7 @@ class EntityStore {
 
   List<Json> history(String type, String id) => database
       .select(
-        "SELECT actor,timestamp,mutation,revision FROM mutations WHERE json_extract(mutation,'\$.type') = ? AND json_extract(mutation,'\$.id') = ? ORDER BY revision",
+        r"SELECT actor,timestamp,mutation,revision FROM mutations WHERE json_extract(mutation,'$.type') = ? AND json_extract(mutation,'$.id') = ? ORDER BY revision",
         [type, id],
       )
       .map(

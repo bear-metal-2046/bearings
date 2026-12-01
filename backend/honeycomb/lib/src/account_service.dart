@@ -464,7 +464,8 @@ CREATE TABLE IF NOT EXISTS auth0_user_profiles (
         [staleBeforeMs],
       );
       store.database.execute(
-        '''DELETE FROM profile_photo_uploads
+        '''
+DELETE FROM profile_photo_uploads
            WHERE owner = ? AND id NOT IN (
              SELECT id FROM profile_photo_uploads
              WHERE owner = ?
@@ -474,7 +475,8 @@ CREATE TABLE IF NOT EXISTS auth0_user_profiles (
       );
       // Keep the old URL live while the new photo is being published to Auth0.
       store.database.execute(
-        '''INSERT INTO profile_photo_uploads (id, owner, photo, created_at)
+        '''
+INSERT INTO profile_photo_uploads (id, owner, photo, created_at)
            VALUES (?, ?, ?, ?)''',
         [id, owner, bytes, nowMs],
       );
@@ -555,7 +557,8 @@ SELECT id, owner, photo FROM profile_photo_uploads WHERE id = ?
         .millisecondsSinceEpoch;
     return store.database
             .select(
-              '''SELECT photo FROM profile_photos WHERE id = ?
+              '''
+SELECT photo FROM profile_photos WHERE id = ?
              UNION ALL SELECT photo FROM profile_photo_uploads
              WHERE id = ? AND created_at >= ?''',
               [id, id, recentAfter],

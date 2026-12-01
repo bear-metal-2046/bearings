@@ -10,8 +10,9 @@ class GroveRole {
     this.description,
     required Iterable<String> permissions,
   }) : permissions = List.unmodifiable(permissions) {
-    if (id.isEmpty || name.trim().isEmpty)
+    if (id.isEmpty || name.trim().isEmpty) {
       throw ArgumentError('Role ID and name required');
+    }
   }
   final String id;
   final String name;

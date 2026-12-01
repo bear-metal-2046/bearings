@@ -141,7 +141,7 @@ class _UploadRow extends ConsumerWidget {
         [
           row.practice ? 'Practice' : target.event,
           status,
-          if (row.error case final error?) error,
+          ?row.error,
         ].join(' · '),
       ),
       trailing: Row(

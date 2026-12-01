@@ -1,8 +1,8 @@
 import 'package:core/core.dart';
 import 'package:grove/grove.dart';
 
-import 'entity_store.dart';
-import 'gamepack_mutations.dart';
+import 'package:honeycomb/src/entity_store.dart';
+import 'package:honeycomb/src/gamepack_mutations.dart';
 
 class AuthenticatedActor {
   const AuthenticatedActor(this.id, {required this.expiresAt, this.clientId});
@@ -20,21 +20,24 @@ class EntityAuthorization {
   Set<String> get capabilities => bearingsPermissions(store.registry).toSet();
 
   Set<String> permissions(AuthenticatedActor actor) {
-    if (!actor.expiresAt.isAfter(DateTime.now()))
+    if (!actor.expiresAt.isAfter(DateTime.now())) {
       throw const GroveException('unauthenticated', 'Access token expired');
+    }
     final userRecord = store.get('identity.user', actor.id);
     if (userRecord?.deleted ?? false) {
       throw const GroveException('unauthenticated', 'Account has been deleted');
     }
-    if (bootstrapSubject != null && actor.id == bootstrapSubject)
+    if (bootstrapSubject != null && actor.id == bootstrapSubject) {
       return capabilities;
+    }
     if (userRecord == null) return {};
     final user = GroveUser.fromJson(userRecord.data);
     final result = <String>{};
     for (final reference in user.roles) {
       final role = store.get('authorization.role', reference.id);
-      if (role != null && !role.deleted)
+      if (role != null && !role.deleted) {
         result.addAll(GroveRole.fromJson(role.data).permissions);
+      }
     }
     return result;
   }
@@ -80,14 +83,16 @@ class EntityAuthorization {
       final id = idFilters.single.value;
       if ((query.type == 'identity.user' ||
               query.type == 'authorization.access') &&
-          id == actor.id)
+          id == actor.id) {
         return;
+      }
       if (query.type == 'authorization.role') {
         final user = store.get('identity.user', actor.id);
         if (user != null &&
             !user.deleted &&
-            GroveUser.fromJson(user.data).roles.any((r) => r.id == id))
+            GroveUser.fromJson(user.data).roles.any((r) => r.id == id)) {
           return;
+        }
       }
     }
     throw const GroveException('forbidden', 'Entity read capability required');
@@ -240,11 +245,12 @@ class EntityAuthorization {
       _validateUserProfile(updated, changes: mutation.changes);
       return;
     }
-    if (!allowed.contains('${mutation.type}.mutate'))
+    if (!allowed.contains('${mutation.type}.mutate')) {
       throw const GroveException(
         'forbidden',
         'Entity mutate capability required',
       );
+    }
     if (mutation.kind != MutationKind.create) {
       // Update/delete receipts contain the affected row. A mutate grant alone
       // cannot be used to obtain records the actor cannot read.
@@ -378,8 +384,9 @@ class EntityAuthorization {
   }
 
   Json _liveData(EntityRecord? record) {
-    if (record == null || record.deleted)
+    if (record == null || record.deleted) {
       throw const GroveException('not_found', 'Entity does not exist');
+    }
     return record.data;
   }
 

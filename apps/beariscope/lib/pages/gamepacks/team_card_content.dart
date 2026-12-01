@@ -97,8 +97,9 @@ class GamePackTeamCardContent extends StatelessWidget {
     if (block.table case final table?) {
       final value = output(table.output);
       final rows = value.data;
-      if (rows is! List<GamePackValue> || rows.isEmpty)
+      if (rows is! List<GamePackValue> || rows.isEmpty) {
         return const Text('No rows yet');
+      }
       return SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: DataTable(

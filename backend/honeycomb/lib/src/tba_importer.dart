@@ -147,7 +147,8 @@ class TbaImporter {
           ? null
           : _db
                 .select(
-                  '''SELECT * FROM tba_sync_jobs
+                  '''
+SELECT * FROM tba_sync_jobs
                  WHERE priority = 2 AND active_from IS NOT NULL AND due <= ?
                    AND ? BETWEEN active_from AND active_until
                  ORDER BY due, path LIMIT 1''',
@@ -403,7 +404,7 @@ class TbaImporter {
 
     switch (segments) {
       case ['status']:
-        final status = body as Json;
+        final status = body! as Json;
         final maxSeason = status['max_season'] as int;
         final maxTeamPage = status['max_team_page'] as int;
         if (maxSeason < 1992 ||
@@ -549,8 +550,9 @@ class TbaImporter {
         final cutoffs = result?['cutoffs'] as Json?;
         final qualifications =
             cutoffs?['cmp_qualification'] as Json? ?? const {};
-        if (cutoffs != null)
+        if (cutoffs != null) {
           record(TbaApi.advancementCutoffs(district, cutoffs));
+        }
         for (final key in {...teams.keys, ...qualifications.keys}) {
           record(
             TbaApi.advancement(

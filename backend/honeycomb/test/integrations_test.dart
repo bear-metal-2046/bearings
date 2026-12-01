@@ -214,14 +214,18 @@ void main() {
         await memberTransport.competition('media', {'event': '2026test'}),
         [TbaApi.mediaJson(media)],
       );
-      final pitMap = await memberTransport.competition('pitMap', {
-        'event': '2026test',
-      }) as Json;
+      final pitMap =
+          (await memberTransport.competition('pitMap', {
+                'event': '2026test',
+              }))!
+              as Json;
       expect(pitMap['addresses'], {'2046': 'A1'});
-      final nexus = await memberTransport.competition('nexus', {
-        'event': '2026test',
-        'nexusEvent': '2026test',
-      }) as Json;
+      final nexus =
+          (await memberTransport.competition('nexus', {
+                'event': '2026test',
+                'nexusEvent': '2026test',
+              }))!
+              as Json;
       expect(nexus['playoff_type'], 10);
 
       final nameEdit = EntityMutation(

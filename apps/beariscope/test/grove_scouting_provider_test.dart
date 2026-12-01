@@ -42,8 +42,9 @@ void main() {
       final scouting = container.listen(
         gamePackReportHistoryProvider('2026test'),
         (_, state) {
-          if (state.asData case final value?)
+          if (state.asData case final value?) {
             reportChanges.add(value.value.items);
+          }
         },
       );
       final permissionsDuringUpdates = <PermissionChecker?>[];

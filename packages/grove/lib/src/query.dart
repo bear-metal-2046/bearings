@@ -61,8 +61,9 @@ class QueryDescription {
     if (limit != null && (limit! < 1 || limit! > 100000)) {
       throw ArgumentError('Query limit must be between 1 and 100000');
     }
-    if (filters.length > 32 || order.length > 8)
+    if (filters.length > 32 || order.length > 8) {
       throw ArgumentError('Query too complex');
+    }
   }
   final String type;
   final int? schemaVersion;
@@ -146,8 +147,9 @@ class GroveQuery<T> {
   Future<List<T>> many() async => (await result()).requireComplete().items;
   Future<T?> oneOrNull() async {
     final items = await many();
-    if (items.length > 1)
+    if (items.length > 1) {
       throw StateError('Expected at most one entity, found ${items.length}');
+    }
     return items.isEmpty ? null : items.single;
   }
 
@@ -201,8 +203,9 @@ class QueryResult<T> {
   }
 
   QueryResult<T> requireComplete() {
-    if (!complete)
+    if (!complete) {
       throw IncompleteQuery(updateRequired: updateRequired, offline: offline);
+    }
     return this;
   }
 }

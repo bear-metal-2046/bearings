@@ -254,7 +254,7 @@ GamePackValue _reportValue(
     'kind': definition.formById(row.formId).kind.name,
     'gamepack': row.gamePack.id,
     if (row.scout case final scout?) 'scout': scout.id,
-    if (row.author case final author?) 'author': author,
+    'author': ?row.author,
     'captured_at': row.capturedAt.millisecondsSinceEpoch,
     if (row.supersedes case final prior?) 'supersedes': prior.id,
     'retracted': row.isRetraction,
