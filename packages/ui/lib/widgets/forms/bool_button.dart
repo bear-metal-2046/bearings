@@ -11,6 +11,7 @@ class BoolButton extends StatefulWidget {
     required this.dataName,
     required this.width,
     required this.height,
+    // The default scale factor is 1
     this.scale = 1,
     required this.onChanged,
   });
@@ -88,6 +89,7 @@ class _BoolButtonState extends State<BoolButton> {
               child: Icon(
                 isEnabled ? LucideIcons.check : LucideIcons.x,
                 key: ValueKey(isEnabled),
+                // The size of the X/check is multiplied by the scale factor which makes it bigger or smaller
                 size: 18 * widget.scale,
                 color: foregroundColor,
                 semanticLabel: isEnabled ? 'Checked' : 'Not checked',
