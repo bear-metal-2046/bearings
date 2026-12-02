@@ -93,10 +93,17 @@ class _PracticeSettingsPageState extends ConsumerState<PracticeSettingsPage> {
             ? null
             : ref.watch(competitionEventProvider(event)).value?.name);
     final pack = _packId ?? assignment?.gamePack?.id;
+    final activeSeason = ref.watch(currentSeasonProvider);
     final grove = ref.watch(bearingsGroveProvider);
     final library = ref.watch(groveQueryProvider(grove.query<GamePack>()));
-    final packs = [...?library.value?.items.where(_isAssignable)]
-      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    final packs = [
+      for (final candidate in library.value?.items ?? const <GamePack>[])
+        if (_isAssignable(candidate) &&
+            (_packSeason(candidate) == null ||
+                _packSeason(candidate) == activeSeason ||
+                candidate.id == assignment?.gamePack?.id))
+          candidate,
+    ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     final packAvailable = packs.any((candidate) => candidate.id == pack);
 
     final canSave =
@@ -145,7 +152,12 @@ class _PracticeSettingsPageState extends ConsumerState<PracticeSettingsPage> {
                             BearingsSelectItem(
                               value: candidate.id,
                               child: Text(
-                                candidate.name,
+                                switch (_packSeason(candidate)) {
+                                  final int season
+                                      when season != activeSeason =>
+                                    '${candidate.name} ($season)',
+                                  _ => candidate.name,
+                                },
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
@@ -200,6 +212,14 @@ class _PracticeSettingsPageState extends ConsumerState<PracticeSettingsPage> {
       return gamePack.definition.forms.any((form) => form.controls.isNotEmpty);
     } on FormatException {
       return false;
+    }
+  }
+
+  int? _packSeason(GamePack gamePack) {
+    try {
+      return gamePack.definition.season;
+    } on FormatException {
+      return null;
     }
   }
 }

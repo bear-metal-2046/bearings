@@ -47,15 +47,7 @@ class _PicklistsPageState extends ConsumerState<PicklistsPage> {
     final controller = MainViewController.of(context);
     final picklists = ref.watch(picklistLibraryProvider);
     final shared = ref.watch(sharedPicklistsProvider);
-    final eventKey = ref.watch(currentEventProvider);
-    final eventName =
-        ref
-            .watch(teamEventsProvider)
-            .value
-            ?.where((event) => event.key == eventKey)
-            .firstOrNull
-            ?.shortName ??
-        eventKey;
+    final eventName = ref.watch(currentEventOptionProvider).shortName;
     return ScreenshotGuard(
       child: BearingsScaffold(
         title: const Text('Picklists'),

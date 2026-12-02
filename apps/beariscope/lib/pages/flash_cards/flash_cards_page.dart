@@ -54,15 +54,7 @@ class _FlashCardsPageState extends ConsumerState<FlashCardsPage> {
     final controller = MainViewController.of(context);
     final decks = ref.watch(flashCardLibraryProvider);
     final event = ref.watch(currentEventProvider);
-    final eventName =
-        ref
-            .watch(teamEventsProvider)
-            .asData
-            ?.value
-            .where((option) => option.key == event)
-            .firstOrNull
-            ?.shortName ??
-        event;
+    final eventName = ref.watch(currentEventOptionProvider).shortName;
     final colors = Theme.of(context).colorScheme;
     return BearingsScaffold(
       title: const Text('Flash Cards'),

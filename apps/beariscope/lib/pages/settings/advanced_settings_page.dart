@@ -2,7 +2,8 @@ import 'dart:async';
 
 import 'package:beariscope/providers/current_event_provider.dart';
 import 'package:beariscope/providers/tba_preferences_provider.dart';
-import 'package:ui/widgets/bearings_setting_group.dart';
+import 'package:core/core.dart' show firstMirroredTbaSeason, tbaSeason;
+import 'package:ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -45,6 +46,15 @@ class _AdvancedSettingsPageState extends ConsumerState<AdvancedSettingsPage> {
   Future<void> _saveCustomEventKey() async {
     final value = _customEventKeyController.text.trim();
     if (value.isEmpty) return;
+    final calendarYear = ref.read(currentCalendarYearProvider);
+    final eventSeason = tbaSeason(value);
+    if (eventSeason != null &&
+        eventSeason >= firstMirroredTbaSeason &&
+        eventSeason <= calendarYear + 1) {
+      await ref
+          .read(seasonOverrideProvider.notifier)
+          .setSeasonOverride(eventSeason == calendarYear ? null : eventSeason);
+    }
     await ref.read(currentEventProvider.notifier).setEventKey(value);
     if (!mounted) return;
     ScaffoldMessenger.of(context)
@@ -90,6 +100,9 @@ class _AdvancedSettingsPageState extends ConsumerState<AdvancedSettingsPage> {
     final useBetaTbaWebsite = ref.watch(useBetaTbaWebsiteProvider);
     final endpointSelection = ref.watch(honeycombEndpointPreferenceProvider);
     final currentEventKey = ref.watch(currentEventProvider);
+    final calendarYear = ref.watch(currentCalendarYearProvider);
+    final seasonOverride = ref.watch(seasonOverrideProvider);
+    final seasons = availableSeasons(calendarYear);
     _syncCustomUrlController(endpointSelection);
     _syncCustomEventKeyController(currentEventKey);
 
@@ -116,8 +129,65 @@ class _AdvancedSettingsPageState extends ConsumerState<AdvancedSettingsPage> {
           ),
           const SizedBox(height: 16),
           BearingsSettingGroup(
-            title: 'Custom Event',
+            title: 'Season & Event',
             children: [
+              BearingsPopupMenu(
+                menuChildren: [
+                  BearingsMenuItem(
+                    selected: seasonOverride == null,
+                    onPressed: () => unawaited(
+                      ref
+                          .read(seasonOverrideProvider.notifier)
+                          .setSeasonOverride(null),
+                    ),
+                    child: Text('Auto ($calendarYear)'),
+                  ),
+                  for (final year in seasons)
+                    BearingsMenuItem(
+                      selected: seasonOverride == year,
+                      onPressed: () => unawaited(
+                        ref
+                            .read(seasonOverrideProvider.notifier)
+                            .setSeasonOverride(year),
+                      ),
+                      child: Text('$year'),
+                    ),
+                ],
+                triggerBuilder: (context, controller, focusNode) {
+                  final theme = Theme.of(context);
+                  final label = seasonOverride == null
+                      ? 'Auto ($calendarYear)'
+                      : '$seasonOverride';
+                  return ListTile(
+                    focusNode: focusNode,
+                    leading: const Icon(LucideIcons.calendarRange),
+                    title: const Text('Active season'),
+                    subtitle: const Text(
+                      'View past seasons (2026+) or prep next season',
+                    ),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: 6,
+                      children: [
+                        Text(
+                          label,
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        Icon(
+                          LucideIcons.chevronsUpDown,
+                          size: 16,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ],
+                    ),
+                    onTap: () => controller.isOpen
+                        ? controller.close()
+                        : controller.open(),
+                  );
+                },
+              ),
               Padding(
                 padding: const EdgeInsets.all(16),
                 child: Row(
