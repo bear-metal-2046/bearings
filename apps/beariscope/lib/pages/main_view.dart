@@ -229,6 +229,9 @@ class _MainViewState extends ConsumerState<MainView> {
             : accessError is GroveException && accessError.code == 'forbidden'
             ? 'The server denied access. Contact a team administrator.'
             : null;
+        final isSeasonOverridden = ref.watch(isSeasonOverriddenProvider);
+        final activeSeason = ref.watch(currentSeasonProvider);
+        final calendarYear = ref.watch(currentCalendarYearProvider);
 
         return Focus(
           autofocus: true,
@@ -280,6 +283,14 @@ class _MainViewState extends ConsumerState<MainView> {
                   if (hasNoPermissions) const _NoPermissionsBanner(),
                   if (accessMessage != null)
                     _NoPermissionsBanner(message: accessMessage),
+                  if (isSeasonOverridden)
+                    _SeasonOverrideBanner(
+                      season: activeSeason,
+                      calendarYear: calendarYear,
+                      onReset: () => ref
+                          .read(seasonOverrideProvider.notifier)
+                          .setSeasonOverride(null),
+                    ),
                   Expanded(child: childContent),
                 ],
               ),
@@ -516,22 +527,19 @@ class _MainViewState extends ConsumerState<MainView> {
         false;
     final eventsAsync = canSelectEvent ? ref.watch(teamEventsProvider) : null;
     final currentEventKey = ref.watch(currentEventProvider);
-    final availableEvents = eventsAsync?.value ?? const <EventOption>[];
-    final eventOptions = canSelectEvent
-        ? eventPickerOptions(availableEvents, currentEventKey)
-        : const <EventOption>[];
     final selectedEvent = canSelectEvent
-        ? eventOptions.firstWhere(
-            (event) => event.key == currentEventKey,
-            orElse: () => EventOption.current(currentEventKey),
-          )
+        ? ref.watch(currentEventOptionProvider)
         : EventOption.current(currentEventKey);
+    final activeSeason = ref.watch(currentSeasonProvider);
+    final isSeasonOverridden = ref.watch(isSeasonOverriddenProvider);
 
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
-    final subtitleText = canSelectEvent
-        ? 'At ${selectedEvent.shortName}'
-        : 'No event selected';
+    final subtitleText = !canSelectEvent || currentEventKey.isEmpty
+        ? 'No event selected'
+        : isSeasonOverridden
+        ? 'At $activeSeason ${selectedEvent.shortName}'
+        : 'At ${selectedEvent.shortName}';
 
     return SafeArea(
       top: false,
@@ -622,10 +630,7 @@ class _MainViewState extends ConsumerState<MainView> {
                 final pickerEvents = eventPickerOptions(
                   events,
                   currentEventKey,
-                );
-                final currentEvent = pickerEvents.firstWhere(
-                  (e) => e.key == currentEventKey,
-                  orElse: () => EventOption.current(currentEventKey),
+                  resolvedCurrent: selectedEvent,
                 );
                 return BearingsSubmenu(
                   leadingIcon: const Icon(LucideIcons.calendarCog, size: 20),
@@ -643,7 +648,11 @@ class _MainViewState extends ConsumerState<MainView> {
                         ),
                       )
                       .toList(),
-                  child: Text('At ${currentEvent.shortName}'),
+                  child: Text(
+                    currentEventKey.isEmpty
+                        ? 'Select event ($activeSeason)'
+                        : 'At ${selectedEvent.shortName}',
+                  ),
                 );
               },
               loading: () => const BearingsMenuItem(
@@ -658,7 +667,7 @@ class _MainViewState extends ConsumerState<MainView> {
               error: (e, s) => BearingsMenuItem(
                 onPressed: () => retryCompetitionEvents(
                   ProviderScope.containerOf(context, listen: false),
-                  (year: DateTime.now().year, team: 'frc2046'),
+                  (year: activeSeason, team: 'frc2046'),
                 ),
                 leadingIcon: const Icon(LucideIcons.circleAlert, size: 20),
                 child: const Text('Failed to load events. Retry?'),
@@ -780,6 +789,63 @@ class _NoPermissionsBanner extends StatelessWidget {
                     fontSize: 13,
                   ),
                 ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SeasonOverrideBanner extends StatelessWidget {
+  const _SeasonOverrideBanner({
+    required this.season,
+    required this.calendarYear,
+    required this.onReset,
+  });
+
+  final int season;
+  final int calendarYear;
+  final VoidCallback onReset;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final label = season < calendarYear
+        ? 'Viewing the $season season'
+        : 'Previewing the $season season';
+    return Material(
+      color: colorScheme.tertiaryContainer,
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+          child: Row(
+            children: [
+              Icon(
+                LucideIcons.calendarRange,
+                color: colorScheme.onTertiaryContainer,
+                size: 18,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    color: colorScheme.onTertiaryContainer,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: onReset,
+                style: TextButton.styleFrom(
+                  foregroundColor: colorScheme.onTertiaryContainer,
+                  visualDensity: VisualDensity.compact,
+                ),
+                child: Text('Return to $calendarYear'),
               ),
             ],
           ),

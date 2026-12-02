@@ -110,9 +110,7 @@ class _GamePacksPageState extends ConsumerState<GamePacksPage> {
   }
 
   Future<void> _createPack(String event) async {
-    final defaultSeason = event.length >= 4
-        ? int.tryParse(event.substring(0, 4))
-        : DateTime.now().year;
+    final defaultSeason = tbaSeason(event) ?? ref.read(currentSeasonProvider);
     final details = await BearingsModal.show<({String name, int? season})>(
       context,
       builder: (_) => _CreateGamePackModal(defaultSeason: defaultSeason),
@@ -440,6 +438,8 @@ class _GamePacksPageState extends ConsumerState<GamePacksPage> {
     }
 
     final event = ref.watch(currentEventProvider);
+    final activeSeason = ref.watch(currentSeasonProvider);
+    final eventSeason = tbaSeason(event) ?? activeSeason;
     final eventLabel =
         ref.watch(competitionEventProvider(event)).value?.name ?? event;
     final grove = ref.watch(bearingsGroveProvider);
@@ -456,7 +456,13 @@ class _GamePacksPageState extends ConsumerState<GamePacksPage> {
     final binding = bindingState.value;
     final hasData = hasDataState.value ?? true;
 
-    final gamePacks = [...?library?.value?.items]
+    final gamePacks = [
+      for (final pack in library?.value?.items ?? const <GamePack>[])
+        if (_statusFor(pack).season == null ||
+            _statusFor(pack).season == eventSeason ||
+            pack.id == assigned?.id)
+          pack,
+    ]
       ..sort((a, b) {
         final aActive = a.id == assigned?.id;
         final bActive = b.id == assigned?.id;
@@ -464,9 +470,11 @@ class _GamePacksPageState extends ConsumerState<GamePacksPage> {
         final nameCmp = a.name.toLowerCase().compareTo(b.name.toLowerCase());
         return nameCmp != 0 ? nameCmp : a.id.compareTo(b.id);
       });
-    final readyPacks = gamePacks
-        .where((pack) => _statusFor(pack).ready)
-        .toList();
+    final readyPacks = gamePacks.where((pack) {
+      final status = _statusFor(pack);
+      return status.ready &&
+          (status.season == null || status.season == eventSeason);
+    }).toList();
 
     final eventCard = _CurrentEventAssignmentCard(
       eventLabel: eventLabel,
@@ -532,7 +540,11 @@ class _GamePacksPageState extends ConsumerState<GamePacksPage> {
                           (gamePack) =>
                               query.isEmpty ||
                               gamePack.name.toLowerCase().contains(query) ||
-                              gamePack.id.toLowerCase().contains(query),
+                              gamePack.id.toLowerCase().contains(query) ||
+                              (_statusFor(gamePack).season
+                                      ?.toString()
+                                      .contains(query) ??
+                                  false),
                         )
                         .toList();
                     Widget? libraryErrorState;
@@ -607,6 +619,7 @@ class _GamePacksPageState extends ConsumerState<GamePacksPage> {
                         return _GamePackLibraryTile(
                           gamePack: gamePack,
                           eventLabel: eventLabel,
+                          eventSeason: eventSeason,
                           error: status.error,
                           season: status.season,
                           readyToAssign: status.ready,
@@ -757,6 +770,7 @@ class _GamePackLibraryTile extends ConsumerWidget {
   const _GamePackLibraryTile({
     required this.gamePack,
     required this.eventLabel,
+    required this.eventSeason,
     required this.error,
     required this.season,
     required this.readyToAssign,
@@ -776,6 +790,7 @@ class _GamePackLibraryTile extends ConsumerWidget {
 
   final GamePack gamePack;
   final String eventLabel;
+  final int eventSeason;
   final String? error;
   final int? season;
   final bool readyToAssign;
@@ -890,11 +905,16 @@ class _GamePackLibraryTile extends ConsumerWidget {
                     subtitle: Text(
                       !readyToAssign
                           ? 'Complete setup before assigning.'
+                          : season != null && season != eventSeason
+                          ? 'This GamePack is for $season, not $eventSeason.'
                           : !canAssign
                           ? '$eventLabel already has saved reports.'
                           : 'Set as active GamePack for $eventLabel.',
                     ),
-                    onTap: canAssign && readyToAssign
+                    onTap:
+                        canAssign &&
+                            readyToAssign &&
+                            (season == null || season == eventSeason)
                         ? () => choose(_GamePackLibraryAction.assign)
                         : null,
                   ),

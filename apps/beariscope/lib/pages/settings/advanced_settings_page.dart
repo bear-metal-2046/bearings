@@ -2,7 +2,8 @@ import 'dart:async';
 
 import 'package:beariscope/providers/current_event_provider.dart';
 import 'package:beariscope/providers/tba_preferences_provider.dart';
-import 'package:ui/widgets/bearings_setting_group.dart';
+import 'package:core/core.dart' show firstMirroredTbaSeason, tbaSeason;
+import 'package:ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -45,6 +46,15 @@ class _AdvancedSettingsPageState extends ConsumerState<AdvancedSettingsPage> {
   Future<void> _saveCustomEventKey() async {
     final value = _customEventKeyController.text.trim();
     if (value.isEmpty) return;
+    final calendarYear = ref.read(currentCalendarYearProvider);
+    final eventSeason = tbaSeason(value);
+    if (eventSeason != null &&
+        eventSeason >= firstMirroredTbaSeason &&
+        eventSeason <= calendarYear + 1) {
+      await ref
+          .read(seasonOverrideProvider.notifier)
+          .setSeasonOverride(eventSeason == calendarYear ? null : eventSeason);
+    }
     await ref.read(currentEventProvider.notifier).setEventKey(value);
     if (!mounted) return;
     ScaffoldMessenger.of(context)
@@ -90,6 +100,9 @@ class _AdvancedSettingsPageState extends ConsumerState<AdvancedSettingsPage> {
     final useBetaTbaWebsite = ref.watch(useBetaTbaWebsiteProvider);
     final endpointSelection = ref.watch(honeycombEndpointPreferenceProvider);
     final currentEventKey = ref.watch(currentEventProvider);
+    final calendarYear = ref.watch(currentCalendarYearProvider);
+    final seasonOverride = ref.watch(seasonOverrideProvider);
+    final seasons = availableSeasons(calendarYear);
     _syncCustomUrlController(endpointSelection);
     _syncCustomEventKeyController(currentEventKey);
 
@@ -116,8 +129,37 @@ class _AdvancedSettingsPageState extends ConsumerState<AdvancedSettingsPage> {
           ),
           const SizedBox(height: 16),
           BearingsSettingGroup(
-            title: 'Custom Event',
+            title: 'Season & Event',
             children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                child: BearingsSelect<int?>(
+                  value: seasonOverride,
+                  decoration: const InputDecoration(
+                    icon: Icon(LucideIcons.calendarRange),
+                    labelText: 'Active season',
+                    helperText:
+                        'Defaults to the current year. Override to view past seasons (2026+) or prep next season.',
+                    border: OutlineInputBorder(),
+                  ),
+                  items: [
+                    BearingsSelectItem<int?>(
+                      value: null,
+                      child: Text('Auto ($calendarYear)'),
+                    ),
+                    for (final year in seasons)
+                      BearingsSelectItem<int?>(
+                        value: year,
+                        child: Text('$year'),
+                      ),
+                  ],
+                  onChanged: (value) => unawaited(
+                    ref
+                        .read(seasonOverrideProvider.notifier)
+                        .setSeasonOverride(value),
+                  ),
+                ),
+              ),
               Padding(
                 padding: const EdgeInsets.all(16),
                 child: Row(

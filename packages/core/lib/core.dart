@@ -29,4 +29,4 @@ export 'src/entities/scouting/scout.dart';
 export 'src/entities/strategy/picklist.dart';
 export 'src/integrations/nexus_api.dart';
 export 'src/integrations/tba_api.dart'
-    show TbaApi, firstMirroredTbaSeason, isMirroredTbaKey;
+    show TbaApi, firstMirroredTbaSeason, isMirroredTbaKey, tbaSeason;

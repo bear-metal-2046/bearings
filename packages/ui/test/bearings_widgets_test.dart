@@ -179,4 +179,43 @@ void main() {
     expect(find.byType(BearingsSpinner), findsOneWidget);
     expect(find.text('Save Changes'), findsOneWidget);
   });
+
+  testWidgets(
+    'BearingsScaffold does not collide PageStorage between scrollables and ExpansionTiles',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: BearingsScaffold(
+            title: const Text('Audit'),
+            content: BearingsTabs(
+              tabs: [
+                BearingsTab(
+                  id: 'reports',
+                  label: const Text('Reports'),
+                  page: BearingsPage(
+                    bodyBuilder: (context, layout) => BearingsCardList(
+                      padding: layout.scrollPadding,
+                      children: [
+                        for (var i = 0; i < 40; i++)
+                          Card.outlined(
+                            child: ExpansionTile(
+                              title: Text('Report $i'),
+                              children: const [ListTile(title: Text('Detail'))],
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(ListView), const Offset(0, -1200));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

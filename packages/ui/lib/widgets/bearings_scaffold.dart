@@ -258,7 +258,6 @@ class BearingsScaffold extends StatelessWidget {
                                   KeyedSubtree(
                                     key: bodyKeys?[pageIds[index]],
                                     child: Builder(
-                                      key: PageStorageKey(pageIds[index]),
                                       builder: (context) =>
                                           pages[index].bodyBuilder(
                                             context,

@@ -1,3 +1,4 @@
+import 'package:beariscope/providers/current_event_provider.dart';
 import 'package:core/core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -18,18 +19,17 @@ class GamePackEventPicker extends ConsumerStatefulWidget {
 class GamePackEventPickerState extends ConsumerState<GamePackEventPicker> {
   late int _year =
       widget.season ??
-      int.tryParse(widget.current.characters.take(4).toString()) ??
-      DateTime.now().year;
+      tbaSeason(widget.current) ??
+      ref.read(currentSeasonProvider);
   String _query = '';
 
   @override
   Widget build(BuildContext context) {
     final selection = (year: _year, team: null as String?);
     final catalog = ref.watch(competitionEventsProvider(selection));
-    final last = DateTime.now().year + 1;
     final years = {
       _year,
-      for (var year = last; year >= firstMirroredTbaSeason; year--) year,
+      ...availableSeasons(ref.watch(currentCalendarYearProvider)),
     }.toList()..sort((a, b) => b.compareTo(a));
     return BearingsModal(
       title: 'Choose an event',

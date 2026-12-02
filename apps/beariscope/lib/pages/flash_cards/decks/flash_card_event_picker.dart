@@ -24,7 +24,7 @@ class FlashCardEventPicker extends ConsumerStatefulWidget {
 class _FlashCardEventPickerState extends ConsumerState<FlashCardEventPicker> {
   late final Set<String> _selected = {...widget.selected};
   late int _year = _selected.isEmpty
-      ? DateTime.now().year
+      ? ref.read(currentSeasonProvider)
       : int.parse(_selected.last.substring(0, 4));
   final _search = TextEditingController();
   final _scroll = ScrollController();

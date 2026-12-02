@@ -130,6 +130,7 @@ class GamePackReportCard extends StatelessWidget {
         '${localizations.formatShortDate(localTime)} ${localizations.formatTimeOfDay(TimeOfDay.fromDateTime(localTime))}';
     return Card.outlined(
       child: ExpansionTile(
+        key: PageStorageKey(('gamepack_report', row.id)),
         title: Text(
           [
             form.label,
