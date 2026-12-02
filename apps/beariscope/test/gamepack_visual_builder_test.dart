@@ -974,7 +974,6 @@ void main() {
 
         await tap('New GamePack');
         await enter('Pack name', '2027 Scoped Pack');
-        await enter('Season', '2027');
         await tap('Create GamePack');
         await tap('Add question');
         await enter('Question label', 'Game units');

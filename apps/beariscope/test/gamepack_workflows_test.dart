@@ -153,7 +153,14 @@ void main() {
         expect(find.text('Results'), findsNothing);
         await tap('Reports');
         await tap('Pit scouting · Team 2877');
-        await tap('Correct');
+        final pitCard = find.ancestor(
+          of: find.text('Pit scouting · Team 2877'),
+          matching: find.byType(ExpansionTile),
+        );
+        await tester.tap(
+          find.descendant(of: pitCard, matching: find.text('Correct')).first,
+        );
+        await tester.pumpAndSettle();
         await tester.enterText(input('Hopper Size (Max. Fuel Quantity)'), '25');
         final reason = input('Correction reason (optional)');
         final scroller = find
