@@ -131,34 +131,62 @@ class _AdvancedSettingsPageState extends ConsumerState<AdvancedSettingsPage> {
           BearingsSettingGroup(
             title: 'Season & Event',
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                child: BearingsSelect<int?>(
-                  value: seasonOverride,
-                  decoration: const InputDecoration(
-                    icon: Icon(LucideIcons.calendarRange),
-                    labelText: 'Active season',
-                    helperText:
-                        'Defaults to the current year. Override to view past seasons (2026+) or prep next season.',
-                    border: OutlineInputBorder(),
-                  ),
-                  items: [
-                    BearingsSelectItem<int?>(
-                      value: null,
-                      child: Text('Auto ($calendarYear)'),
+              BearingsPopupMenu(
+                menuChildren: [
+                  BearingsMenuItem(
+                    selected: seasonOverride == null,
+                    onPressed: () => unawaited(
+                      ref
+                          .read(seasonOverrideProvider.notifier)
+                          .setSeasonOverride(null),
                     ),
-                    for (final year in seasons)
-                      BearingsSelectItem<int?>(
-                        value: year,
-                        child: Text('$year'),
-                      ),
-                  ],
-                  onChanged: (value) => unawaited(
-                    ref
-                        .read(seasonOverrideProvider.notifier)
-                        .setSeasonOverride(value),
+                    child: Text('Auto ($calendarYear)'),
                   ),
-                ),
+                  for (final year in seasons)
+                    BearingsMenuItem(
+                      selected: seasonOverride == year,
+                      onPressed: () => unawaited(
+                        ref
+                            .read(seasonOverrideProvider.notifier)
+                            .setSeasonOverride(year),
+                      ),
+                      child: Text('$year'),
+                    ),
+                ],
+                triggerBuilder: (context, controller, focusNode) {
+                  final theme = Theme.of(context);
+                  final label = seasonOverride == null
+                      ? 'Auto ($calendarYear)'
+                      : '$seasonOverride';
+                  return ListTile(
+                    focusNode: focusNode,
+                    leading: const Icon(LucideIcons.calendarRange),
+                    title: const Text('Active season'),
+                    subtitle: const Text(
+                      'View past seasons (2026+) or prep next season',
+                    ),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: 6,
+                      children: [
+                        Text(
+                          label,
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        Icon(
+                          LucideIcons.chevronsUpDown,
+                          size: 16,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ],
+                    ),
+                    onTap: () => controller.isOpen
+                        ? controller.close()
+                        : controller.open(),
+                  );
+                },
               ),
               Padding(
                 padding: const EdgeInsets.all(16),
