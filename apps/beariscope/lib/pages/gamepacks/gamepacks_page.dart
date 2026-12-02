@@ -110,16 +110,16 @@ class _GamePacksPageState extends ConsumerState<GamePacksPage> {
   }
 
   Future<void> _createPack(String event) async {
-    final defaultSeason = tbaSeason(event) ?? ref.read(currentSeasonProvider);
-    final details = await BearingsModal.show<({String name, int? season})>(
+    final int season = tbaSeason(event) ?? ref.read(currentSeasonProvider);
+    final name = await BearingsModal.show<String>(
       context,
-      builder: (_) => _CreateGamePackModal(defaultSeason: defaultSeason),
+      builder: (_) => _CreateGamePackModal(season: season),
     );
-    if (!mounted || details == null) return;
+    if (!mounted || name == null) return;
     setState(() => _busy = true);
     try {
       final id = const Uuid().v4();
-      final design = GamePackDesign(name: details.name, season: details.season);
+      final design = GamePackDesign(name: name, season: season);
       await ref
           .read(bearingsGroveProvider)
           .create<GamePack>(
@@ -1054,9 +1054,9 @@ class _GamePackLibraryTile extends ConsumerWidget {
 }
 
 class _CreateGamePackModal extends StatefulWidget {
-  const _CreateGamePackModal({this.defaultSeason});
+  const _CreateGamePackModal({required this.season});
 
-  final int? defaultSeason;
+  final int season;
 
   @override
   State<_CreateGamePackModal> createState() => _CreateGamePackModalState();
@@ -1065,23 +1065,16 @@ class _CreateGamePackModal extends StatefulWidget {
 class _CreateGamePackModalState extends State<_CreateGamePackModal> {
   final _form = GlobalKey<FormState>();
   final _nameController = TextEditingController();
-  late final TextEditingController _seasonController = TextEditingController(
-    text: widget.defaultSeason?.toString() ?? '',
-  );
 
   @override
   void dispose() {
     _nameController.dispose();
-    _seasonController.dispose();
     super.dispose();
   }
 
   void _submit() {
     if (!_form.currentState!.validate()) return;
-    BearingsModal.complete(context, (
-      name: _nameController.text.trim(),
-      season: int.tryParse(_seasonController.text.trim()),
-    ));
+    BearingsModal.complete(context, _nameController.text.trim());
   }
 
   @override
@@ -1095,25 +1088,16 @@ class _CreateGamePackModalState extends State<_CreateGamePackModal> {
     ),
     content: Form(
       key: _form,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 12,
-        children: [
-          TextFormField(
-            controller: _nameController,
-            autofocus: true,
-            decoration: const InputDecoration(labelText: 'Pack name'),
-            textInputAction: TextInputAction.next,
-            validator: validateGamePackName,
-          ),
-          TextFormField(
-            controller: _seasonController,
-            decoration: const InputDecoration(labelText: 'Season'),
-            keyboardType: TextInputType.number,
-            validator: validateGamePackSeason,
-            onFieldSubmitted: (_) => _submit(),
-          ),
-        ],
+      child: TextFormField(
+        controller: _nameController,
+        autofocus: true,
+        decoration: InputDecoration(
+          labelText: 'Pack name',
+          helperText: 'Created for the ${widget.season} season.',
+        ),
+        textInputAction: TextInputAction.done,
+        validator: validateGamePackName,
+        onFieldSubmitted: (_) => _submit(),
       ),
     ),
   );
