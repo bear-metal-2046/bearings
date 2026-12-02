@@ -13,6 +13,11 @@ hooks:
 workspace:
   - apps/beariscope
   - apps/bearimetric
+  - apps/bearisight
+  - apps/beariscribe
+  - apps/admin_control
+  - apps/bear_parts
+  - apps/bearcheck
   - packages/core
   - packages/gamepack
   - packages/grove
@@ -34,6 +39,11 @@ melos:
   packages:
     - apps/beariscope
     - apps/bearimetric
+    - apps/bearisight
+    - apps/beariscribe
+    - apps/admin_control
+    - apps/bear_parts
+    - apps/bearcheck
     - packages/core
     - packages/gamepack
     - packages/grove
