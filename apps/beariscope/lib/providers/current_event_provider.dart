@@ -18,9 +18,7 @@ final currentCalendarYearProvider = Provider<int>((ref) => DateTime.now().year);
 /// [firstMirroredTbaSeason] (2026) through [currentYear] + 1, newest first.
 List<int> availableSeasons(int currentYear) {
   final last = currentYear + 1;
-  return [
-    for (var year = last; year >= firstMirroredTbaSeason; year--) year,
-  ];
+  return [for (var year = last; year >= firstMirroredTbaSeason; year--) year];
 }
 
 final seasonOverrideProvider = NotifierProvider<SeasonOverrideNotifier, int?>(
@@ -83,8 +81,11 @@ final isSeasonOverriddenProvider = Provider<bool>((ref) {
 String? pickDefaultEventKey(List<EventOption> events, {DateTime? now}) {
   if (events.isEmpty) return null;
   final today = now ?? DateTime.now();
-  final cutoff = DateTime(today.year, today.month, today.day)
-      .subtract(const Duration(days: 3));
+  final cutoff = DateTime(
+    today.year,
+    today.month,
+    today.day,
+  ).subtract(const Duration(days: 3));
   for (final event in events) {
     final start = event.startDate;
     if (start != null && !start.isBefore(cutoff)) {
@@ -158,7 +159,9 @@ final currentEventOptionProvider = Provider<EventOption>((ref) {
       if (event.key == currentKey) return event;
     }
   }
-  final competitionEvent = ref.watch(competitionEventProvider(currentKey)).value;
+  final competitionEvent = ref
+      .watch(competitionEventProvider(currentKey))
+      .value;
   if (competitionEvent != null) {
     return EventOption.fromCompetition(competitionEvent);
   }

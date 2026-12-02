@@ -456,20 +456,20 @@ class _GamePacksPageState extends ConsumerState<GamePacksPage> {
     final binding = bindingState.value;
     final hasData = hasDataState.value ?? true;
 
-    final gamePacks = [
-      for (final pack in library?.value?.items ?? const <GamePack>[])
-        if (_statusFor(pack).season == null ||
-            _statusFor(pack).season == eventSeason ||
-            pack.id == assigned?.id)
-          pack,
-    ]
-      ..sort((a, b) {
-        final aActive = a.id == assigned?.id;
-        final bActive = b.id == assigned?.id;
-        if (aActive != bActive) return aActive ? -1 : 1;
-        final nameCmp = a.name.toLowerCase().compareTo(b.name.toLowerCase());
-        return nameCmp != 0 ? nameCmp : a.id.compareTo(b.id);
-      });
+    final gamePacks =
+        [
+          for (final pack in library?.value?.items ?? const <GamePack>[])
+            if (_statusFor(pack).season == null ||
+                _statusFor(pack).season == eventSeason ||
+                pack.id == assigned?.id)
+              pack,
+        ]..sort((a, b) {
+          final aActive = a.id == assigned?.id;
+          final bActive = b.id == assigned?.id;
+          if (aActive != bActive) return aActive ? -1 : 1;
+          final nameCmp = a.name.toLowerCase().compareTo(b.name.toLowerCase());
+          return nameCmp != 0 ? nameCmp : a.id.compareTo(b.id);
+        });
     final readyPacks = gamePacks.where((pack) {
       final status = _statusFor(pack);
       return status.ready &&

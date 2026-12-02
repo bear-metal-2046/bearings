@@ -21,133 +21,139 @@ void main() {
     expect(availableSeasons(2028), [2029, 2028, 2027, 2026]);
   });
 
-  test('pickDefaultEventKey picks upcoming event or most recent past event', () {
-    final events = [
-      EventOption(
-        key: '2027waahs',
-        firstKey: '2027waahs',
-        name: 'Auburn',
-        shortName: 'Auburn',
-        eventType: EventOption.district,
-        startDate: DateTime(2027, 3, 5),
-      ),
-      EventOption(
-        key: '2027wabon',
-        firstKey: '2027wabon',
-        name: 'Bonney Lake',
-        shortName: 'Bonney Lake',
-        eventType: EventOption.district,
-        startDate: DateTime(2027, 3, 20),
-      ),
-    ];
+  test(
+    'pickDefaultEventKey picks upcoming event or most recent past event',
+    () {
+      final events = [
+        EventOption(
+          key: '2027waahs',
+          firstKey: '2027waahs',
+          name: 'Auburn',
+          shortName: 'Auburn',
+          eventType: EventOption.district,
+          startDate: DateTime(2027, 3, 5),
+        ),
+        EventOption(
+          key: '2027wabon',
+          firstKey: '2027wabon',
+          name: 'Bonney Lake',
+          shortName: 'Bonney Lake',
+          eventType: EventOption.district,
+          startDate: DateTime(2027, 3, 20),
+        ),
+      ];
 
-    expect(
-      pickDefaultEventKey(events, now: DateTime(2027, 2, 1)),
-      '2027waahs',
-    );
-    expect(
-      pickDefaultEventKey(events, now: DateTime(2027, 3, 12)),
-      '2027wabon',
-    );
-    expect(
-      pickDefaultEventKey(events, now: DateTime(2027, 11, 1)),
-      '2027wabon',
-    );
-  });
+      expect(
+        pickDefaultEventKey(events, now: DateTime(2027, 2, 1)),
+        '2027waahs',
+      );
+      expect(
+        pickDefaultEventKey(events, now: DateTime(2027, 3, 12)),
+        '2027wabon',
+      );
+      expect(
+        pickDefaultEventKey(events, now: DateTime(2027, 11, 1)),
+        '2027wabon',
+      );
+    },
+  );
 
-  test('seasonOverrideProvider persists override and rolls over currentEvent', () async {
-    SharedPreferences.setMockInitialValues({
-      'current_event_key': '2026wabon',
-    });
-    final prefs = await SharedPreferences.getInstance();
+  test(
+    'seasonOverrideProvider persists override and rolls over currentEvent',
+    () async {
+      SharedPreferences.setMockInitialValues({
+        'current_event_key': '2026wabon',
+      });
+      final prefs = await SharedPreferences.getInstance();
 
-    final registry = bearingsEntityRegistry();
-    final grove = Grove(
-      registry: registry,
-      transport: MemoryGroveTransport(registry),
-    );
-    const team = CompetitionTeam(
-      id: 'frc2046',
-      number: 2046,
-      location: CompetitionLocation(),
-    );
-    await grove.create(
-      CompetitionEvent(
-        id: '2026wabon',
-        season: 2026,
-        name: 'PNW Bonney Lake 2026',
-        code: 'wabon',
-        startDate: DateTime(2026, 3, 20),
-        location: const CompetitionLocation(),
-      ),
-    );
-    await grove.create(
-      const EventTeam(
-        id: '2026wabon:frc2046',
-        season: 2026,
-        event: EntityRef('2026wabon'),
-        team: EntityRef('frc2046'),
-        profile: team,
-      ),
-    );
-    await grove.create(
-      CompetitionEvent(
-        id: '2027waahs',
-        season: 2027,
-        name: 'PNW Auburn 2027',
-        code: 'waahs',
-        startDate: DateTime(2027, 3, 5),
-        location: const CompetitionLocation(),
-      ),
-    );
-    await grove.create(
-      const EventTeam(
-        id: '2027waahs:frc2046',
-        season: 2027,
-        event: EntityRef('2027waahs'),
-        team: EntityRef('frc2046'),
-        profile: team,
-      ),
-    );
+      final registry = bearingsEntityRegistry();
+      final grove = Grove(
+        registry: registry,
+        transport: MemoryGroveTransport(registry),
+      );
+      const team = CompetitionTeam(
+        id: 'frc2046',
+        number: 2046,
+        location: CompetitionLocation(),
+      );
+      await grove.create(
+        CompetitionEvent(
+          id: '2026wabon',
+          season: 2026,
+          name: 'PNW Bonney Lake 2026',
+          code: 'wabon',
+          startDate: DateTime(2026, 3, 20),
+          location: const CompetitionLocation(),
+        ),
+      );
+      await grove.create(
+        const EventTeam(
+          id: '2026wabon:frc2046',
+          season: 2026,
+          event: EntityRef('2026wabon'),
+          team: EntityRef('frc2046'),
+          profile: team,
+        ),
+      );
+      await grove.create(
+        CompetitionEvent(
+          id: '2027waahs',
+          season: 2027,
+          name: 'PNW Auburn 2027',
+          code: 'waahs',
+          startDate: DateTime(2027, 3, 5),
+          location: const CompetitionLocation(),
+        ),
+      );
+      await grove.create(
+        const EventTeam(
+          id: '2027waahs:frc2046',
+          season: 2027,
+          event: EntityRef('2027waahs'),
+          team: EntityRef('frc2046'),
+          profile: team,
+        ),
+      );
 
-    final container = ProviderContainer(
-      overrides: [
-        sharedPreferencesProvider.overrideWithValue(prefs),
-        bearingsGroveProvider.overrideWithValue(grove),
-        currentCalendarYearProvider.overrideWithValue(2027),
-      ],
-    );
-    addTearDown(container.dispose);
+      final container = ProviderContainer(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          bearingsGroveProvider.overrideWithValue(grove),
+          currentCalendarYearProvider.overrideWithValue(2027),
+        ],
+      );
+      addTearDown(container.dispose);
 
-    // Defaults to calendar year (2027) and is not marked overridden.
-    expect(container.read(currentSeasonProvider), 2027);
-    expect(container.read(isSeasonOverriddenProvider), isFalse);
+      // Defaults to calendar year (2027) and is not marked overridden.
+      expect(container.read(currentSeasonProvider), 2027);
+      expect(container.read(isSeasonOverriddenProvider), isFalse);
 
-    // Wait for Grove query for 2027 team events to resolve.
-    final eventsSub = container.listen(teamEventsProvider, (_, _) {});
-    addTearDown(eventsSub.close);
-    await Future<void>.delayed(const Duration(milliseconds: 50));
+      // Wait for Grove query for 2027 team events to resolve.
+      final eventsSub = container.listen(teamEventsProvider, (_, _) {});
+      addTearDown(eventsSub.close);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
 
-    // Saved 2026wabon rolls over to 2027waahs automatically.
-    expect(container.read(currentEventProvider), '2027waahs');
+      // Saved 2026wabon rolls over to 2027waahs automatically.
+      expect(container.read(currentEventProvider), '2027waahs');
 
-    // Overriding to 2026 marks overridden and restores 2026wabon.
-    await container
-        .read(seasonOverrideProvider.notifier)
-        .setSeasonOverride(2026);
-    expect(container.read(currentSeasonProvider), 2026);
-    expect(container.read(isSeasonOverriddenProvider), isTrue);
-    expect(prefs.getInt('season_override'), 2026);
-    expect(container.read(currentEventProvider), '2026wabon');
+      // Overriding to 2026 marks overridden and restores 2026wabon.
+      await container
+          .read(seasonOverrideProvider.notifier)
+          .setSeasonOverride(2026);
+      expect(container.read(currentSeasonProvider), 2026);
+      expect(container.read(isSeasonOverriddenProvider), isTrue);
+      expect(prefs.getInt('season_override'), 2026);
+      expect(container.read(currentEventProvider), '2026wabon');
 
-    // Resetting back to Auto clears the override.
-    await container
-        .read(seasonOverrideProvider.notifier)
-        .setSeasonOverride(null);
-    expect(container.read(currentSeasonProvider), 2027);
-    expect(container.read(isSeasonOverriddenProvider), isFalse);
-    expect(prefs.getInt('season_override'), isNull);
-  });
+      // Resetting back to Auto clears the override.
+      await container
+          .read(seasonOverrideProvider.notifier)
+          .setSeasonOverride(null);
+      expect(container.read(currentSeasonProvider), 2027);
+      expect(container.read(isSeasonOverriddenProvider), isFalse);
+      expect(prefs.getInt('season_override'), isNull);
+    },
+  );
 
   testWidgets('GamePacksPage only displays GamePacks for the active season', (
     tester,

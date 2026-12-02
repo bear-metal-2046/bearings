@@ -153,7 +153,8 @@ class _PracticeSettingsPageState extends ConsumerState<PracticeSettingsPage> {
                               value: candidate.id,
                               child: Text(
                                 switch (_packSeason(candidate)) {
-                                  final int season when season != activeSeason =>
+                                  final int season
+                                      when season != activeSeason =>
                                     '${candidate.name} ($season)',
                                   _ => candidate.name,
                                 },
