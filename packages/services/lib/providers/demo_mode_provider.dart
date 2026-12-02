@@ -88,10 +88,8 @@ final isDemoModeProvider = Provider<bool>(
 
 /// In-memory [GroveTransport] pre-seeded from a [DemoGroveSnapshot].
 class DemoGroveTransport extends MemoryGroveTransport {
-  DemoGroveTransport({
-    required EntityRegistry registry,
-    required this.snapshot,
-  }) : super(registry) {
+  DemoGroveTransport({required EntityRegistry registry, required this.snapshot})
+    : super(registry) {
     for (final rec in snapshot.records) {
       final clonedData = jsonDecode(jsonEncode(rec.data)) as Json;
       records['${rec.type}/${rec.id}'] = EntityRecord(

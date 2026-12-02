@@ -41,7 +41,7 @@ final class CurrentEventProvider
   }
 }
 
-String _$currentEventHash() => r'fde44ad922fc767075d04b81dddc4c06d2ea01c2';
+String _$currentEventHash() => r'31b5b2ecebab9f87d9d1deb9e365d2fb3f98a49b';
 
 abstract class _$CurrentEvent extends $Notifier<String> {
   String build();

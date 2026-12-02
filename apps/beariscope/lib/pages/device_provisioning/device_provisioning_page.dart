@@ -21,8 +21,7 @@ class DeviceProvisioningPage extends ConsumerWidget {
         body: BearingsStatusView(
           icon: LucideIcons.flaskConical,
           title: 'Unavailable in demo mode',
-          subtitle:
-              'Sign in with a team account to generate Bearimetric device provisioning codes.',
+          subtitle: 'Sign in with a team account to generate Bearimetric device provisioning codes.',
         ),
       );
     }
