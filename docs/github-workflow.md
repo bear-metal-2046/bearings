@@ -2,7 +2,7 @@
 
 ## Issues
 
-Use a short, sentence-case title for one piece of work. Describe the change for a Feature or the problem for a Bug. Put the issue type, app labels, priority, and issue number in GitHub’s fields, not in the title. Never prefix titles with `Feature:`, `Bug:`, `[Feature]`, or `[Bug]`.
+Use a short, plain-language, sentence-case title for one piece of work. Aim for 80 characters or fewer. Describe the change for a Feature or the problem for a Bug. Use the team’s existing product names when they clarify the title. Don’t add an app-name prefix, priority, or issue number to the title; put metadata in GitHub’s fields. Never prefix titles with `Feature:`, `Bug:`, `[Feature]`, or `[Bug]`.
 
 - `Add demo mode`
 - `Beariscope fails to launch on macOS`
@@ -22,7 +22,7 @@ Use High, Medium, or Low. Rate each independently: an urgent fix can be easy, an
 | Medium | A meaningful problem or improvement that isn’t currently critical. | Several related changes or some investigation and coordination. |
 | Low | Polish, small improvements, or ideas that can comfortably wait. | A straightforward, limited change. |
 
-For an actionable issue, suggest both ratings. Rate each sub-issue on its own scope. For a parent that only organizes work, leave both blank. Don’t invent deadlines, estimates, milestones, assignees, or project status while drafting an issue.
+For an actionable issue, suggest both ratings. Use Medium if there’s no strong signal for High or Low. Preserve any priority or effort explicitly given by the requester. Rate priority by impact, not how strongly the note is worded. Rate each sub-issue on its own scope. For a parent that only organizes work, leave both blank. Don’t invent deadlines, estimates, milestones, assignees, or project status while drafting an issue.
 
 ### Scope and sub-issues
 
@@ -30,9 +30,9 @@ Combine duplicates. Split work only when the pieces are useful and can be implem
 
 ### Body
 
-For a Feature, explain the outcome and why it matters. For a Bug, say what happens, what should happen, and how to reproduce it if known. One sentence is enough for a small issue; omit the body if it adds nothing. Include acceptance criteria only when the expected outcome isn’t clear from the title and body.
+For a Feature, explain the outcome and why it matters. For a Bug, say what happens, what should happen, and how to reproduce it if known. One sentence is enough for a small issue; omit the body if it adds nothing. Include acceptance criteria only when the expected outcome isn’t clear from the title and body. Include implementation notes only when the requester supplied them. Don’t add an empty section, placeholder, or a summary that simply repeats the title.
 
-Don’t guess product or implementation decisions. If a decision changes the work and still needs an answer, add a short **Open question**. Keep unrelated event logistics, scout training, and hardware out of the Bearings software tracker.
+Don’t guess product or implementation decisions. If a decision changes the work and still needs an answer, add a short **Open question** rather than delaying the draft for clarification. Keep unrelated event logistics, scout training, and hardware out of the Bearings software tracker.
 
 ## Branch naming
 
