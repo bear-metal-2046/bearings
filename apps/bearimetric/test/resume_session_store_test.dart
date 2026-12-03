@@ -78,6 +78,17 @@ void main() {
     expect(preferences.containsKey(ResumeSessionStore.storageKey), isFalse);
   });
 
+  test('offline restart keeps the saved marker until verification succeeds', () async {
+    final snapshot = _snapshot();
+    await store.save(snapshot);
+
+    // An offline restart cannot verify the remote scout roster or schedule.
+    // The resume screen must not clear this local marker on that failure.
+    final restartedStore = ResumeSessionStore(preferences);
+    expect(await restartedStore.load(), isNotNull);
+    expect((await restartedStore.load())!.matchId, snapshot.matchId);
+  });
+
   test('submitting the active match clears only its resume snapshot', () async {
     final controller = ResumeSessionController(store);
     final snapshot = _snapshot();

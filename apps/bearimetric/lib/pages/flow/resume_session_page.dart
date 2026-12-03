@@ -114,8 +114,11 @@ class _ResumeSessionPageState extends ConsumerState<ResumeSessionPage> {
         await store.clear();
         if (mounted) context.go('/config');
       }
-    } on Object catch (error) {
-      await _showUnavailable('The saved session could not be verified. $error');
+    } on Object {
+      // A failed lookup does not prove that the saved scout or match is gone.
+      // In particular, a tablet may restart before its Grove data reconnects.
+      // Keep the marker so it can be verified and resumed after reconnecting.
+      await _showTemporaryFailure();
     }
   }
 
@@ -136,6 +139,28 @@ class _ResumeSessionPageState extends ConsumerState<ResumeSessionPage> {
       ),
     );
     await ref.read(resumeSessionStoreProvider).clear();
+    if (mounted) context.go('/config');
+  }
+
+  Future<void> _showTemporaryFailure() async {
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        title: const Text('Can’t verify scouting session yet'),
+        content: const Text(
+          'The saved session was kept. Connect to the internet and reopen '
+          'Bearimetric to resume it.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Continue'),
+          ),
+        ],
+      ),
+    );
     if (mounted) context.go('/config');
   }
 
