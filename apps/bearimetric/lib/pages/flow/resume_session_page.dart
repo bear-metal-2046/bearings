@@ -1,10 +1,8 @@
-import 'package:core/core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:bearimetric/data/resume_session_store.dart';
 import 'package:bearimetric/providers/scouting_providers.dart';
-import 'package:grove/grove.dart';
 import 'package:services/providers/grove_provider.dart';
 
 class ResumeSessionPage extends ConsumerStatefulWidget {
@@ -47,9 +45,9 @@ class _ResumeSessionPageState extends ConsumerState<ResumeSessionPage> {
 
     try {
       final grove = ref.read(bearingsGroveProvider);
-      final scouts = (await scoutRosterQuery(grove).result())
-          .requireAvailable()
-          .items;
+      final scouts = (await scoutRosterQuery(
+        grove,
+      ).result()).requireAvailable().items;
       final scoutIsAvailable =
           snapshot.scout.uuid == 'guest' ||
           scouts.any((scout) => scout.uuid == snapshot.scout.uuid);
@@ -64,7 +62,9 @@ class _ResumeSessionPageState extends ConsumerState<ResumeSessionPage> {
         matchesProvider(snapshot.event.key).future,
       );
       if (!mounted) return;
-      final match = matches.where((match) => match.id == snapshot.matchId).firstOrNull;
+      final match = matches
+          .where((match) => match.id == snapshot.matchId)
+          .firstOrNull;
       if (match == null) {
         await _showUnavailable(
           'That match is no longer available in the event schedule.',

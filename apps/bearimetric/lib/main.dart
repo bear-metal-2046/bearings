@@ -163,7 +163,9 @@ final routerProvider = Provider<GoRouter>((ref) {
 
       // if on provision/splash and authed then go to config
       if (auth == AuthStatus.authenticated) {
-        if (location == '/' || location == '/provision' || location == '/splash') {
+        if (location == '/' ||
+            location == '/provision' ||
+            location == '/splash') {
           return '/resume-check';
         }
       }
@@ -192,7 +194,8 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.inactive || state == AppLifecycleState.paused) {
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused) {
       unawaited(ref.read(resumeSessionControllerProvider).saveNow());
     }
   }

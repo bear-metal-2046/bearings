@@ -176,7 +176,7 @@ final class ScoutingSessionNotifierProvider
 }
 
 String _$scoutingSessionNotifierHash() =>
-    r'7d183b2e4dcdafda3203ecf0013f33267bcbf138';
+    r'eb722420de28ae81511af2e6b345cf48948b08a2';
 
 abstract class _$ScoutingSessionNotifier extends $Notifier<ScoutingSession> {
   ScoutingSession build();

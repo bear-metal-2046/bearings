@@ -209,9 +209,9 @@ class _GamePackScoutPageState extends ConsumerState<GamePackScoutPage> {
 
   @override
   Widget build(BuildContext context) {
-    ref.read(resumeSessionControllerProvider).capture(
-      ref.read(scoutingSessionProvider),
-    );
+    ref
+        .read(resumeSessionControllerProvider)
+        .capture(ref.read(scoutingSessionProvider));
     final practice = widget.event == practiceEventKey;
     final source = practice
         ? ref.watch(practiceScheduleProvider)

@@ -5,7 +5,6 @@ import 'package:core/core.dart'
 import 'package:grove/grove.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart' show Provider;
 import 'package:services/providers/gamepack_provider.dart';
-import 'package:bearimetric/data/local_data.dart';
 import 'package:bearimetric/models/scouting_session.dart';
 import 'package:bearimetric/models/resume_scouting_session.dart';
 import 'package:bearimetric/providers/local_preferences_provider.dart';
@@ -121,7 +120,9 @@ class ScoutingSessionNotifier extends _$ScoutingSessionNotifier {
     } else {
       state = state.copyWith(event: event);
     }
-    ref.read(sharedPreferencesProvider).setString(_eventKey, jsonEncode(event.toJson()));
+    ref
+        .read(sharedPreferencesProvider)
+        .setString(_eventKey, jsonEncode(event.toJson()));
   }
 
   void setPosition(ScoutPosition position) {
