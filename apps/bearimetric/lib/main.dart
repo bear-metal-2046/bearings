@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bearimetric/providers/scouting_providers.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,10 +12,12 @@ import 'package:bearimetric/pages/flow/config_page.dart';
 import 'package:bearimetric/pages/flow/match_select_page.dart';
 import 'package:bearimetric/pages/flow/scout_page.dart';
 import 'package:bearimetric/pages/flow/gamepack_scout_page.dart';
+import 'package:bearimetric/pages/flow/resume_session_page.dart';
 import 'package:bearimetric/pages/flow/settings_page.dart';
 import 'package:bearimetric/pages/provisioning_page.dart';
 import 'package:bearimetric/pages/splash_screen.dart';
 import 'package:bearimetric/providers/app_provider.dart';
+import 'package:bearimetric/providers/resume_session_controller.dart';
 import 'package:bearimetric/services/device_auth_service.dart';
 import 'package:services/providers/auth_provider.dart';
 import 'package:services/providers/connectivity_provider.dart';
@@ -68,6 +72,11 @@ final routerProvider = Provider<GoRouter>((ref) {
     initialLocation: '/splash',
     refreshListenable: authStatus,
     routes: [
+      GoRoute(path: '/', builder: (context, state) => const SplashScreen()),
+      GoRoute(
+        path: '/resume-check',
+        builder: (context, state) => const ResumeSessionPage(),
+      ),
       GoRoute(
         path: '/splash',
         builder: (context, state) => const SplashScreen(),
@@ -122,6 +131,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             );
           }
           final session = ref.read(scoutingSessionProvider);
+          ref.read(resumeSessionControllerProvider).capture(session);
           return GamePackScoutPage(
             event: session.event!.key,
             position: session.position!,
@@ -154,8 +164,10 @@ final routerProvider = Provider<GoRouter>((ref) {
 
       // if on provision/splash and authed then go to config
       if (auth == AuthStatus.authenticated) {
-        if (location == '/provision' || location == '/splash') {
-          return '/config';
+        if (location == '/' ||
+            location == '/provision' ||
+            location == '/splash') {
+          return '/resume-check';
         }
       }
 
@@ -167,11 +179,36 @@ final routerProvider = Provider<GoRouter>((ref) {
   return router;
 });
 
-class MyApp extends ConsumerWidget {
+class MyApp extends ConsumerStatefulWidget {
   const MyApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<MyApp> createState() => _MyAppState();
+}
+
+class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused) {
+      unawaited(ref.read(resumeSessionControllerProvider).saveNow());
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     ref.watch(honeycombSessionProvider);
     if (ref.watch(authStatusProvider) == AuthStatus.authenticated) {
       ref.watch(scoutingStoreProvider);
