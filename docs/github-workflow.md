@@ -2,16 +2,37 @@
 
 ## Issues
 
-Use a short title that says what to add or what’s broken. Use the GitHub type, app labels, and Apps Tracker fields for metadata instead of putting it in the title.
-
-Examples of issue titles:
+Use a short, sentence-case title for one piece of work. Describe the change for a Feature or the problem for a Bug. Put the issue type, app labels, priority, and issue number in GitHub’s fields, not in the title. Never prefix titles with `Feature:`, `Bug:`, `[Feature]`, or `[Bug]`.
 
 - `Add demo mode`
 - `Beariscope fails to launch on macOS`
 
-Never prefix an issue title with `Feature:`, `Bug:`, `[Feature]`, or `[Bug]`. Set the issue type separately in GitHub.
+### Type
 
-For a feature, explain what should change and why. For a bug, describe what happens, what should happen, and how to reproduce it if known. Keep the body short when the title already explains the work. Use Bug or Feature for type; rate Priority and Effort separately when applicable.
+- **Bug:** Existing behavior is broken, unreliable, or incorrect.
+- **Feature:** New functionality or an improvement. If the expected behavior is unclear, don’t assume it was a bug.
+
+### Priority and effort
+
+Use High, Medium, or Low. Rate each independently: an urgent fix can be easy, and polish can be hard.
+
+| Rating | Priority: how much it matters | Effort: how much work it takes |
+| --- | --- | --- |
+| High | Core competition work is blocked, data is wrong or at risk, or a major workflow is unreliable. | Substantial investigation, broad architecture work, multiple integrations, or major uncertainty. |
+| Medium | A meaningful problem or improvement that isn’t currently critical. | Several related changes or some investigation and coordination. |
+| Low | Polish, small improvements, or ideas that can comfortably wait. | A straightforward, limited change. |
+
+For an actionable issue, suggest both ratings. Rate each sub-issue on its own scope. For a parent that only organizes work, leave both blank. Don’t invent deadlines, estimates, milestones, assignees, or project status while drafting an issue.
+
+### Scope and sub-issues
+
+Combine duplicates. Split work only when the pieces are useful and can be implemented and reviewed independently. Use a parent Feature when multiple Features or Bugs contribute to one larger outcome, such as a picklist redesign with separate issues for crossing out and locking teams. Don’t create a parent just because issues touch the same screen.
+
+### Body
+
+For a Feature, explain the outcome and why it matters. For a Bug, say what happens, what should happen, and how to reproduce it if known. One sentence is enough for a small issue; omit the body if it adds nothing. Include acceptance criteria only when the expected outcome isn’t clear from the title and body.
+
+Don’t guess product or implementation decisions. If a decision changes the work and still needs an answer, add a short **Open question**. Keep unrelated event logistics, scout training, and hardware out of the Bearings software tracker.
 
 ## Branch naming
 
