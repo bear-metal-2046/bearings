@@ -9,16 +9,3 @@ This branch contains the Flutter app scaffold only. There’s no parts database,
 ## What’s planned
 
 Keep a design separate from its manufacturing jobs, and pin each job to the exact approved Perforce revision. Planned ways to use the app include mobile, web, and a shared shop display.
-
-## Run the scaffold
-
-From the Bearings repo root, with the project's Flutter SDK installed:
-
-```sh
-flutter pub get
-cd apps/bear_parts
-flutter devices
-flutter run -d <device-id>
-```
-
-Replace `<device-id>` with a device listed by Flutter for one of this scaffold’s configured platforms. Running it opens the placeholder app, not the planned features above.
