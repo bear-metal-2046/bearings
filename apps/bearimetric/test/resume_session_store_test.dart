@@ -128,7 +128,7 @@ ResumeScoutingSession _snapshot() {
       year: 2026,
     ),
     position: ScoutPosition.blue1,
-    scout: const Scout(name: 'Test Scout', uuid: 'scout-uuid'),
+    scout: Scout(name: 'Test Scout', uuid: 'scout-uuid'),
     matchId: 'test-event_qm3',
     lastActiveAt: DateTime.utc(2026, 11, 6, 18),
   );

@@ -58,9 +58,10 @@ class _ResumeSessionPageState extends ConsumerState<ResumeSessionPage> {
         return;
       }
 
-      final matches = await ref.read(
-        matchesProvider(snapshot.event.key).future,
-      );
+      final matches = ref.read(matchesProvider(snapshot.event.key)).value;
+      if (matches == null) {
+        throw StateError('The event schedule is still loading.');
+      }
       if (!mounted) return;
       final match = matches
           .where((match) => match.id == snapshot.matchId)
