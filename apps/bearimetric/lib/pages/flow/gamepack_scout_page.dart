@@ -5,7 +5,6 @@ import 'package:bearimetric/data/scouting_store.dart';
 import 'package:bearimetric/models/scouting_session.dart' show practiceEventKey;
 import 'package:bearimetric/providers/app_provider.dart';
 import 'package:bearimetric/providers/scouting_providers.dart';
-import 'package:bearimetric/providers/resume_session_controller.dart';
 import 'package:core/core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:grove/grove.dart';
@@ -209,9 +208,6 @@ class _GamePackScoutPageState extends ConsumerState<GamePackScoutPage> {
 
   @override
   Widget build(BuildContext context) {
-    ref
-        .read(resumeSessionControllerProvider)
-        .capture(ref.read(scoutingSessionProvider));
     final practice = widget.event == practiceEventKey;
     final source = practice
         ? ref.watch(practiceScheduleProvider)
@@ -613,7 +609,6 @@ class _GamePackReportFormState extends ConsumerState<_GamePackReportForm> {
       _answers = answers;
       _error = null;
     });
-    ref.read(resumeSessionControllerProvider).touch();
     _writes = _store
         .save(
           _draftKey,
@@ -685,13 +680,6 @@ class _GamePackReportFormState extends ConsumerState<_GamePackReportForm> {
         ready: answers,
         forceRetry: explicit,
       );
-      await ref
-          .read(resumeSessionControllerProvider)
-          .clearSubmittedMatch(
-            eventKey: widget.match.event.id,
-            matchId: widget.match.id,
-            positionIndex: widget.position.posIndex,
-          );
       final saved = await _store.read(_draftKey);
       _draftWriteFailed = false;
       if (mounted) {

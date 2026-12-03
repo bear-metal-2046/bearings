@@ -131,6 +131,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             );
           }
           final session = ref.read(scoutingSessionProvider);
+          ref.read(resumeSessionControllerProvider).capture(session);
           return GamePackScoutPage(
             event: session.event!.key,
             position: session.position!,
