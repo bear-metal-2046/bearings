@@ -4,8 +4,12 @@
 
 Use a short title that says what to add or what’s broken. Use the GitHub type, app labels, and Apps Tracker fields for metadata instead of putting it in the title.
 
-- Feature: `Add demo mode`
-- Bug: `Beariscope fails to launch on macOS`
+Examples of issue titles:
+
+- `Add demo mode`
+- `Beariscope fails to launch on macOS`
+
+Never prefix an issue title with `Feature:`, `Bug:`, `[Feature]`, or `[Bug]`. Set the issue type separately in GitHub.
 
 For a feature, explain what should change and why. For a bug, describe what happens, what should happen, and how to reproduce it if known. Keep the body short when the title already explains the work. Use Bug or Feature for type; rate Priority and Effort separately when applicable.
 
