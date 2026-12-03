@@ -2,6 +2,7 @@ import 'package:beariscope/providers/app_boot_provider.dart';
 import 'package:beariscope/providers/post_sign_in_flow_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:services/providers/auth_provider.dart';
+import 'package:services/providers/demo_mode_provider.dart';
 
 /// Top-level navigation phase of the app.
 ///
@@ -27,16 +28,19 @@ enum AppPhase {
 /// state providers.
 final appPhaseProvider = Provider<AppPhase>((ref) {
   final bootReady = ref.watch(appBootProvider).isReady;
+  final isDemo = ref.watch(isDemoModeProvider);
   final authStatus = ref.watch(authStatusProvider);
   final pendingOnboarding = ref.watch(postSignInFlowPendingProvider);
 
-  return switch ((bootReady, authStatus, pendingOnboarding)) {
-    (false, _, _) => AppPhase.splashing,
-    (true, AuthStatus.unauthenticated || AuthStatus.authenticating, _) =>
+  if (!bootReady) return AppPhase.splashing;
+  if (isDemo) return AppPhase.ready;
+
+  return switch ((authStatus, pendingOnboarding)) {
+    (AuthStatus.unauthenticated || AuthStatus.authenticating, _) =>
       AppPhase.loginRequired,
     // Authenticated with pending onboarding
-    (true, AuthStatus.authenticated, true) => AppPhase.onboarding,
+    (AuthStatus.authenticated, true) => AppPhase.onboarding,
     // Authenticated, no onboarding needed
-    (true, AuthStatus.authenticated, false) => AppPhase.ready,
+    (AuthStatus.authenticated, false) => AppPhase.ready,
   };
 });

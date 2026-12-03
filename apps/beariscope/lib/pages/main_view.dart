@@ -18,6 +18,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:motor/motor.dart';
 import 'package:services/providers/auth_provider.dart';
 import 'package:services/providers/competition_provider.dart';
+import 'package:services/providers/demo_mode_provider.dart';
 import 'package:grove/grove.dart';
 import 'package:services/providers/permissions_provider.dart';
 import 'package:services/providers/user_profile_provider.dart';
@@ -722,10 +723,14 @@ class _MainViewState extends ConsumerState<MainView> {
           const Divider(height: 16),
 
           BearingsMenuItem(
-            closeOnActivate: false,
+            closeOnActivate: ref.watch(isDemoModeProvider),
             destructive: true,
             leadingIcon: const Icon(LucideIcons.logOut, size: 20),
             onPressed: () async {
+              if (ref.read(isDemoModeProvider)) {
+                ref.read(demoModeProvider.notifier).exit();
+                return;
+              }
               final confirmed =
                   await BearingsAlertDialog.show<bool>(
                     context: context,
@@ -747,7 +752,9 @@ class _MainViewState extends ConsumerState<MainView> {
                 await auth.logout(federated: true);
               }
             },
-            child: const Text('Sign Out'),
+            child: Text(
+              ref.watch(isDemoModeProvider) ? 'Exit Demo Mode' : 'Sign Out',
+            ),
           ),
         ],
       ),

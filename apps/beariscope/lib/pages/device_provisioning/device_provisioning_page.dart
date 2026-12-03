@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:services/providers/demo_mode_provider.dart';
 import 'package:services/providers/device_credentials_provider.dart';
 import 'package:ui/widgets/bearings_spinner.dart';
 import 'package:ui/widgets/text_divider.dart';
@@ -14,6 +15,17 @@ class DeviceProvisioningPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (ref.watch(isDemoModeProvider)) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Provision Device')),
+        body: BearingsStatusView(
+          icon: LucideIcons.flaskConical,
+          title: 'Unavailable in demo mode',
+          subtitle: 'Sign in with a team account to generate Bearimetric device provisioning codes.',
+        ),
+      );
+    }
+
     final credentialsAsync = ref.watch(deviceCredentialsProvider);
 
     return Scaffold(

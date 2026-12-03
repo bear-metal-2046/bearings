@@ -78,6 +78,7 @@ flutter:
   uses-material-design: true
   assets:
     - path: assets/
+    - path: assets/demo/
     - path: assets/icon/ios_previews/
       platforms: [ ios ]
   fonts:

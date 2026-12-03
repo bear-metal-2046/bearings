@@ -1,3 +1,4 @@
+import 'package:beariscope/providers/demo_sandbox_provider.dart';
 import 'package:beariscope/providers/post_sign_in_flow_provider.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,37 +8,64 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:services/providers/auth_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-class WelcomePage extends ConsumerWidget {
+class WelcomePage extends ConsumerStatefulWidget {
   const WelcomePage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<WelcomePage> createState() => _WelcomePageState();
+}
+
+class _WelcomePageState extends ConsumerState<WelcomePage> {
+  bool _loadingDemo = false;
+
+  Future<void> _signIn() async {
+    final pending = ref.read(postSignInFlowPendingProvider.notifier);
+    pending.setPending();
+    try {
+      final auth = await ref.read(authProvider.future);
+      final signedIn = await auth.login([
+        'openid',
+        'profile',
+        'email',
+        'offline_access',
+        'ORLhqJbHiTfgdF3Q8hqIbmdwT1wTkkP7',
+      ]);
+      if (!signedIn && mounted) pending.clearPending();
+    } catch (e) {
+      if (!mounted) return;
+      pending.clearPending();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Sign in failed: $e'),
+          duration: const Duration(seconds: 8),
+        ),
+      );
+    }
+  }
+
+  Future<void> _tryDemo() async {
+    if (_loadingDemo) return;
+    setState(() => _loadingDemo = true);
+    try {
+      await enterDemoSandbox(ref);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Could not start demo: $e'),
+          duration: const Duration(seconds: 8),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _loadingDemo = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final signingIn =
         ref.watch(authStatusProvider) == AuthStatus.authenticating;
-    Future<void> signIn() async {
-      final pending = ref.read(postSignInFlowPendingProvider.notifier);
-      pending.setPending();
-      try {
-        final auth = await ref.read(authProvider.future);
-        final signedIn = await auth.login([
-          'openid',
-          'profile',
-          'email',
-          'offline_access',
-          'ORLhqJbHiTfgdF3Q8hqIbmdwT1wTkkP7',
-        ]);
-        if (!signedIn && context.mounted) pending.clearPending();
-      } catch (e) {
-        if (!context.mounted) return;
-        pending.clearPending();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Sign in failed: $e'),
-            duration: const Duration(seconds: 8),
-          ),
-        );
-      }
-    }
+    final busy = signingIn || _loadingDemo;
 
     return Scaffold(
       body: Stack(
@@ -64,15 +92,17 @@ class WelcomePage extends ConsumerWidget {
                     spacing: 8,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      // FilledButton.icon(
-                      //   onPressed: () => context.push('/welcome/sign_up'),
-                      //   icon: Icon(LucideIcons.userPlus),
-                      //   label: const Text('Sign Up'),
-                      // ),
                       FilledButton.icon(
-                        onPressed: signingIn ? null : signIn,
+                        onPressed: busy ? null : _signIn,
                         icon: const Icon(LucideIcons.userKey),
                         label: Text(signingIn ? 'Signing in…' : 'Log In'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: busy ? null : _tryDemo,
+                        icon: const Icon(LucideIcons.flaskConical),
+                        label: Text(
+                          _loadingDemo ? 'Loading demo…' : 'Try Demo',
+                        ),
                       ),
                       TextButton(
                         onPressed: () async {

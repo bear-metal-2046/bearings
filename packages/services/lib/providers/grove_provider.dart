@@ -11,6 +11,7 @@ import 'package:hive_ce/hive.dart';
 import 'package:riverpod/riverpod.dart';
 import 'package:services/providers/auth_provider.dart';
 import 'package:services/providers/connectivity_provider.dart';
+import 'package:services/providers/demo_mode_provider.dart';
 
 const _boxName = 'grove_v2';
 const _previousBoxName = 'grove_v1';
@@ -31,6 +32,8 @@ Future<void> initializeGroveStorage({bool persistOnWeb = false}) async {
 }
 
 final groveSubjectProvider = FutureProvider<String?>((ref) async {
+  final demo = ref.watch(demoModeProvider);
+  if (demo.active && demo.snapshot != null) return demo.snapshot!.demoSubject;
   if (ref.watch(authStatusProvider) != AuthStatus.authenticated) return null;
   return (await ref.watch(authProvider.future)).user?.subject;
 });
@@ -51,6 +54,21 @@ final groveAccessTokenProvider = Provider<GroveAccessToken>((ref) {
 final persistGroveOnWebProvider = Provider<bool>((ref) => false);
 
 final bearingsGroveProvider = Provider<Grove>((ref) {
+  final demo = ref.watch(demoModeProvider);
+  if (demo.active && demo.snapshot != null) {
+    final registry = bearingsEntityRegistry();
+    final grove = Grove(
+      registry: registry,
+      cache: MemoryGroveCache(),
+      transport: DemoGroveTransport(
+        registry: registry,
+        snapshot: demo.snapshot!,
+      ),
+    );
+    ref.onDispose(() => unawaited(grove.close()));
+    return grove;
+  }
+
   final endpoint = ref.watch(honeycombEndpointPreferenceProvider).baseUrl;
   final status = ref.watch(authStatusProvider);
   final subject = ref.watch(groveSubjectProvider.future);
@@ -90,6 +108,12 @@ final bearingsGroveProvider = Provider<Grove>((ref) {
 
 /// Honeycomb operations that call an upstream service or use server secrets.
 final honeycombActionsProvider = Provider<WebSocketGroveTransport>((ref) {
+  if (ref.watch(isDemoModeProvider)) {
+    throw const GroveException(
+      'unavailable',
+      'This action is not available in demo mode.',
+    );
+  }
   final transport = ref.watch(bearingsGroveProvider).transport;
   if (transport is! WebSocketGroveTransport) {
     throw const GroveException('unavailable', 'Server actions are unavailable');
@@ -152,6 +176,9 @@ final honeycombSessionProvider = Provider<void>((ref) {
 /// Reports readiness of the selected Honeycomb session.
 final honeycombConnectionProvider =
     StreamProvider.autoDispose<GroveConnectionState>((ref) {
+      if (ref.watch(isDemoModeProvider)) {
+        return Stream.value(GroveConnectionState.connected);
+      }
       if (ref.watch(authStatusProvider) != AuthStatus.authenticated) {
         return Stream.value(GroveConnectionState.signInRequired);
       }
