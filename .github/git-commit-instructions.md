@@ -5,6 +5,9 @@ Use conventional commits with one of these scopes:
 - `beariscope`
 - `bearimetric`
 - `core`
+- `gamepack`
+- `grove`
+- `grove_generator`
 - `services`
 - `ui`
 - `honeycomb`

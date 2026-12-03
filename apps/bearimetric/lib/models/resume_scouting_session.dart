@@ -1,52 +1,39 @@
 import 'package:bearimetric/models/scouting_session.dart';
 
+/// The in-progress GamePack match that can be restored after an app restart.
 class ResumeScoutingSession {
   const ResumeScoutingSession({
     required this.event,
     required this.position,
     required this.scout,
-    required this.matchNumber,
-    required this.phasePath,
+    required this.matchId,
     required this.lastActiveAt,
   });
 
-  static const currentVersion = 1;
-  static const supportedPhasePaths = {
-    '/match/auto',
-    '/match/tele',
-    '/match/end',
-  };
+  static const currentVersion = 2;
 
-  final ScoutingEvent event;
+  final ScoutingEventSelection event;
   final ScoutPosition position;
   final Scout scout;
-  final int matchNumber;
-  final String phasePath;
+  final String matchId;
   final DateTime lastActiveAt;
 
   factory ResumeScoutingSession.fromSession({
     required ScoutingSession session,
-    required String phasePath,
     required DateTime lastActiveAt,
   }) {
     final event = session.event;
     final position = session.position;
     final scout = session.scout;
-    final matchNumber = session.matchNumber;
-    if (event == null ||
-        position == null ||
-        scout == null ||
-        matchNumber == null ||
-        !supportedPhasePaths.contains(phasePath)) {
+    final matchId = session.matchId;
+    if (event == null || position == null || scout == null || matchId == null) {
       throw StateError('Cannot save an incomplete scouting session.');
     }
-
     return ResumeScoutingSession(
       event: event,
       position: position,
       scout: scout,
-      matchNumber: matchNumber,
-      phasePath: phasePath,
+      matchId: matchId,
       lastActiveAt: lastActiveAt.toUtc(),
     );
   }
@@ -59,39 +46,30 @@ class ResumeScoutingSession {
     if (json['version'] != currentVersion) {
       throw const FormatException('Unsupported resume session version.');
     }
-
-    final eventJson = _stringKeyedMap(json['event']);
-    final scoutJson = _stringKeyedMap(json['scout']);
-    final event = ScoutingEvent.fromJson(eventJson);
-    final scout = Scout.fromJson(scoutJson);
+    final event = ScoutingEventSelection.fromJson(_map(json['event']));
+    final scout = Scout.fromJson(_map(json['scout']));
     final positionName = json['position']?.toString();
     final position = ScoutPosition.values.cast<ScoutPosition?>().firstWhere(
       (candidate) => candidate?.name == positionName,
       orElse: () => null,
     );
-    final matchNumber = _parseInt(json['matchNumber']);
-    final phasePath = json['phasePath']?.toString();
+    final matchId = json['matchId']?.toString();
     final lastActiveAt = DateTime.tryParse(
       json['lastActiveAt']?.toString() ?? '',
     );
-
     if (event.key.isEmpty ||
         scout.uuid.isEmpty ||
         position == null ||
-        matchNumber == null ||
-        matchNumber < 1 ||
-        phasePath == null ||
-        !supportedPhasePaths.contains(phasePath) ||
+        matchId == null ||
+        matchId.isEmpty ||
         lastActiveAt == null) {
       throw const FormatException('Resume session is missing required data.');
     }
-
     return ResumeScoutingSession(
       event: event,
       position: position,
       scout: scout,
-      matchNumber: matchNumber,
-      phasePath: phasePath,
+      matchId: matchId,
       lastActiveAt: lastActiveAt.toUtc(),
     );
   }
@@ -101,32 +79,23 @@ class ResumeScoutingSession {
     'event': event.toJson(),
     'position': position.name,
     'scout': scout.toJson(),
-    'matchNumber': matchNumber,
-    'phasePath': phasePath,
+    'matchId': matchId,
     'lastActiveAt': lastActiveAt.toUtc().toIso8601String(),
   };
 
-  ResumeScoutingSession copyWith({DateTime? lastActiveAt}) {
-    return ResumeScoutingSession(
-      event: event,
-      position: position,
-      scout: scout,
-      matchNumber: matchNumber,
-      phasePath: phasePath,
-      lastActiveAt: (lastActiveAt ?? this.lastActiveAt).toUtc(),
-    );
-  }
+  ResumeScoutingSession copyWith({DateTime? lastActiveAt}) =>
+      ResumeScoutingSession(
+        event: event,
+        position: position,
+        scout: scout,
+        matchId: matchId,
+        lastActiveAt: (lastActiveAt ?? this.lastActiveAt).toUtc(),
+      );
 }
 
-Map<String, dynamic> _stringKeyedMap(Object? value) {
+Map<String, dynamic> _map(Object? value) {
   if (value is! Map) {
     throw const FormatException('Resume session field must be an object.');
   }
   return value.map((key, value) => MapEntry(key.toString(), value));
-}
-
-int? _parseInt(Object? value) {
-  if (value is int) return value;
-  if (value is num) return value.toInt();
-  return int.tryParse(value?.toString() ?? '');
 }

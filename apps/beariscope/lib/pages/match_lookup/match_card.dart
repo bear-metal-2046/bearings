@@ -1,8 +1,9 @@
+import 'package:core/core.dart' show CompetitionMatch, CompetitionAlliance;
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 
 class MatchCard extends StatelessWidget {
-  final Map<String, dynamic> match;
+  final CompetitionMatch match;
   final List<String> highlightTeams;
 
   const MatchCard({
@@ -14,16 +15,15 @@ class MatchCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final String mKey = match['key']?.toString() ?? '';
-    final alliances = match['alliances'] ?? {};
-    final red = alliances['red'] ?? {};
-    final blue = alliances['blue'] ?? {};
-    final redScore = red['score'] ?? 0;
-    final blueScore = blue['score'] ?? 0;
+    final mKey = match.id;
+    final rawRed = match.red?.score;
+    final rawBlue = match.blue?.score;
+    final hasScores =
+        rawRed != null && rawBlue != null && rawRed >= 0 && rawBlue >= 0;
 
-    final matchNum = match['match_number'] ?? '';
-    final setNum = match['set_number'] ?? '';
-    final compLevel = match['comp_level'] ?? 'qm';
+    final matchNum = match.matchNumber;
+    final setNum = match.setNumber;
+    final compLevel = match.level;
 
     final type = switch (compLevel) {
       'qm' => 'Qualification Match $matchNum',
@@ -32,12 +32,11 @@ class MatchCard extends StatelessWidget {
       _ => compLevel.toUpperCase(),
     };
 
-    List<String> parseTeams(dynamic keys) => (keys as List? ?? [])
-        .map((e) => e.toString().replaceFirst('frc', ''))
-        .toList();
-
-    final redTeams = parseTeams(red['team_keys']);
-    final blueTeams = parseTeams(blue['team_keys']);
+    List<String> teamNumbers(CompetitionAlliance? alliance) => [
+      for (final team in alliance?.teams ?? []) team.id.replaceFirst('frc', ''),
+    ];
+    final redTeams = teamNumbers(match.red);
+    final blueTeams = teamNumbers(match.blue);
 
     return Align(
       alignment: Alignment.topCenter,
@@ -95,31 +94,44 @@ class MatchCard extends StatelessWidget {
                           color: theme.colorScheme.onSurface,
                         ),
                       ),
-                      RichText(
-                        text: TextSpan(
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: theme.colorScheme.onSurface,
-                          ),
-                          children: [
-                            TextSpan(
-                              text: '$redScore',
-                              style: TextStyle(color: Colors.red.shade700),
-                            ),
-                            TextSpan(
-                              text: ' – ',
+                      hasScores
+                          ? RichText(
+                              text: TextSpan(
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                  color: theme.colorScheme.onSurface,
+                                ),
+                                children: [
+                                  TextSpan(
+                                    text: '$rawRed',
+                                    style: TextStyle(
+                                      color: Colors.red.shade700,
+                                    ),
+                                  ),
+                                  TextSpan(
+                                    text: ' – ',
+                                    style: TextStyle(
+                                      color: theme.colorScheme.onSurface,
+                                    ),
+                                  ),
+                                  TextSpan(
+                                    text: '$rawBlue',
+                                    style: TextStyle(
+                                      color: Colors.blue.shade700,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            )
+                          : Text(
+                              '—',
                               style: TextStyle(
-                                color: theme.colorScheme.onSurface,
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                                color: theme.colorScheme.onSurfaceVariant,
                               ),
                             ),
-                            TextSpan(
-                              text: '$blueScore',
-                              style: TextStyle(color: Colors.blue.shade700),
-                            ),
-                          ],
-                        ),
-                      ),
                     ],
                   ),
                 ],

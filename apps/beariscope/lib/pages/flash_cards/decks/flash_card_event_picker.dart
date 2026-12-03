@@ -1,13 +1,15 @@
 import 'package:beariscope/pages/flash_cards/decks/flash_card_deck_model.dart';
+import 'package:services/providers/competition_provider.dart';
 import 'package:beariscope/pages/flash_cards/decks/flash_card_deck_provider.dart';
 import 'package:beariscope/providers/current_event_provider.dart';
-import 'package:beariscope/widgets/beariscope_modal.dart';
-import 'package:beariscope/widgets/beariscope_search_bar.dart';
-import 'package:beariscope/widgets/beariscope_status_view.dart';
+import 'package:ui/widgets/bearings_modal.dart';
+import 'package:ui/widgets/bearings_search_bar.dart';
+import 'package:ui/widgets/bearings_status_view.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:ui/widgets/bearings_spinner.dart';
 
 class FlashCardEventPicker extends ConsumerStatefulWidget {
   const FlashCardEventPicker({super.key, required this.selected});
@@ -22,7 +24,7 @@ class FlashCardEventPicker extends ConsumerStatefulWidget {
 class _FlashCardEventPickerState extends ConsumerState<FlashCardEventPicker> {
   late final Set<String> _selected = {...widget.selected};
   late int _year = _selected.isEmpty
-      ? DateTime.now().year
+      ? ref.read(currentSeasonProvider)
       : int.parse(_selected.last.substring(0, 4));
   final _search = TextEditingController();
   final _scroll = ScrollController();
@@ -63,7 +65,7 @@ class _FlashCardEventPickerState extends ConsumerState<FlashCardEventPicker> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final catalog = ref.watch(flashCardEventCatalogProvider(_year));
-    final events = catalog.asData?.value ?? <EventOption>[];
+    final events = catalog.value ?? <EventOption>[];
     _knownEvents.addEntries(events.map((event) => MapEntry(event.key, event)));
     final query = _search.text.trim().toLowerCase();
     final filtered = events
@@ -73,24 +75,26 @@ class _FlashCardEventPickerState extends ConsumerState<FlashCardEventPicker> {
               .contains(query),
         )
         .toList();
-    final Widget? status = catalog.isLoading
+    final Widget? status = catalog.isLoading && !catalog.hasValue
         ? const Padding(
             padding: EdgeInsets.all(32),
-            child: Center(child: CircularProgressIndicator()),
+            child: Center(child: BearingsSpinner()),
           )
         : catalog.hasError
-        ? BeariscopeStatusView(
+        ? BearingsStatusView(
             icon: LucideIcons.calendarDays,
             title: 'Events unavailable',
             subtitle: 'Could not load the $_year season.',
             action: TextButton(
-              onPressed: () =>
-                  ref.invalidate(flashCardEventCatalogProvider(_year)),
+              onPressed: () => retryCompetitionEvents(
+                ProviderScope.containerOf(context, listen: false),
+                (year: _year, team: null),
+              ),
               child: const Text('Retry'),
             ),
           )
         : filtered.isEmpty
-        ? BeariscopeStatusView(
+        ? BearingsStatusView(
             icon: LucideIcons.search,
             title: 'No events found.',
             subtitle: query.isEmpty
@@ -99,16 +103,16 @@ class _FlashCardEventPickerState extends ConsumerState<FlashCardEventPicker> {
           )
         : null;
 
-    return BeariscopeModal(
-      size: BeariscopeModalSize.tall,
+    return BearingsModal(
+      size: BearingsModalSize.tall,
       actions: const [],
       title: 'Events',
-      scrolling: BeariscopeModalScrolling.content,
-      primaryAction: BeariscopeModalPrimaryAction(
+      scrolling: BearingsModalScrolling.content,
+      primaryAction: BearingsModalPrimaryAction(
         label:
             'Use ${_selected.length} ${_selected.length == 1 ? 'event' : 'events'}',
         icon: LucideIcons.check,
-        onPressed: () => Navigator.pop(context, _selected),
+        onPressed: () => BearingsModal.complete(context, _selected),
       ),
       content: LayoutBuilder(
         builder: (context, constraints) => Column(
@@ -120,7 +124,7 @@ class _FlashCardEventPickerState extends ConsumerState<FlashCardEventPicker> {
                   colors.surfaceContainerHighest,
                 ),
               ),
-              child: BeariscopeSearchBar(
+              child: BearingsSearchBar(
                 controller: _search,
                 hintText: 'Find an event',
                 elevation: 0,

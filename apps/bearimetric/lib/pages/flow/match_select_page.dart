@@ -1,14 +1,15 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
+import 'package:core/core.dart';
+import 'package:services/providers/gamepack_provider.dart';
+import 'package:services/providers/permissions_provider.dart';
+import 'package:bearimetric/models/scouting_session.dart' show practiceEventKey;
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:hive_ce/hive.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:bearimetric/custom_widgets/upload_status_indicator.dart';
-import 'package:bearimetric/data/local_data.dart';
-import 'package:bearimetric/data/match_json_gen.dart';
 import 'package:bearimetric/providers/scouting_providers.dart';
+import 'package:ui/widgets/bearings_spinner.dart';
 
 class MatchSelectPage extends ConsumerStatefulWidget {
   const MatchSelectPage({super.key});
@@ -18,33 +19,29 @@ class MatchSelectPage extends ConsumerStatefulWidget {
 }
 
 class _MatchSelectPageState extends ConsumerState<MatchSelectPage> {
-  final _matchNumberController = TextEditingController(text: '1');
-  int? _matchNumber = 1;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final session = ref.read(scoutingSessionProvider);
-      if (mounted && session.matchNumber != null) {
-        setState(() {
-          _matchNumber = session.matchNumber;
-          _matchNumberController.text = session.matchNumber.toString();
-        });
-      }
-    });
-  }
+  String? _selectedId;
+  final _jumpController = TextEditingController();
 
   @override
   void dispose() {
-    _matchNumberController.dispose();
+    _jumpController.dispose();
     super.dispose();
+  }
+
+  void _jumpToMatch(List<CompetitionMatch> matches, String raw) {
+    final number = int.tryParse(raw.trim());
+    if (number == null) return;
+    final target = matches
+        .where((m) => m.level == 'qm' && m.matchNumber == number)
+        .firstOrNull;
+    if (target != null) {
+      setState(() => _selectedId = target.id);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final session = ref.watch(scoutingSessionProvider);
-    final teamAsync = ref.watch(teamNumberForSessionProvider);
 
     if (session.event == null ||
         session.position == null ||
@@ -52,10 +49,69 @@ class _MatchSelectPageState extends ConsumerState<MatchSelectPage> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) context.go('/config');
       });
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return const Scaffold(body: Center(child: BearingsSpinner()));
     }
 
     final position = session.position!;
+    final eventKey = session.event!.key;
+    final permissions = ref.watch(permissionCheckerProvider);
+    final practice = eventKey == practiceEventKey;
+    final source = practice
+        ? ref.watch(practiceScheduleProvider).value
+        : eventKey;
+    final canOpen =
+        permissions?.hasPermission(gamePackReadPermission) == true &&
+        (practice ||
+            permissions?.hasPermission(gamePackSubmitPermission) == true);
+    final pack = source != null && canOpen
+        ? ref.watch(
+            practice
+                ? practiceGamePackProvider(source)
+                : eventGamePackProvider(source),
+          )
+        : null;
+    final form = position.isStrategy
+        ? GamePackFormKind.strategy
+        : GamePackFormKind.match;
+    GamePackDefinition? definition;
+    var packMalformed = false;
+    try {
+      definition = pack?.value?.definition;
+    } on FormatException {
+      packMalformed = true;
+    }
+    final packReady = definition?.formFor(form) != null;
+    final packStatus = switch (pack) {
+      _ when source == null => 'No event schedule is available for practice.',
+      _ when !canOpen => 'This device needs GamePack scouting access.',
+      AsyncError() => 'Could not load the assigned GamePack.',
+      _ when packMalformed => 'The assigned GamePack could not be read.',
+      AsyncLoading() when !packReady => 'Loading the assigned GamePack…',
+      _ when definition == null =>
+        practice
+            ? 'Assign a practice GamePack in Beariscope.'
+            : 'Assign a GamePack to the event in Beariscope.',
+      _ when !packReady =>
+        'The assigned GamePack has no ${form.label.toLowerCase()} form.',
+      _ => null,
+    };
+
+    final schedule = ref.watch(matchesProvider(eventKey));
+    final matches =
+        (schedule.value ?? [])
+            .where((match) => canScoutMatch(match, position))
+            .toList()
+          ..sort(compareScoutingMatches);
+    final requestedId = _selectedId ?? session.matchId;
+    final selected = matches
+        .where((match) => match.id == requestedId)
+        .firstOrNull;
+    final index = selected == null ? 0 : matches.indexOf(selected);
+    final preview = matches.isEmpty ? null : matches[index];
+    final chosen = selected ?? (requestedId == null ? preview : null);
+    final team = preview?.teamNumberAt(position);
+    final allianceTeams =
+        (position.isRed ? preview?.red : preview?.blue)?.teams ?? const [];
 
     return Scaffold(
       appBar: AppBar(
@@ -120,128 +176,94 @@ class _MatchSelectPageState extends ConsumerState<MatchSelectPage> {
                           ),
 
                       const SizedBox(height: 16),
-                      teamAsync.when(
-                        data: (team) =>
-                            Text(
-                                  team != null ? 'Team: $team' : 'Team: —',
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .headlineSmall
-                                      ?.copyWith(
-                                        color: team != null
-                                            ? Theme.of(context)
-                                                  .colorScheme
-                                                  .primary
-                                            : null,
-                                      ),
-                                )
-                                .animate()
-                                .fadeIn(delay: 200.ms, duration: 500.ms)
-                                .slideY(
-                                  begin: -0.2,
-                                  end: 0,
-                                  delay: 200.ms,
-                                  duration: 500.ms,
-                                  curve: Curves.easeOut,
-                                ),
-                        loading: () => const SizedBox(
-                          height: 24,
-                          width: 24,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        ),
-                        error: (_, _) => Text(
-                          'Team: —',
-                          style: Theme.of(context).textTheme.headlineSmall,
-                        ),
-                      ),
-
+                      if (packStatus != null)
+                        Text(packStatus, textAlign: TextAlign.center),
                       const SizedBox(height: 32),
-
-                      Text(
-                            'Match Number',
-                            style: Theme.of(context).textTheme.titleLarge,
-                          )
-                          .animate()
-                          .fadeIn(delay: 400.ms, duration: 500.ms)
-                          .slideY(
-                            begin: 0.2,
-                            end: 0,
-                            delay: 400.ms,
-                            duration: 500.ms,
+                      if (schedule.isLoading && matches.isEmpty)
+                        const BearingsSpinner()
+                      else if (matches.isEmpty)
+                        const Text('No downloaded matches for this position.')
+                      else ...[
+                        if (chosen == null)
+                          const Text(
+                            'The selected match is unavailable. Choose another match.',
                           ),
-                      const SizedBox(height: 16),
-                      ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 300),
-                            child: TextField(
-                              controller: _matchNumberController,
-                              keyboardType: TextInputType.number,
-                              inputFormatters: [
-                                FilteringTextInputFormatter.digitsOnly,
-                              ],
-                              textAlign: TextAlign.center,
-                              decoration: InputDecoration(
-                                border: const OutlineInputBorder(),
-                                hintText: 'Match number',
-                                prefixIcon: IconButton(
-                                  icon: const Icon(LucideIcons.minus),
-                                  onPressed: () {
-                                    final current =
-                                        int.tryParse(
-                                          _matchNumberController.text,
-                                        ) ??
-                                        1;
-                                    if (current > 1) {
-                                      _matchNumberController.text =
-                                          (current - 1).toString();
-                                      setState(
-                                        () => _matchNumber = current - 1,
-                                      );
-                                      ref
-                                          .read(
-                                            scoutingSessionProvider.notifier,
-                                          )
-                                          .setMatchNumber(current - 1);
-                                    }
-                                  },
-                                ),
-                                suffixIcon: IconButton(
-                                  icon: const Icon(LucideIcons.plus),
-                                  onPressed: () {
-                                    final current =
-                                        int.tryParse(
-                                          _matchNumberController.text,
-                                        ) ??
-                                        1;
-                                    _matchNumberController.text = (current + 1)
-                                        .toString();
-                                    setState(() => _matchNumber = current + 1);
-                                    ref
-                                        .read(scoutingSessionProvider.notifier)
-                                        .setMatchNumber(current + 1);
-                                  },
+                        Text(
+                          scoutingMatchLabel(preview!),
+                          style: Theme.of(context).textTheme.headlineMedium,
+                        ),
+                        if (team != null)
+                          Text('Team $team')
+                        else if (position.isStrategy &&
+                            allianceTeams.isNotEmpty)
+                          Text(
+                            'Teams ${allianceTeams.map((t) => t.id.replaceFirst('frc', '')).join(' · ')}',
+                          ),
+                        if (matches.length > 1) ...[
+                          const SizedBox(height: 16),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            spacing: 12,
+                            children: [
+                              IconButton.outlined(
+                                tooltip: 'Previous match',
+                                onPressed: index > 0
+                                    ? () => setState(
+                                        () =>
+                                            _selectedId = matches[index - 1].id,
+                                      )
+                                    : null,
+                                icon: const Icon(LucideIcons.minus),
+                              ),
+                              SizedBox(
+                                width: 120,
+                                child: TextField(
+                                  controller: _jumpController,
+                                  keyboardType: TextInputType.number,
+                                  textAlign: TextAlign.center,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Qual #',
+                                    isDense: true,
+                                    border: OutlineInputBorder(),
+                                  ),
+                                  onSubmitted: (value) =>
+                                      _jumpToMatch(matches, value),
                                 ),
                               ),
-                              onChanged: (value) {
-                                final parsed = int.tryParse(value);
-                                setState(() {
-                                  _matchNumber = parsed;
-                                });
-                                if (parsed != null && parsed > 0) {
-                                  ref
-                                      .read(scoutingSessionProvider.notifier)
-                                      .setMatchNumber(parsed);
-                                }
-                              },
-                            ),
-                          )
-                          .animate()
-                          .fadeIn(delay: 500.ms, duration: 500.ms)
-                          .slideY(
-                            begin: 0.2,
-                            end: 0,
-                            delay: 500.ms,
-                            duration: 500.ms,
+                              IconButton.outlined(
+                                tooltip: 'Next match',
+                                onPressed: index + 1 < matches.length
+                                    ? () => setState(
+                                        () =>
+                                            _selectedId = matches[index + 1].id,
+                                      )
+                                    : null,
+                                icon: const Icon(LucideIcons.plus),
+                              ),
+                            ],
                           ),
+                          const SizedBox(height: 8),
+                          Slider(
+                            value: index.toDouble(),
+                            max: (matches.length - 1).toDouble(),
+                            divisions: matches.length - 1,
+                            label: scoutingMatchLabel(preview),
+                            semanticFormatterCallback: (value) =>
+                                scoutingMatchLabel(matches[value.round()]),
+                            onChanged: (value) => setState(() {
+                              _selectedId = matches[value.round()].id;
+                            }),
+                          ),
+                        ],
+                        if (chosen == null)
+                          TextButton(
+                            onPressed: () =>
+                                setState(() => _selectedId = preview.id),
+                            child: Text(
+                              'Select ${scoutingMatchLabel(preview)}',
+                            ),
+                          ),
+                      ],
                     ],
                   ),
                 ),
@@ -253,32 +275,12 @@ class _MatchSelectPageState extends ConsumerState<MatchSelectPage> {
                           width: double.infinity,
                           height: 56,
                           child: FilledButton.icon(
-                            onPressed: _matchNumber != null && _matchNumber! > 0
+                            onPressed: chosen != null && packReady
                                 ? () {
                                     ref
                                         .read(scoutingSessionProvider.notifier)
-                                        .setMatchNumber(_matchNumber!);
-
-                                    final identity = ref
-                                        .read(scoutingSessionProvider.notifier)
-                                        .createMatchIdentity();
-                                    if (identity != null) {
-                                      final team = teamAsync.when(
-                                        data: (t) => t,
-                                        loading: () => null,
-                                        error: (_, _) => null,
-                                      );
-                                      if (team != null) {
-                                        Hive.box(boxKey)
-                                            .put(matchTeamKey(identity), team);
-                                      }
-                                    }
-
-                                    if (position.isStrategy) {
-                                      context.go('/strat');
-                                    } else {
-                                      context.go('/match/auto');
-                                    }
+                                        .selectMatch(chosen);
+                                    context.go('/gamepack-match');
                                   }
                                 : null,
                             icon: const Icon(LucideIcons.play),

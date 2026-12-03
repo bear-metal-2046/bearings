@@ -1,39 +1,40 @@
-import 'package:beariscope/models/match_field_ids.dart';
-import 'package:beariscope/models/team_scouting_bundle.dart';
+import 'package:beariscope/providers/current_event_provider.dart';
+import 'package:services/providers/competition_provider.dart';
 import 'package:beariscope/pages/picklists/picklist_model.dart';
 import 'package:beariscope/pages/picklists/picklist_provider.dart';
 import 'package:beariscope/widgets/library_identity_fields.dart';
-import 'package:beariscope/widgets/beariscope_modal.dart';
+import 'package:ui/widgets/bearings_modal.dart';
 import 'package:beariscope/pages/team_lookup/team_model.dart';
-import 'package:beariscope/pages/team_lookup/team_providers.dart';
+import 'package:beariscope/pages/team_lookup/team_sorting.dart';
 import 'package:beariscope/providers/rankings_provider.dart';
-import 'package:beariscope/providers/team_scouting_provider.dart';
+import 'package:services/providers/gamepack_analysis_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:grove/grove.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:services/providers/permissions_provider.dart';
 
-enum _StartingOrder { blank, totalAverage, eventRank }
+enum _StartingOrder { blank, metric, eventRank }
 
 extension on _StartingOrder {
   String get label => switch (this) {
     _StartingOrder.blank => 'Blank picklist',
-    _StartingOrder.totalAverage => 'Total average',
+    _StartingOrder.metric => 'GamePack metric',
     _StartingOrder.eventRank => 'Event rank',
   };
 
   String get description => switch (this) {
     _StartingOrder.blank =>
       'Start with an empty canvas and add every team yourself.',
-    _StartingOrder.totalAverage =>
-      'Highest combined auto and teleop scoring average first.',
+    _StartingOrder.metric =>
+      'Highest value for the selected scouting metric first.',
     _StartingOrder.eventRank => 'Current official event rank, best rank first.',
   };
 
   IconData get icon => switch (this) {
     _StartingOrder.blank => LucideIcons.filePlus,
-    _StartingOrder.totalAverage => LucideIcons.chartNoAxesCombined,
+    _StartingOrder.metric => LucideIcons.chartNoAxesCombined,
     _StartingOrder.eventRank => LucideIcons.trophy,
   };
 }
@@ -54,6 +55,7 @@ class _PicklistsCreatePageState extends ConsumerState<PicklistsCreatePage> {
   final _teamCountController = TextEditingController(text: '24');
   String _emoji = randomPicklistEmoji();
   _StartingOrder _order = _StartingOrder.blank;
+  String? _metricId;
   PicklistMode _mode = PicklistMode.offline;
   bool _creating = false;
   String? _error;
@@ -67,21 +69,41 @@ class _PicklistsCreatePageState extends ConsumerState<PicklistsCreatePage> {
 
   @override
   Widget build(BuildContext context) {
+    final event = ref.watch(currentEventProvider);
+    final analysis =
+        ref.watch(permissionCheckerProvider)?.canReadGamePackAnalysis == true
+        ? ref.watch(gamePackEventAnalysisProvider(event)).value
+        : null;
+    final metrics = teamSortMetrics(analysis).toList();
+    final selectedMetric =
+        metrics.where((binding) => binding.id == _metricId).firstOrNull ??
+        metrics.firstOrNull;
     final canCreateMultiplayer =
-        ref
-            .watch(permissionCheckerProvider)
-            ?.hasPermission(PermissionKey.picklistsManage) ??
+        ref.watch(permissionCheckerProvider)?.hasAllPermissions([
+          PermissionKey.picklistsRead,
+          PermissionKey.picklistsManage,
+        ]) ??
         false;
+    final sharedOffline = ref.watch(sharedPicklistsOfflineProvider);
+    final multiplayerDisabledReason = !canCreateMultiplayer
+        ? 'Requires multiplayer editing access.'
+        : sharedOffline
+        ? 'Reconnect to create a multiplayer picklist.'
+        : null;
 
-    final modal = BeariscopeModal(
+    final modal = BearingsModal(
       title: 'New picklist',
       actions: const [],
-      size: BeariscopeModalSize.tall,
+      size: BearingsModalSize.tall,
       canDismiss: !_creating,
-      primaryAction: BeariscopeModalPrimaryAction(
+      primaryAction: BearingsModalPrimaryAction(
         label: 'Create picklist',
         icon: LucideIcons.check,
         loading: _creating,
+        enabled:
+            (_mode == PicklistMode.offline ||
+                multiplayerDisabledReason == null) &&
+            (_order != _StartingOrder.metric || selectedMetric != null),
         onPressed: _create,
       ),
       content: Form(
@@ -109,39 +131,54 @@ class _PicklistsCreatePageState extends ConsumerState<PicklistsCreatePage> {
                 child: _ModeCard(
                   mode: mode,
                   selected: mode == _mode,
-                  enabled: mode == PicklistMode.offline || canCreateMultiplayer,
+                  disabledReason: mode == PicklistMode.multiplayer
+                      ? multiplayerDisabledReason
+                      : null,
                   onTap: () {
                     if (!_creating) setState(() => _mode = mode);
                   },
                 ),
               ),
             ),
-            if (!canCreateMultiplayer)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 18),
-                child: Text(
-                  'Multiplayer picklists require editing access.',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ),
             const SizedBox(height: 26),
             Text(
               'Choose a starting point',
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 10),
-            ..._StartingOrder.values.map(
-              (order) => Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: _OrderCard(
-                  order: order,
-                  selected: order == _order,
-                  onTap: () {
-                    if (!_creating) setState(() => _order = order);
-                  },
+            ..._StartingOrder.values
+                .where(
+                  (order) =>
+                      order != _StartingOrder.metric || metrics.isNotEmpty,
+                )
+                .map(
+                  (order) => Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: _OrderCard(
+                      order: order,
+                      selected: order == _order,
+                      onTap: () {
+                        if (!_creating) setState(() => _order = order);
+                      },
+                    ),
+                  ),
                 ),
+            if (_order == _StartingOrder.metric && selectedMetric != null)
+              DropdownButtonFormField<String>(
+                key: ValueKey((event, selectedMetric.id)),
+                initialValue: selectedMetric.id,
+                decoration: const InputDecoration(labelText: 'Scouting metric'),
+                items: [
+                  for (final metric in metrics)
+                    DropdownMenuItem(
+                      value: metric.id,
+                      child: Text(metric.label),
+                    ),
+                ],
+                onChanged: _creating
+                    ? null
+                    : (id) => setState(() => _metricId = id),
               ),
-            ),
             AnimatedSize(
               duration: MediaQuery.disableAnimationsOf(context)
                   ? Duration.zero
@@ -201,24 +238,17 @@ class _PicklistsCreatePageState extends ConsumerState<PicklistsCreatePage> {
     });
     try {
       final teams = await _prepopulatedTeams();
-      final canCreateMultiplayer =
-          ref
-              .read(permissionCheckerProvider)
-              ?.hasPermission(PermissionKey.picklistsManage) ??
-          false;
-      final picklist = ref
+      final picklist = await ref
           .read(picklistLibraryProvider.notifier)
           .create(
             title: _titleController.text,
             emoji: _emoji,
             teamKeys: teams,
-            mode: _mode == PicklistMode.multiplayer && canCreateMultiplayer
-                ? PicklistMode.multiplayer
-                : PicklistMode.offline,
+            mode: _mode,
           );
       if (!mounted) return;
       if (widget.asSheet) {
-        BeariscopeModal.complete(context, picklist);
+        BearingsModal.complete(context, picklist);
       } else {
         context.go('/picklists/${picklist.id}');
       }
@@ -232,43 +262,57 @@ class _PicklistsCreatePageState extends ConsumerState<PicklistsCreatePage> {
   }
 
   Future<List<String>> _prepopulatedTeams() async {
-    if (_order == _StartingOrder.blank) return [];
-    final rawTeams = await ref.read(teamsProvider.future);
-    final teams = rawTeams.map(Team.fromJson).toList();
-    final limit = int.parse(_teamCountController.text).clamp(1, teams.length);
+    final order = _order;
+    if (order == _StartingOrder.blank) return [];
+    final container = ProviderScope.containerOf(context, listen: false);
+    final event = container.read(currentEventProvider);
+    final teamCount = int.parse(_teamCountController.text);
+    final roster = await container.read(competitionProvider).teamResults(event);
+    if (container.read(currentEventProvider) != event) {
+      throw StateError('The current event changed while loading teams.');
+    }
+    final teams = roster
+        .requireAvailable()
+        .items
+        .map(Team.fromCompetition)
+        .toList();
+    if (teams.isEmpty) return [];
+    final limit = teamCount.clamp(1, teams.length);
 
-    switch (_order) {
+    switch (order) {
       case _StartingOrder.blank:
         break;
       case _StartingOrder.eventRank:
-        final rankings = await ref.read(eventRankingsProvider.future);
+        final rankings = await waitForValue(
+          container,
+          eventRankingsProvider,
+        ).onError((_, _) => <int, TeamRanking>{});
         teams.sort(
           (a, b) => (rankings[a.number]?.rank ?? 999999).compareTo(
             rankings[b.number]?.rank ?? 999999,
           ),
         );
-      case _StartingOrder.totalAverage:
-        final bundles = await Future.wait(
-          teams.map(
-            (team) => ref.read(teamScoutingProvider(team.number).future),
-          ),
+      case _StartingOrder.metric:
+        final analysis = await waitForValue(
+          container,
+          gamePackEventAnalysisProvider(event),
         );
-        final scores = <int, double>{
-          for (final entry in teams.indexed)
-            entry.$2.number: _teamTotalAverage(bundles[entry.$1]),
-        };
-        teams.sort(
-          (a, b) => (scores[b.number] ?? 0).compareTo(scores[a.number] ?? 0),
-        );
+        final metrics = teamSortMetrics(analysis);
+        final metric =
+            metrics.where((binding) => binding.id == _metricId).firstOrNull ??
+            metrics.firstOrNull;
+        if (analysis == null || metric == null) {
+          throw StateError('No GamePack picklist metrics are available.');
+        }
+        sortTeamsByMetric(teams, analysis, metric, ascending: metric.ascending);
     }
 
+    if (container.read(currentEventProvider) != event) {
+      throw StateError('The current event changed while loading teams.');
+    }
     return teams.take(limit).map((team) => team.key).toList(growable: false);
   }
 }
-
-double _teamTotalAverage(TeamScoutingBundle bundle) =>
-    bundle.avgMatchField(kSectionAuto, kAutoFuelScored) +
-    bundle.avgMatchField(kSectionTele, kTeleFuelScored);
 
 class _OrderCard extends StatelessWidget {
   final _StartingOrder order;
@@ -344,19 +388,20 @@ class _OrderCard extends StatelessWidget {
 class _ModeCard extends StatelessWidget {
   final PicklistMode mode;
   final bool selected;
-  final bool enabled;
+  final String? disabledReason;
   final VoidCallback onTap;
 
   const _ModeCard({
     required this.mode,
     required this.selected,
-    required this.enabled,
+    this.disabledReason,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final enabled = disabledReason == null;
     final foreground = enabled
         ? (selected ? colors.onPrimaryContainer : colors.onSurface)
         : colors.onSurface.withValues(alpha: .45);
@@ -392,9 +437,7 @@ class _ModeCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      enabled
-                          ? mode.description
-                          : 'Requires multiplayer access.',
+                      disabledReason ?? mode.description,
                       style: Theme.of(context).textTheme.bodySmall
                           ?.copyWith(color: foreground),
                     ),

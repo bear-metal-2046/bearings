@@ -10,7 +10,7 @@ const resumeSessionMaxAge = Duration(hours: 2);
 class ResumeSessionStore {
   const ResumeSessionStore(this._preferences);
 
-  static const storageKey = 'active_scouting_session_v1';
+  static const storageKey = 'active_scouting_session_v2';
 
   final SharedPreferences _preferences;
 

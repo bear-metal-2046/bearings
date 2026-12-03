@@ -85,21 +85,21 @@ void main() {
       event: snapshot.event,
       position: snapshot.position,
       scout: snapshot.scout,
-      matchNumber: snapshot.matchNumber,
+      matchId: snapshot.matchId,
     );
-    controller.capture(session, snapshot.phasePath);
+    controller.capture(session);
     await store.save(snapshot);
 
     await controller.clearSubmittedMatch(
       eventKey: snapshot.event.key,
-      matchNumber: snapshot.matchNumber + 1,
+      matchId: 'other-match',
       positionIndex: snapshot.position.posIndex,
     );
     expect(await store.load(), isNotNull);
 
     await controller.clearSubmittedMatch(
       eventKey: snapshot.event.key,
-      matchNumber: snapshot.matchNumber,
+      matchId: snapshot.matchId,
       positionIndex: snapshot.position.posIndex,
     );
     expect(await store.load(), isNull);
@@ -108,15 +108,14 @@ void main() {
 
 ResumeScoutingSession _snapshot() {
   return ResumeScoutingSession(
-    event: const ScoutingEvent(
+    event: const ScoutingEventSelection(
       key: 'test-event',
       name: 'Test Event',
       year: 2026,
     ),
     position: ScoutPosition.blue1,
     scout: const Scout(name: 'Test Scout', uuid: 'scout-uuid'),
-    matchNumber: 3,
-    phasePath: '/match/tele',
+    matchId: 'test-event_qm3',
     lastActiveAt: DateTime.utc(2026, 11, 6, 18),
   );
 }

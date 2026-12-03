@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:bearimetric/data/resume_session_store.dart';
 import 'package:bearimetric/providers/scouting_providers.dart';
+import 'package:grove/grove.dart';
+import 'package:services/providers/grove_provider.dart';
 
 class ResumeSessionPage extends ConsumerStatefulWidget {
   const ResumeSessionPage({super.key});
@@ -44,7 +46,10 @@ class _ResumeSessionPageState extends ConsumerState<ResumeSessionPage> {
     }
 
     try {
-      final scouts = await ref.read(scoutsProvider.future);
+      final grove = ref.read(bearingsGroveProvider);
+      final scouts = (await scoutRosterQuery(grove).result())
+          .requireAvailable()
+          .items;
       final scoutIsAvailable =
           snapshot.scout.uuid == 'guest' ||
           scouts.any((scout) => scout.uuid == snapshot.scout.uuid);
@@ -59,7 +64,7 @@ class _ResumeSessionPageState extends ConsumerState<ResumeSessionPage> {
         matchesProvider(snapshot.event.key).future,
       );
       if (!mounted) return;
-      final match = _findMatch(matches, snapshot.matchNumber);
+      final match = matches.where((match) => match.id == snapshot.matchId).firstOrNull;
       if (match == null) {
         await _showUnavailable(
           'That match is no longer available in the event schedule.',
@@ -80,7 +85,7 @@ class _ResumeSessionPageState extends ConsumerState<ResumeSessionPage> {
               Text('Competition: ${snapshot.event.name}'),
               Text('Position: ${snapshot.position.displayName}'),
               Text('Scout: ${snapshot.scout.name}'),
-              Text('Match: ${snapshot.matchNumber}'),
+              Text('Match: ${scoutingMatchLabel(match)}'),
               Text(
                 'Team: ${teamNumber == '???' ? 'Not assigned' : teamNumber}',
               ),
@@ -104,7 +109,7 @@ class _ResumeSessionPageState extends ConsumerState<ResumeSessionPage> {
 
       if (shouldResume == true) {
         await ref.read(scoutingSessionProvider.notifier).restore(snapshot);
-        if (mounted) context.go(snapshot.phasePath);
+        if (mounted) context.go('/gamepack-match');
       } else {
         await store.clear();
         if (mounted) context.go('/config');
@@ -138,18 +143,6 @@ class _ResumeSessionPageState extends ConsumerState<ResumeSessionPage> {
   Widget build(BuildContext context) {
     return const Scaffold(body: Center(child: CircularProgressIndicator()));
   }
-}
-
-ScoutingMatch? _findMatch(List<ScoutingMatch> matches, int matchNumber) {
-  for (final match in matches) {
-    if (match.compLevel == 'qm' && match.matchNumber == matchNumber) {
-      return match;
-    }
-  }
-  for (final match in matches) {
-    if (match.matchNumber == matchNumber) return match;
-  }
-  return null;
 }
 
 String _closedAgo(Duration elapsed) {

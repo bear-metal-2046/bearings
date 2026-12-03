@@ -10,33 +10,57 @@ Future<void> saveOrShareExcel(
   BuildContext context,
   List<int> bytes,
   String filename,
-) async {
+) => _saveOrShareFile(
+  context,
+  bytes,
+  filename,
+  mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  dialogTitle: 'Save Excel file',
+  extension: 'xlsx',
+);
+
+Future<void> saveOrShareJson(
+  BuildContext context,
+  List<int> bytes,
+  String filename,
+) => _saveOrShareFile(
+  context,
+  bytes,
+  filename,
+  mimeType: 'application/json',
+  dialogTitle: 'Export GamePack',
+  extension: 'json',
+);
+
+Future<void> _saveOrShareFile(
+  BuildContext context,
+  List<int> bytes,
+  String filename, {
+  required String mimeType,
+  required String dialogTitle,
+  required String extension,
+}) async {
   if (Platform.isIOS || Platform.isAndroid) {
+    final shareOrigin = _getShareOrigin(context);
     final dir = await getTemporaryDirectory();
     final file = File('${dir.path}/$filename');
     await file.writeAsBytes(bytes, flush: true);
 
     await SharePlus.instance.share(
       ShareParams(
-        files: [
-          XFile(
-            file.path,
-            mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            name: filename,
-          ),
-        ],
+        files: [XFile(file.path, mimeType: mimeType, name: filename)],
         subject: filename,
-        sharePositionOrigin: _getShareOrigin(context),
+        sharePositionOrigin: shareOrigin,
       ),
     );
     return;
   }
 
   final uri = await FilePicker.saveFile(
-    dialogTitle: 'Save Excel file',
+    dialogTitle: dialogTitle,
     fileName: filename,
     type: FileType.custom,
-    allowedExtensions: const ['xlsx'],
+    allowedExtensions: [extension],
     bytes: Uint8List.fromList(bytes),
   );
   if (uri == null || uri.scheme != 'file') return;

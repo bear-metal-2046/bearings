@@ -15,13 +15,11 @@ final eventsProvider = EventsProvider._();
 final class EventsProvider
     extends
         $FunctionalProvider<
-          AsyncValue<List<ScoutingEvent>>,
-          List<ScoutingEvent>,
-          FutureOr<List<ScoutingEvent>>
+          AsyncValue<List<CompetitionEvent>>,
+          AsyncValue<List<CompetitionEvent>>,
+          AsyncValue<List<CompetitionEvent>>
         >
-    with
-        $FutureModifier<List<ScoutingEvent>>,
-        $FutureProvider<List<ScoutingEvent>> {
+    with $Provider<AsyncValue<List<CompetitionEvent>>> {
   EventsProvider._()
     : super(
         from: null,
@@ -38,17 +36,27 @@ final class EventsProvider
 
   @$internal
   @override
-  $FutureProviderElement<List<ScoutingEvent>> $createElement(
+  $ProviderElement<AsyncValue<List<CompetitionEvent>>> $createElement(
     $ProviderPointer pointer,
-  ) => $FutureProviderElement(pointer);
+  ) => $ProviderElement(pointer);
 
   @override
-  FutureOr<List<ScoutingEvent>> create(Ref ref) {
+  AsyncValue<List<CompetitionEvent>> create(Ref ref) {
     return events(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(AsyncValue<List<CompetitionEvent>> value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<AsyncValue<List<CompetitionEvent>>>(
+        value,
+      ),
+    );
   }
 }
 
-String _$eventsHash() => r'cb93aaff34eda6618033533b9ce5b9155cf2d761';
+String _$eventsHash() => r'aca659613964871efdccf70f9d15380c97bdb808';
 
 @ProviderFor(matches)
 final matchesProvider = MatchesFamily._();
@@ -56,13 +64,11 @@ final matchesProvider = MatchesFamily._();
 final class MatchesProvider
     extends
         $FunctionalProvider<
-          AsyncValue<List<ScoutingMatch>>,
-          List<ScoutingMatch>,
-          FutureOr<List<ScoutingMatch>>
+          AsyncValue<List<CompetitionMatch>>,
+          AsyncValue<List<CompetitionMatch>>,
+          AsyncValue<List<CompetitionMatch>>
         >
-    with
-        $FutureModifier<List<ScoutingMatch>>,
-        $FutureProvider<List<ScoutingMatch>> {
+    with $Provider<AsyncValue<List<CompetitionMatch>>> {
   MatchesProvider._({
     required MatchesFamily super.from,
     required String super.argument,
@@ -86,14 +92,24 @@ final class MatchesProvider
 
   @$internal
   @override
-  $FutureProviderElement<List<ScoutingMatch>> $createElement(
+  $ProviderElement<AsyncValue<List<CompetitionMatch>>> $createElement(
     $ProviderPointer pointer,
-  ) => $FutureProviderElement(pointer);
+  ) => $ProviderElement(pointer);
 
   @override
-  FutureOr<List<ScoutingMatch>> create(Ref ref) {
+  AsyncValue<List<CompetitionMatch>> create(Ref ref) {
     final argument = this.argument as String;
     return matches(ref, argument);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(AsyncValue<List<CompetitionMatch>> value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<AsyncValue<List<CompetitionMatch>>>(
+        value,
+      ),
+    );
   }
 
   @override
@@ -107,10 +123,10 @@ final class MatchesProvider
   }
 }
 
-String _$matchesHash() => r'668c9b8527a504cbcc955ca5525f77aeb661380c';
+String _$matchesHash() => r'c6825e90168e38f86ec4706323d34306f53346fb';
 
 final class MatchesFamily extends $Family
-    with $FunctionalFamilyOverride<FutureOr<List<ScoutingMatch>>, String> {
+    with $FunctionalFamilyOverride<AsyncValue<List<CompetitionMatch>>, String> {
   MatchesFamily._()
     : super(
         retry: null,
@@ -126,206 +142,6 @@ final class MatchesFamily extends $Family
   @override
   String toString() => r'matchesProvider';
 }
-
-@ProviderFor(teamForMatchPosition)
-final teamForMatchPositionProvider = TeamForMatchPositionFamily._();
-
-final class TeamForMatchPositionProvider
-    extends $FunctionalProvider<AsyncValue<String?>, String?, FutureOr<String?>>
-    with $FutureModifier<String?>, $FutureProvider<String?> {
-  TeamForMatchPositionProvider._({
-    required TeamForMatchPositionFamily super.from,
-    required (String, int, ScoutPosition) super.argument,
-  }) : super(
-         retry: null,
-         name: r'teamForMatchPositionProvider',
-         isAutoDispose: true,
-         dependencies: null,
-         $allTransitiveDependencies: null,
-       );
-
-  @override
-  String debugGetCreateSourceHash() => _$teamForMatchPositionHash();
-
-  @override
-  String toString() {
-    return r'teamForMatchPositionProvider'
-        ''
-        '$argument';
-  }
-
-  @$internal
-  @override
-  $FutureProviderElement<String?> $createElement($ProviderPointer pointer) =>
-      $FutureProviderElement(pointer);
-
-  @override
-  FutureOr<String?> create(Ref ref) {
-    final argument = this.argument as (String, int, ScoutPosition);
-    return teamForMatchPosition(ref, argument.$1, argument.$2, argument.$3);
-  }
-
-  @override
-  bool operator ==(Object other) {
-    return other is TeamForMatchPositionProvider && other.argument == argument;
-  }
-
-  @override
-  int get hashCode {
-    return argument.hashCode;
-  }
-}
-
-String _$teamForMatchPositionHash() =>
-    r'49c90634e58a41d28ec2e4cd52880db19cd5d497';
-
-final class TeamForMatchPositionFamily extends $Family
-    with
-        $FunctionalFamilyOverride<
-          FutureOr<String?>,
-          (String, int, ScoutPosition)
-        > {
-  TeamForMatchPositionFamily._()
-    : super(
-        retry: null,
-        name: r'teamForMatchPositionProvider',
-        dependencies: null,
-        $allTransitiveDependencies: null,
-        isAutoDispose: true,
-      );
-
-  TeamForMatchPositionProvider call(
-    String eventKey,
-    int matchNumber,
-    ScoutPosition position,
-  ) => TeamForMatchPositionProvider._(
-    argument: (eventKey, matchNumber, position),
-    from: this,
-  );
-
-  @override
-  String toString() => r'teamForMatchPositionProvider';
-}
-
-@ProviderFor(allTeamsForMatch)
-final allTeamsForMatchProvider = AllTeamsForMatchFamily._();
-
-final class AllTeamsForMatchProvider
-    extends
-        $FunctionalProvider<
-          AsyncValue<Map<ScoutPosition, String>>,
-          Map<ScoutPosition, String>,
-          FutureOr<Map<ScoutPosition, String>>
-        >
-    with
-        $FutureModifier<Map<ScoutPosition, String>>,
-        $FutureProvider<Map<ScoutPosition, String>> {
-  AllTeamsForMatchProvider._({
-    required AllTeamsForMatchFamily super.from,
-    required (String, int) super.argument,
-  }) : super(
-         retry: null,
-         name: r'allTeamsForMatchProvider',
-         isAutoDispose: true,
-         dependencies: null,
-         $allTransitiveDependencies: null,
-       );
-
-  @override
-  String debugGetCreateSourceHash() => _$allTeamsForMatchHash();
-
-  @override
-  String toString() {
-    return r'allTeamsForMatchProvider'
-        ''
-        '$argument';
-  }
-
-  @$internal
-  @override
-  $FutureProviderElement<Map<ScoutPosition, String>> $createElement(
-    $ProviderPointer pointer,
-  ) => $FutureProviderElement(pointer);
-
-  @override
-  FutureOr<Map<ScoutPosition, String>> create(Ref ref) {
-    final argument = this.argument as (String, int);
-    return allTeamsForMatch(ref, argument.$1, argument.$2);
-  }
-
-  @override
-  bool operator ==(Object other) {
-    return other is AllTeamsForMatchProvider && other.argument == argument;
-  }
-
-  @override
-  int get hashCode {
-    return argument.hashCode;
-  }
-}
-
-String _$allTeamsForMatchHash() => r'36de2ef0628cb20738e3582e01b7c4500aaf76ec';
-
-final class AllTeamsForMatchFamily extends $Family
-    with
-        $FunctionalFamilyOverride<
-          FutureOr<Map<ScoutPosition, String>>,
-          (String, int)
-        > {
-  AllTeamsForMatchFamily._()
-    : super(
-        retry: null,
-        name: r'allTeamsForMatchProvider',
-        dependencies: null,
-        $allTransitiveDependencies: null,
-        isAutoDispose: true,
-      );
-
-  AllTeamsForMatchProvider call(String eventKey, int matchNumber) =>
-      AllTeamsForMatchProvider._(argument: (eventKey, matchNumber), from: this);
-
-  @override
-  String toString() => r'allTeamsForMatchProvider';
-}
-
-@ProviderFor(scouts)
-final scoutsProvider = ScoutsProvider._();
-
-final class ScoutsProvider
-    extends
-        $FunctionalProvider<
-          AsyncValue<List<Scout>>,
-          List<Scout>,
-          FutureOr<List<Scout>>
-        >
-    with $FutureModifier<List<Scout>>, $FutureProvider<List<Scout>> {
-  ScoutsProvider._()
-    : super(
-        from: null,
-        argument: null,
-        retry: null,
-        name: r'scoutsProvider',
-        isAutoDispose: true,
-        dependencies: null,
-        $allTransitiveDependencies: null,
-      );
-
-  @override
-  String debugGetCreateSourceHash() => _$scoutsHash();
-
-  @$internal
-  @override
-  $FutureProviderElement<List<Scout>> $createElement(
-    $ProviderPointer pointer,
-  ) => $FutureProviderElement(pointer);
-
-  @override
-  FutureOr<List<Scout>> create(Ref ref) {
-    return scouts(ref);
-  }
-}
-
-String _$scoutsHash() => r'b69d30cd5b385fdc5ea3426a920bfd684e57bf75';
 
 @ProviderFor(ScoutingSessionNotifier)
 final scoutingSessionProvider = ScoutingSessionNotifierProvider._();
@@ -360,7 +176,7 @@ final class ScoutingSessionNotifierProvider
 }
 
 String _$scoutingSessionNotifierHash() =>
-    r'ba555cef9b88f0aa6a105689c5b88cec96147cc6';
+    r'7d183b2e4dcdafda3203ecf0013f33267bcbf138';
 
 abstract class _$ScoutingSessionNotifier extends $Notifier<ScoutingSession> {
   ScoutingSession build();
@@ -379,77 +195,3 @@ abstract class _$ScoutingSessionNotifier extends $Notifier<ScoutingSession> {
     return element.handleCreate(ref, build);
   }
 }
-
-@ProviderFor(teamNumberForSession)
-final teamNumberForSessionProvider = TeamNumberForSessionProvider._();
-
-final class TeamNumberForSessionProvider
-    extends $FunctionalProvider<AsyncValue<int?>, int?, FutureOr<int?>>
-    with $FutureModifier<int?>, $FutureProvider<int?> {
-  TeamNumberForSessionProvider._()
-    : super(
-        from: null,
-        argument: null,
-        retry: null,
-        name: r'teamNumberForSessionProvider',
-        isAutoDispose: true,
-        dependencies: null,
-        $allTransitiveDependencies: null,
-      );
-
-  @override
-  String debugGetCreateSourceHash() => _$teamNumberForSessionHash();
-
-  @$internal
-  @override
-  $FutureProviderElement<int?> $createElement($ProviderPointer pointer) =>
-      $FutureProviderElement(pointer);
-
-  @override
-  FutureOr<int?> create(Ref ref) {
-    return teamNumberForSession(ref);
-  }
-}
-
-String _$teamNumberForSessionHash() =>
-    r'2ef5e5f3a0be1f951b30dd19250179e2e951e328';
-
-@ProviderFor(allianceTeamsForSession)
-final allianceTeamsForSessionProvider = AllianceTeamsForSessionProvider._();
-
-final class AllianceTeamsForSessionProvider
-    extends
-        $FunctionalProvider<
-          AsyncValue<List<String>>,
-          List<String>,
-          FutureOr<List<String>>
-        >
-    with $FutureModifier<List<String>>, $FutureProvider<List<String>> {
-  AllianceTeamsForSessionProvider._()
-    : super(
-        from: null,
-        argument: null,
-        retry: null,
-        name: r'allianceTeamsForSessionProvider',
-        isAutoDispose: true,
-        dependencies: null,
-        $allTransitiveDependencies: null,
-      );
-
-  @override
-  String debugGetCreateSourceHash() => _$allianceTeamsForSessionHash();
-
-  @$internal
-  @override
-  $FutureProviderElement<List<String>> $createElement(
-    $ProviderPointer pointer,
-  ) => $FutureProviderElement(pointer);
-
-  @override
-  FutureOr<List<String>> create(Ref ref) {
-    return allianceTeamsForSession(ref);
-  }
-}
-
-String _$allianceTeamsForSessionHash() =>
-    r'546d2f251e6ae58a8e93fc963ec7a755981b9d94';

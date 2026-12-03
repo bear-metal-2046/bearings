@@ -1,59 +1,171 @@
+import 'package:core/core.dart'
+    show CompetitionEvent, firstMirroredTbaSeason, tbaSeason;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-import 'package:services/providers/api_provider.dart';
+import 'package:services/providers/competition_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'shared_preferences_provider.dart';
 
 part 'current_event_provider.g.dart';
 
+/// The device's current calendar year. Overridable in tests.
+final currentCalendarYearProvider = Provider<int>((ref) => DateTime.now().year);
+
+/// Seasons available in Beariscope's guided season selector: from
+/// [firstMirroredTbaSeason] (2026) through [currentYear] + 1, newest first.
+List<int> availableSeasons(int currentYear) {
+  final last = currentYear + 1;
+  return [for (var year = last; year >= firstMirroredTbaSeason; year--) year];
+}
+
+final seasonOverrideProvider = NotifierProvider<SeasonOverrideNotifier, int?>(
+  SeasonOverrideNotifier.new,
+);
+
+class SeasonOverrideNotifier extends Notifier<int?> {
+  static const _storageKey = 'season_override';
+
+  @override
+  int? build() {
+    final SharedPreferences prefs;
+    try {
+      prefs = ref.watch(sharedPreferencesProvider);
+    } on Object {
+      return null;
+    }
+    final saved = prefs.getInt(_storageKey);
+    if (saved == null) return null;
+    final maxSeason = ref.watch(currentCalendarYearProvider) + 1;
+    if (saved < firstMirroredTbaSeason || saved > maxSeason) return null;
+    return saved;
+  }
+
+  Future<void> setSeasonOverride(int? season) async {
+    SharedPreferences? prefs;
+    try {
+      prefs = ref.read(sharedPreferencesProvider);
+    } on Object {
+      prefs = null;
+    }
+    if (season == null) {
+      state = null;
+      await prefs?.remove(_storageKey);
+      return;
+    }
+    final maxSeason = ref.read(currentCalendarYearProvider) + 1;
+    final clamped = season.clamp(firstMirroredTbaSeason, maxSeason);
+    state = clamped;
+    await prefs?.setInt(_storageKey, clamped);
+  }
+}
+
+/// The active Beariscope season (defaults to the current calendar year unless
+/// overridden in Advanced Settings).
+final currentSeasonProvider = Provider<int>((ref) {
+  final calendarYear = ref.watch(currentCalendarYearProvider);
+  return ref.watch(seasonOverrideProvider) ?? calendarYear;
+});
+
+/// True when Beariscope is viewing a season other than the current calendar year.
+final isSeasonOverriddenProvider = Provider<bool>((ref) {
+  return ref.watch(currentSeasonProvider) !=
+      ref.watch(currentCalendarYearProvider);
+});
+
+/// Picks the most relevant default event from a chronologically sorted list of
+/// events: the first event that is currently running or upcoming, or otherwise
+/// the last (most recent) event of the season.
+String? pickDefaultEventKey(List<EventOption> events, {DateTime? now}) {
+  if (events.isEmpty) return null;
+  final today = now ?? DateTime.now();
+  final cutoff = DateTime(
+    today.year,
+    today.month,
+    today.day,
+  ).subtract(const Duration(days: 3));
+  for (final event in events) {
+    final start = event.startDate;
+    if (start != null && !start.isBefore(cutoff)) {
+      return event.key;
+    }
+  }
+  return events.last.key;
+}
+
 @Riverpod(keepAlive: true)
 class CurrentEvent extends _$CurrentEvent {
   static const _storageKey = 'current_event_key';
-  static const _defaultEventKey = '2026wabon';
 
   @override
   String build() {
     final prefs = ref.watch(sharedPreferencesProvider);
-    final savedKey = prefs.getString(_storageKey)?.trim();
-    return savedKey == null || savedKey.isEmpty ? _defaultEventKey : savedKey;
+    final season = ref.watch(currentSeasonProvider);
+    final savedKey = prefs.getString(_storageKey)?.trim() ?? '';
+    final savedSeason = tbaSeason(savedKey);
+
+    // Keep the saved event if it matches the active season, or if it's an
+    // explicit pre-2026 custom event key.
+    if (savedKey.isNotEmpty &&
+        (savedSeason == season ||
+            (savedSeason != null && savedSeason < firstMirroredTbaSeason))) {
+      return savedKey;
+    }
+
+    // Otherwise auto-select the best event from the active season once loaded.
+    final events = ref.watch(teamEventsProvider).value;
+    if (events != null && events.isNotEmpty) {
+      return pickDefaultEventKey(events) ?? savedKey;
+    }
+
+    return savedKey;
   }
 
   Future<void> setEventKey(String? eventKey) async {
-    final value = _normalizeEventKey(eventKey);
+    final value = eventKey?.trim() ?? '';
+    if (value.isEmpty) return;
     state = value;
     await ref.read(sharedPreferencesProvider).setString(_storageKey, value);
   }
-
-  String _normalizeEventKey(String? eventKey) {
-    final trimmed = eventKey?.trim();
-    return trimmed == null || trimmed.isEmpty ? _defaultEventKey : trimmed;
-  }
 }
 
-final teamEventsProvider = FutureProvider<List<EventOption>>((ref) async {
-  final client = ref.watch(honeycombClientProvider);
-  final year = DateTime.now().year;
-  final response = await client.get<List<dynamic>>(
-    '/events',
-    queryParams: {'team': 'frc2046', 'year': year, 'enrich': false},
-    cachePolicy: CachePolicy.networkFirst,
-  );
+final teamEventsProvider = Provider<AsyncValue<List<EventOption>>>((ref) {
+  final year = ref.watch(currentSeasonProvider);
+  return ref
+      .watch(competitionEventsProvider((year: year, team: 'frc2046')))
+      .whenData((response) {
+        final events = response.map(EventOption.fromCompetition).toList();
 
-  final events = response
-      .whereType<Map>()
-      .map((raw) => Map<String, dynamic>.from(raw))
-      .map(EventOption.fromJson)
-      .toList();
+        events.sort((a, b) {
+          final aDate = a.startDate ?? DateTime(0);
+          final bDate = b.startDate ?? DateTime(0);
+          return aDate.compareTo(bDate);
+        });
 
-  events.sort((a, b) {
-    final aDate = a.startDate ?? DateTime(0);
-    final bDate = b.startDate ?? DateTime(0);
-    return aDate.compareTo(bDate);
-  });
+        return events;
+      });
+});
 
-  return events;
+/// Resolves the active [EventOption], falling back to [competitionEventProvider]
+/// so custom or past-season events still display their real name and icon.
+final currentEventOptionProvider = Provider<EventOption>((ref) {
+  final currentKey = ref.watch(currentEventProvider);
+  if (currentKey.isEmpty) return EventOption.current('');
+  final teamEvents = ref.watch(teamEventsProvider).value;
+  if (teamEvents != null) {
+    for (final event in teamEvents) {
+      if (event.key == currentKey) return event;
+    }
+  }
+  final competitionEvent = ref
+      .watch(competitionEventProvider(currentKey))
+      .value;
+  if (competitionEvent != null) {
+    return EventOption.fromCompetition(competitionEvent);
+  }
+  return EventOption.current(currentKey);
 });
 
 class EventOption {
@@ -156,29 +268,26 @@ class EventOption {
     );
   }
 
-  factory EventOption.fromJson(Map<String, dynamic> json) {
-    final key = json['key']?.toString() ?? '';
-    final name = json['name']?.toString().trim() ?? '';
-    final honeycombShortName = json['shortName']?.toString().trim() ?? '';
+  factory EventOption.fromCompetition(CompetitionEvent event) {
+    final key = event.id;
+    final name = event.name.trim();
+    final firstCode = event.firstEventCode;
+    final upstreamShortName = event.shortName?.trim() ?? '';
     return EventOption(
       key: key,
-      firstKey:
-          (json['year']?.toString() ?? '') +
-          (json['firstEventCode']?.toString() ?? ''),
+      firstKey: firstCode == null
+          ? key
+          : '${event.season}${firstCode.toLowerCase()}',
       name: name.isNotEmpty ? name : key,
       shortName:
           _shortenEventName(name) ??
-          (honeycombShortName.isNotEmpty
-              ? honeycombShortName
+          (upstreamShortName.isNotEmpty
+              ? upstreamShortName
               : name.isNotEmpty
               ? name
               : key),
-      eventType: (json['eventType'] as num?)?.toInt() ?? unlabeled,
-      startDate: () {
-        final raw = json['startDate'] ?? json['start_date'];
-        if (raw == null) return null;
-        return DateTime.tryParse(raw.toString());
-      }(),
+      eventType: event.eventType ?? unlabeled,
+      startDate: event.startDate,
     );
   }
 
@@ -333,11 +442,13 @@ class EventOption {
 
 List<EventOption> eventPickerOptions(
   List<EventOption> events,
-  String currentEventKey,
-) {
-  if (events.any((event) => event.key == currentEventKey)) {
+  String currentEventKey, {
+  EventOption? resolvedCurrent,
+}) {
+  if (currentEventKey.isEmpty ||
+      events.any((event) => event.key == currentEventKey)) {
     return events;
   }
 
-  return [...events, EventOption.current(currentEventKey)];
+  return [...events, resolvedCurrent ?? EventOption.current(currentEventKey)];
 }
