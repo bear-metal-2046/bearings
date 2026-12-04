@@ -71,12 +71,12 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
               BearingsMenuItem(
                 selected: _sort == _MatchSort.soonest,
                 onPressed: () => setState(() => _sort = _MatchSort.soonest),
-                child: const Text('Soonest First'),
+                child: const Text('Newest First'),
               ),
               BearingsMenuItem(
                 selected: _sort == _MatchSort.latest,
                 onPressed: () => setState(() => _sort = _MatchSort.latest),
-                child: const Text('Latest First'),
+                child: const Text('Oldest First'),
               ),
             ],
           ),
