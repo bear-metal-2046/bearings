@@ -43,6 +43,10 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
     final controller = MainViewController.of(context);
     final schedule = ref.watch(upNextProvider);
     final currentEventKey = ref.watch(currentEventProvider);
+    final canSort =
+        schedule.value?.matches.any((match) => match.displayTime != null) ??
+        false;
+    final latestFirst = canSort && _sort == _MatchSort.latest;
 
     Future<void> refreshSchedule() async {
       final container = ProviderScope.containerOf(context, listen: false);
@@ -64,22 +68,23 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
                 onPressed: controller.openDrawer,
               ),
         actions: [
-          BearingsPopupMenu.icon(
-            icon: const Icon(LucideIcons.clock),
-            tooltip: 'Sort matches',
-            menuChildren: [
-              BearingsMenuItem(
-                selected: _sort == _MatchSort.soonest,
-                onPressed: () => setState(() => _sort = _MatchSort.soonest),
-                child: const Text('Newest First'),
-              ),
-              BearingsMenuItem(
-                selected: _sort == _MatchSort.latest,
-                onPressed: () => setState(() => _sort = _MatchSort.latest),
-                child: const Text('Oldest First'),
-              ),
-            ],
-          ),
+          if (canSort)
+            BearingsPopupMenu.icon(
+              icon: const Icon(LucideIcons.clock),
+              tooltip: 'Sort matches',
+              menuChildren: [
+                BearingsMenuItem(
+                  selected: _sort == _MatchSort.soonest,
+                  onPressed: () => setState(() => _sort = _MatchSort.soonest),
+                  child: const Text('Newest First'),
+                ),
+                BearingsMenuItem(
+                  selected: _sort == _MatchSort.latest,
+                  onPressed: () => setState(() => _sort = _MatchSort.latest),
+                  child: const Text('Oldest First'),
+                ),
+              ],
+            ),
           BearingsPopupMenu.icon(
             icon: Icon(
               _filter == _MatchFilter.bearMetal
@@ -160,14 +165,14 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
                   : upNext.matches
                         .where((match) => match.includes2046)
                         .toList(),
-              latestFirst: _sort == _MatchSort.latest,
+              latestFirst: latestFirst,
               onRefresh: refreshSchedule,
             );
           }
           return _MatchList(
             matches: upNext.matches,
             bearMetalOnly: _filter == _MatchFilter.bearMetal,
-            latestFirst: _sort == _MatchSort.latest,
+            latestFirst: latestFirst,
             source: upNext.source,
             nexusProblem: upNext.nexusProblem,
             eventContext: upNext.eventContext,
