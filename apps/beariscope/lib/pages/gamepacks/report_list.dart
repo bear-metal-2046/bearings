@@ -7,7 +7,9 @@ import 'package:services/providers/gamepack_analysis_provider.dart';
 import 'package:services/providers/grove_provider.dart';
 import 'package:ui/ui.dart';
 
-class GamePackTeamReports extends ConsumerWidget {
+typedef _Note = ({GamePackReport row, Set<String>? fields});
+
+class GamePackTeamReports extends ConsumerStatefulWidget {
   const GamePackTeamReports({
     super.key,
     required this.event,
@@ -24,18 +26,27 @@ class GamePackTeamReports extends ConsumerWidget {
   final bool notesOnly;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final definition = release.definition;
+  ConsumerState<GamePackTeamReports> createState() =>
+      _GamePackTeamReportsState();
+}
+
+class _GamePackTeamReportsState extends ConsumerState<GamePackTeamReports> {
+  final Set<String> _selectedSources = {};
+  bool _newestFirst = true;
+
+  @override
+  Widget build(BuildContext context) {
+    final definition = widget.release.definition;
     final forms = {
       for (final form in definition.forms.where(
-        (form) => kinds.contains(form.kind),
+        (form) => widget.kinds.contains(form.kind),
       ))
         form.id: form,
     };
     final scouts = ref.watch(scoutRosterProvider).value ?? const <Scout>[];
     final scoutNames = {for (final scout in scouts) scout.uuid: scout.name};
     return ref
-        .watch(activeGamePackReportsProvider(event))
+        .watch(activeGamePackReportsProvider(widget.event))
         .when(
           loading: () => const Center(child: BearingsSpinner()),
           error: (error, _) => BearingsStatusView(
@@ -44,21 +55,16 @@ class GamePackTeamReports extends ConsumerWidget {
             subtitle: '$error',
           ),
           data: (active) {
-            final matching =
-                active
-                    .where(
-                      (row) =>
-                          row.team?.id == team &&
-                          row.gamePack.id == release.id &&
-                          forms.containsKey(row.formId),
-                    )
-                    .toList()
-                  ..sort((a, b) => b.capturedAt.compareTo(a.capturedAt));
-            final cards = <Widget>[];
-            for (final row in matching) {
+            final notes = <_Note>[];
+            for (final row in active) {
+              if (row.team?.id != widget.team ||
+                  row.gamePack.id != widget.release.id ||
+                  !forms.containsKey(row.formId)) {
+                continue;
+              }
               final form = forms[row.formId]!;
               final noteFields =
-                  notesOnly &&
+                  widget.notesOnly &&
                       (form.kind == GamePackFormKind.match ||
                           form.kind == GamePackFormKind.pit)
                   ? form.controls
@@ -77,26 +83,165 @@ class GamePackTeamReports extends ConsumerWidget {
                   )) {
                 continue;
               }
-              cards.add(
-                GamePackReportCard(
-                  report: row,
-                  release: release,
-                  fields: noteFields,
-                  scoutName: row.scout == null
-                      ? null
-                      : scoutNames[row.scout!.id],
-                ),
-              );
+              notes.add((row: row, fields: noteFields));
             }
-            if (cards.isEmpty) {
+            notes.sort((a, b) {
+              final chronological = a.row.capturedAt.compareTo(
+                b.row.capturedAt,
+              );
+              if (chronological != 0) {
+                return _newestFirst ? -chronological : chronological;
+              }
+              return _newestFirst
+                  ? b.row.id.compareTo(a.row.id)
+                  : a.row.id.compareTo(b.row.id);
+            });
+            if (notes.isEmpty) {
               return const BearingsStatusView(
                 icon: LucideIcons.fileText,
                 title: 'No reports recorded',
               );
             }
-            return BearingsCardList(children: cards);
+
+            final sources = [
+              for (final form in forms.values)
+                if (notes.any((note) => note.row.formId == form.id))
+                  (id: form.id, label: form.label),
+            ];
+            final sourceIds = {for (final source in sources) source.id};
+            final selectedSources = _selectedSources.intersection(sourceIds);
+            final visible = selectedSources.isEmpty
+                ? notes
+                : notes
+                      .where(
+                        (note) => selectedSources.contains(note.row.formId),
+                      )
+                      .toList();
+            final cards = [
+              for (final note in visible)
+                GamePackReportCard(
+                  report: note.row,
+                  release: widget.release,
+                  fields: note.fields,
+                  scoutName: note.row.scout == null
+                      ? null
+                      : scoutNames[note.row.scout!.id],
+                ),
+            ];
+
+            return Column(
+              children: [
+                if (widget.notesOnly &&
+                    (notes.length > 1 || sources.length > 1))
+                  _NotesToolbar(
+                    sources: sources,
+                    selected: selectedSources,
+                    onSourcesChanged: (next) => setState(() {
+                      _selectedSources
+                        ..clear()
+                        ..addAll(next);
+                    }),
+                    newestFirst: _newestFirst,
+                    onNewestFirstChanged: (value) =>
+                        setState(() => _newestFirst = value),
+                  ),
+                Expanded(
+                  child: cards.isEmpty
+                      ? BearingsStatusView(
+                          icon: LucideIcons.listFilter,
+                          title: 'No notes match these filters',
+                          action: TextButton(
+                            onPressed: () =>
+                                setState(() => _selectedSources.clear()),
+                            child: const Text('Clear filters'),
+                          ),
+                        )
+                      : BearingsCardList(children: cards),
+                ),
+              ],
+            );
           },
         );
+  }
+}
+
+class _NotesToolbar extends StatelessWidget {
+  const _NotesToolbar({
+    required this.sources,
+    required this.selected,
+    required this.onSourcesChanged,
+    required this.newestFirst,
+    required this.onNewestFirstChanged,
+  });
+
+  final List<({String id, String label})> sources;
+  final Set<String> selected;
+  final ValueChanged<Set<String>> onSourcesChanged;
+  final bool newestFirst;
+  final ValueChanged<bool> onNewestFirstChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 600),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          child: Row(
+            spacing: 8,
+            children: [
+              if (sources.length > 1)
+                BearingsPopupMenu.button(
+                  label: selected.isEmpty
+                      ? 'All sources'
+                      : 'Sources (${selected.length})',
+                  tooltip: 'Filter notes by source',
+                  icon: selected.isEmpty
+                      ? LucideIcons.listFilter
+                      : LucideIcons.listFilterPlus,
+                  menuChildren: [
+                    for (final source in sources)
+                      BearingsMenuItem(
+                        selected: selected.contains(source.id),
+                        onPressed: () {
+                          final next = {...selected};
+                          if (!next.remove(source.id)) next.add(source.id);
+                          onSourcesChanged(next);
+                        },
+                        child: Text(source.label),
+                      ),
+                    if (selected.isNotEmpty)
+                      BearingsMenuItem(
+                        onPressed: () => onSourcesChanged({}),
+                        child: const Text('Clear filters'),
+                      ),
+                  ],
+                ),
+              const Spacer(),
+              BearingsPopupMenu.button(
+                label: newestFirst ? 'Newest first' : 'Oldest first',
+                tooltip: 'Sort notes by date',
+                icon: newestFirst
+                    ? LucideIcons.arrowDownWideNarrow
+                    : LucideIcons.arrowUpNarrowWide,
+                menuChildren: [
+                  BearingsMenuItem(
+                    selected: newestFirst,
+                    onPressed: () => onNewestFirstChanged(true),
+                    child: const Text('Newest first'),
+                  ),
+                  BearingsMenuItem(
+                    selected: !newestFirst,
+                    onPressed: () => onNewestFirstChanged(false),
+                    child: const Text('Oldest first'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 
