@@ -18,7 +18,6 @@ import 'package:services/providers/grove_provider.dart';
 import 'package:services/providers/permissions_provider.dart';
 import 'package:ui/ui.dart';
 import 'package:uuid/uuid.dart';
-
 class GamePackAuditPage extends ConsumerStatefulWidget {
   const GamePackAuditPage({
     super.key,
@@ -532,7 +531,7 @@ class _AuditOverviewList extends StatelessWidget {
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              onTap: () => Navigator.of(context).push(
+              onTap: () => Navigator.of(context, rootNavigator: true).push(
                 MaterialPageRoute<void>(
                   builder: (_) => _IncompleteMatchDetailPage(
                     event: event,
@@ -554,7 +553,7 @@ class _AuditOverviewList extends StatelessWidget {
                 if (issue.teamLabel != null) 'Team ${issue.teamLabel}',
                 if (issue.scoutName != null) 'by ${issue.scoutName}',
               ].join(' · '),
-              onTap: () => Navigator.of(context).push(
+              onTap: () => Navigator.of(context, rootNavigator: true).push(
                 MaterialPageRoute<void>(
                   builder: (_) => _NotInTbaDetailPage(
                     release: release,
@@ -586,7 +585,7 @@ class _AuditOverviewList extends StatelessWidget {
                 issue.identical ? LucideIcons.copy : LucideIcons.triangleAlert,
                 color: issue.identical ? colors.primary : colors.error,
               ),
-              onTap: () => Navigator.of(context).push(
+              onTap: () => Navigator.of(context, rootNavigator: true).push(
                 MaterialPageRoute<void>(
                   builder: (_) => _DuplicateDetailPage(
                     release: release,
@@ -616,7 +615,7 @@ class _AuditOverviewList extends StatelessWidget {
                   fontWeight: FontWeight.w700,
                 ),
               ),
-              onTap: () => Navigator.of(context).push(
+              onTap: () => Navigator.of(context, rootNavigator: true).push(
                 MaterialPageRoute<void>(
                   builder: (_) => _IncorrectDataDetailPage(
                     release: release,
