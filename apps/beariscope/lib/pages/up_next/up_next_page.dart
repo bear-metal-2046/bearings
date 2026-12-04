@@ -20,6 +20,8 @@ import 'package:ui/widgets/bearings_spinner.dart';
 
 enum _MatchFilter { all, bearMetal }
 
+enum _MatchSort { soonest, latest }
+
 Object _rootError(Object error) =>
     error is ProviderException ? _rootError(error.exception) : error;
 
@@ -34,6 +36,7 @@ class UpNextPage extends ConsumerStatefulWidget {
 
 class _UpNextPageState extends ConsumerState<UpNextPage> {
   _MatchFilter _filter = _MatchFilter.bearMetal;
+  _MatchSort _sort = _MatchSort.soonest;
 
   @override
   Widget build(BuildContext context) {
@@ -61,6 +64,22 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
                 onPressed: controller.openDrawer,
               ),
         actions: [
+          BearingsPopupMenu.icon(
+            icon: const Icon(LucideIcons.clock),
+            tooltip: 'Sort matches',
+            menuChildren: [
+              BearingsMenuItem(
+                selected: _sort == _MatchSort.soonest,
+                onPressed: () => setState(() => _sort = _MatchSort.soonest),
+                child: const Text('Soonest First'),
+              ),
+              BearingsMenuItem(
+                selected: _sort == _MatchSort.latest,
+                onPressed: () => setState(() => _sort = _MatchSort.latest),
+                child: const Text('Latest First'),
+              ),
+            ],
+          ),
           BearingsPopupMenu.icon(
             icon: Icon(
               _filter == _MatchFilter.bearMetal
@@ -141,12 +160,14 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
                   : upNext.matches
                         .where((match) => match.includes2046)
                         .toList(),
+              latestFirst: _sort == _MatchSort.latest,
               onRefresh: refreshSchedule,
             );
           }
           return _MatchList(
             matches: upNext.matches,
             bearMetalOnly: _filter == _MatchFilter.bearMetal,
+            latestFirst: _sort == _MatchSort.latest,
             source: upNext.source,
             nexusProblem: upNext.nexusProblem,
             eventContext: upNext.eventContext,
@@ -203,6 +224,7 @@ class _MatchList extends StatelessWidget {
   const _MatchList({
     required this.matches,
     required this.bearMetalOnly,
+    required this.latestFirst,
     required this.source,
     required this.nexusProblem,
     required this.eventContext,
@@ -211,6 +233,7 @@ class _MatchList extends StatelessWidget {
 
   final List<UpNextMatch> matches;
   final bool bearMetalOnly;
+  final bool latestFirst;
   final UpNextSource source;
   final String? nexusProblem;
   final EventStatusSnapshot? eventContext;
@@ -270,7 +293,7 @@ class _MatchList extends StatelessWidget {
           ),
         )
       else
-        ...items,
+        ...latestFirst ? items.reversed : items,
     ];
 
     return RefreshIndicator(
@@ -286,9 +309,14 @@ class _MatchList extends StatelessWidget {
 }
 
 class _ScheduleList extends StatelessWidget {
-  const _ScheduleList({required this.matches, required this.onRefresh});
+  const _ScheduleList({
+    required this.matches,
+    required this.latestFirst,
+    required this.onRefresh,
+  });
 
   final List<UpNextMatch> matches;
+  final bool latestFirst;
   final Future<void> Function() onRefresh;
 
   @override
@@ -310,7 +338,7 @@ class _ScheduleList extends StatelessWidget {
               ),
             )
           else
-            for (final match in matches)
+            for (final match in latestFirst ? matches.reversed : matches)
               UpNextScheduleCard(key: ValueKey(match.key), match: match),
         ],
       ),

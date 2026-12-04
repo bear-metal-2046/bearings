@@ -24,7 +24,7 @@ class UpNextScheduleCard extends StatelessWidget {
     final time = match.displayTime;
     return BearingsCard(
       title: match.displayName,
-      subtitle: time == null ? 'Time TBD' : _timeFormat.format(time),
+      subtitle: time == null ? null : _timeFormat.format(time),
       onTap: () => context.push('/up_next/${match.key}'),
     );
   }
