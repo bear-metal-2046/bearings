@@ -1,5 +1,4 @@
 import 'dart:typed_data';
-import 'dart:ui' as ui;
 
 import 'package:beariscope/pages/flash_cards/decks/flash_card_deck_model.dart';
 import 'package:image/image.dart' as img;
@@ -31,37 +30,6 @@ QrCode createFlashCardQr(String code) {
     }
   }
   throw const FormatException('The deck is too large for a QR code.');
-}
-
-/// Includes a white quiet zone, independent of the app's current theme.
-Future<Uint8List> renderFlashCardQr(String code) async {
-  const size = 1024.0;
-  final qr = createFlashCardQr(code);
-  // Four clear modules on every side, with whole-pixel modules for export.
-  final moduleSize = (size / (qr.moduleCount + 8)).floorToDouble();
-  final qrSize = moduleSize * qr.moduleCount;
-  final quietZone = (size - qrSize) / 2;
-  final recorder = ui.PictureRecorder();
-  final canvas = ui.Canvas(recorder);
-  canvas.drawRect(
-    const ui.Rect.fromLTWH(0, 0, size, size),
-    ui.Paint()..color = const ui.Color(0xffffffff),
-  );
-  canvas.translate(quietZone, quietZone);
-  QrPainter.withQr(
-    qr: qr,
-    gapless: true,
-  ).paint(canvas, ui.Size(qrSize, qrSize));
-  final picture = recorder.endRecording();
-  final image = await picture.toImage(size.toInt(), size.toInt());
-  try {
-    final data = await image.toByteData(format: ui.ImageByteFormat.png);
-    if (data == null) throw StateError('The QR code could not be rendered.');
-    return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
-  } finally {
-    image.dispose();
-    picture.dispose();
-  }
 }
 
 /// Runs in compute() for file imports; camera imports use mobile_scanner.

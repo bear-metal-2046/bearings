@@ -1,19 +1,20 @@
-import 'package:beariscope/widgets/beariscope_alert_dialog.dart';
+import 'package:ui/widgets/bearings_alert_dialog.dart';
 import 'package:beariscope/pages/settings/image_crop_dialog.dart';
 
 import 'dart:typed_data';
 
 import 'package:beariscope/utils/image_processor.dart';
-import 'package:beariscope/widgets/settings_group.dart';
+import 'package:ui/widgets/bearings_setting_group.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:mime/mime.dart';
-import 'package:services/providers/api_provider.dart';
 import 'package:services/providers/auth_provider.dart';
+import 'package:services/providers/demo_mode_provider.dart';
 import 'package:services/providers/user_profile_provider.dart';
 import 'package:services/widgets/profile_picture.dart';
+import 'package:ui/widgets/bearings_spinner.dart';
 
 class AccountSettingsPage extends ConsumerStatefulWidget {
   const AccountSettingsPage({super.key});
@@ -270,11 +271,7 @@ class _AccountSettingsPageState extends ConsumerState<AccountSettingsPage> {
     try {
       await ref
           .read(userProfileServiceProvider)
-          .uploadProfilePhoto(
-            processedBytes,
-            contentType: 'image/jpeg',
-            fileExtension: 'jpg',
-          );
+          .uploadProfilePhoto(processedBytes);
       if (mounted) {
         ScaffoldMessenger.of(
           context,
@@ -292,19 +289,19 @@ class _AccountSettingsPageState extends ConsumerState<AccountSettingsPage> {
   }
 
   Future<void> _deleteAccount(BuildContext context) async {
-    final confirmed = await BeariscopeAlertDialog.show<bool>(
+    final confirmed = await BearingsAlertDialog.show<bool>(
       context: context,
       title: 'Delete Account',
       message:
-          'This will permanently delete your account and all associated data. '
+          'This will permanently delete your account and profile. '
           'This action cannot be undone.\n\n'
           'Are you sure you want to delete your account?',
       actions: const [
-        BeariscopeAlertAction(label: 'Cancel', result: false),
-        BeariscopeAlertAction(
+        BearingsAlertAction(label: 'Cancel', result: false),
+        BearingsAlertAction(
           label: 'Delete Account',
           result: true,
-          role: BeariscopeAlertActionRole.destructive,
+          role: BearingsAlertActionRole.destructive,
         ),
       ],
     );
@@ -313,7 +310,7 @@ class _AccountSettingsPageState extends ConsumerState<AccountSettingsPage> {
 
     setState(() => _isDeletingAccount = true);
     try {
-      await ref.read(honeycombClientProvider).delete('/profile');
+      await ref.read(userProfileServiceProvider).deleteAccount();
       if (context.mounted) {
         final auth = await ref.read(authProvider.future);
         await auth.logout();
@@ -331,38 +328,42 @@ class _AccountSettingsPageState extends ConsumerState<AccountSettingsPage> {
 
   Future<void> _signOut(BuildContext context) async {
     final confirmed =
-        await BeariscopeAlertDialog.show<bool>(
+        await BearingsAlertDialog.show<bool>(
           context: context,
           title: 'Sign Out',
           message: 'Are you sure you want to sign out?',
           actions: const [
-            BeariscopeAlertAction(label: 'Cancel', result: false),
-            BeariscopeAlertAction(
+            BearingsAlertAction(label: 'Cancel', result: false),
+            BearingsAlertAction(
               label: 'Sign Out',
               result: true,
-              role: BeariscopeAlertActionRole.primary,
+              role: BearingsAlertActionRole.primary,
             ),
           ],
         ) ??
         false;
 
     if (confirmed && context.mounted) {
-      final auth = await ref.read(authProvider.future);
-      await auth.logout(federated: true);
+      if (ref.read(isDemoModeProvider)) {
+        ref.read(demoModeProvider.notifier).exit();
+      } else {
+        final auth = await ref.read(authProvider.future);
+        await auth.logout(federated: true);
+      }
     }
   }
 
   Future<void> _sendPasswordReset() async {
-    final confirm = await BeariscopeAlertDialog.show<bool>(
+    final confirm = await BearingsAlertDialog.show<bool>(
       context: context,
       title: 'Reset Password',
       message: 'Are you sure you want to send a password reset email?',
       actions: const [
-        BeariscopeAlertAction(label: 'Cancel', result: false),
-        BeariscopeAlertAction(
+        BearingsAlertAction(label: 'Cancel', result: false),
+        BearingsAlertAction(
           label: 'Send',
           result: true,
-          role: BeariscopeAlertActionRole.primary,
+          role: BearingsAlertActionRole.primary,
         ),
       ],
     );
@@ -390,6 +391,7 @@ class _AccountSettingsPageState extends ConsumerState<AccountSettingsPage> {
 
   @override
   Widget build(BuildContext context) {
+    final isDemo = ref.watch(isDemoModeProvider);
     final userInfo = ref.watch(userInfoProvider);
     if (userInfo.hasValue) {
       _syncFromUser(userInfo.value);
@@ -410,52 +412,55 @@ class _AccountSettingsPageState extends ConsumerState<AccountSettingsPage> {
       body: ListView(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         children: [
-          SettingsGroup(
+          BearingsSettingGroup(
             title: 'Profile',
             children: [
               Padding(
                 padding: const EdgeInsets.all(16),
                 child: Row(
                   children: [
-                    Tooltip(
-                      message: 'Change profile photo',
-                      child: InkWell(
-                        onTap: _isUploadingPhoto ? null : _changePhoto,
-                        borderRadius: BorderRadius.circular(100),
-                        child: Stack(
-                          clipBehavior: Clip.none,
-                          children: [
-                            const ProfilePicture(size: 28),
-                            Positioned(
-                              bottom: -2,
-                              right: -2,
-                              child: Container(
-                                padding: const EdgeInsets.all(3),
-                                decoration: BoxDecoration(
-                                  color: Theme.of(context)
-                                      .colorScheme
-                                      .tertiaryContainer,
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
+                    if (isDemo)
+                      const ProfilePicture(size: 28)
+                    else
+                      Tooltip(
+                        message: 'Change profile photo',
+                        child: InkWell(
+                          onTap: _isUploadingPhoto ? null : _changePhoto,
+                          borderRadius: BorderRadius.circular(100),
+                          child: Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              const ProfilePicture(size: 28),
+                              Positioned(
+                                bottom: -2,
+                                right: -2,
+                                child: Container(
+                                  padding: const EdgeInsets.all(3),
+                                  decoration: BoxDecoration(
                                     color: Theme.of(context)
                                         .colorScheme
-                                        .surfaceContainer,
-                                    width: 2,
+                                        .tertiaryContainer,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .surfaceContainer,
+                                      width: 2,
+                                    ),
+                                  ),
+                                  child: Icon(
+                                    LucideIcons.camera,
+                                    size: 12,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onTertiaryContainer,
                                   ),
                                 ),
-                                child: Icon(
-                                  LucideIcons.camera,
-                                  size: 12,
-                                  color: Theme.of(context)
-                                      .colorScheme
-                                      .onTertiaryContainer,
-                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
-                    ),
                     const SizedBox(width: 16),
                     Expanded(
                       child: Column(
@@ -486,7 +491,7 @@ class _AccountSettingsPageState extends ConsumerState<AccountSettingsPage> {
             ],
           ),
           const SizedBox(height: 16),
-          SettingsGroup(
+          BearingsSettingGroup(
             title: 'Details',
             children: [
               Padding(
@@ -510,6 +515,7 @@ class _AccountSettingsPageState extends ConsumerState<AccountSettingsPage> {
                     const SizedBox(height: 12),
                     TextField(
                       controller: _emailController,
+                      enabled: !isDemo,
                       onChanged: (_) {
                         setState(() {
                           _emailTouched = true;
@@ -517,6 +523,9 @@ class _AccountSettingsPageState extends ConsumerState<AccountSettingsPage> {
                       },
                       decoration: InputDecoration(
                         labelText: 'Email',
+                        helperText: isDemo
+                            ? 'Email cannot be changed in demo mode'
+                            : null,
                         errorText: showEmailError,
                         border: OutlineInputBorder(),
                       ),
@@ -531,8 +540,9 @@ class _AccountSettingsPageState extends ConsumerState<AccountSettingsPage> {
                             ? const SizedBox(
                                 width: 16,
                                 height: 16,
-                                child: CircularProgressIndicator(
+                                child: BearingsSpinner(
                                   strokeWidth: 2,
+                                  useForegroundColor: true,
                                 ),
                               )
                             : const Icon(LucideIcons.save),
@@ -545,55 +555,67 @@ class _AccountSettingsPageState extends ConsumerState<AccountSettingsPage> {
             ],
           ),
           const SizedBox(height: 16),
-          SettingsGroup(
-            title: 'Security',
+          BearingsSettingGroup(
+            title: isDemo ? 'Session' : 'Security',
             children: [
-              ListTile(
-                leading: const Icon(LucideIcons.rotateCcwKey),
-                title: const Text('Reset Password'),
-                subtitle: const Text('Send a password reset email'),
-                trailing: _isSendingReset
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : null,
-                onTap: _isSendingReset ? null : _sendPasswordReset,
-              ),
-              ListTile(
-                leading: Icon(LucideIcons.logOut),
-                title: Text('Sign Out'),
-                subtitle: Text('Sign out of your account'),
-                onTap: () => _signOut(context),
-              ),
-              ListTile(
-                leading: Icon(
-                  LucideIcons.bomb,
-                  color: Theme.of(context).colorScheme.error,
+              if (!isDemo)
+                ListTile(
+                  leading: const Icon(LucideIcons.rotateCcwKey),
+                  title: const Text('Reset Password'),
+                  subtitle: const Text('Send a password reset email'),
+                  trailing: _isSendingReset
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: BearingsSpinner(strokeWidth: 2),
+                        )
+                      : null,
+                  onTap: _isSendingReset ? null : _sendPasswordReset,
                 ),
-                title: Text(
-                  'Delete Account',
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
+              ListTile(
+                leading: const Icon(LucideIcons.logOut),
+                title: Text(isDemo ? 'Exit Demo Mode' : 'Sign Out'),
                 subtitle: Text(
-                  'Permanently delete your account and all data',
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                  isDemo
+                      ? 'Return to the sign-in screen'
+                      : 'Sign out of your account',
                 ),
-                trailing: _isDeletingAccount
-                    ? SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Theme.of(context).colorScheme.error,
-                        ),
-                      )
-                    : null,
-                onTap: _isDeletingAccount
-                    ? null
-                    : () => _deleteAccount(context),
+                onTap: () => isDemo
+                    ? ref.read(demoModeProvider.notifier).exit()
+                    : _signOut(context),
               ),
+              if (!isDemo)
+                ListTile(
+                  leading: Icon(
+                    LucideIcons.bomb,
+                    color: Theme.of(context).colorScheme.error,
+                  ),
+                  title: Text(
+                    'Delete Account',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                  subtitle: Text(
+                    'Permanently delete your account and all data',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                  trailing: _isDeletingAccount
+                      ? SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: BearingsSpinner(
+                            strokeWidth: 2,
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        )
+                      : null,
+                  onTap: _isDeletingAccount
+                      ? null
+                      : () => _deleteAccount(context),
+                ),
             ],
           ),
           const SizedBox(height: 16),

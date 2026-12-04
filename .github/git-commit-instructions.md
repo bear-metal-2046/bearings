@@ -1,10 +1,13 @@
 # Git Commit Instructions
 
-Use conventional commits with one of these scopes:
+Use Conventional Commits for squash commits on `main`, with one of these scopes:
 
 - `beariscope`
 - `bearimetric`
 - `core`
+- `gamepack`
+- `grove`
+- `grove_generator`
 - `services`
 - `ui`
 - `honeycomb`

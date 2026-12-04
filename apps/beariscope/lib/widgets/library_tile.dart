@@ -1,26 +1,33 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Shared library spacing, including room for the floating create action.
+/// A responsive grid that uses the surrounding scaffold's scroll padding.
 class LibraryGrid extends StatelessWidget {
   const LibraryGrid({
     super.key,
     required this.itemCount,
     required this.itemBuilder,
+    required this.padding,
     this.physics,
+    this.header,
+    this.footer,
   });
 
   final int itemCount;
   final IndexedWidgetBuilder itemBuilder;
   final ScrollPhysics? physics;
+  final EdgeInsets padding;
+  final Widget? header;
+  final Widget? footer;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, bounds) {
-      final padding = ((bounds.maxWidth - 1080) / 2).clamp(
-        16.0,
-        double.infinity,
+      final gutter = (bounds.maxWidth - 1080) / 2;
+      final contentPadding = padding.copyWith(
+        left: gutter > padding.left ? gutter : padding.left,
+        right: gutter > padding.right ? gutter : padding.right,
       );
-      final width = bounds.maxWidth - padding * 2;
+      final width = bounds.maxWidth - contentPadding.horizontal;
       final scaler = MediaQuery.textScalerOf(context);
       final largeText = scaler.scale(14) > 20;
       final columns = ((width + 16) / (largeText ? 296 : 172)).floor().clamp(
@@ -32,17 +39,41 @@ class LibraryGrid extends StatelessWidget {
       final extraHeight =
           (scaler.scale(16) - 16).clamp(0.0, double.infinity) * 3 +
           (scaler.scale(12) - 12).clamp(0.0, double.infinity) * 3;
-      return GridView.builder(
+      const sectionSpacing = 16.0;
+      final headerPadding = contentPadding.copyWith(bottom: 0);
+      final gridPadding = contentPadding.copyWith(
+        top: header == null ? contentPadding.top : sectionSpacing,
+        bottom: footer == null ? contentPadding.bottom : sectionSpacing,
+      );
+      return CustomScrollView(
         physics: physics,
-        padding: EdgeInsets.fromLTRB(padding, 16, padding, 104),
-        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: columns,
-          crossAxisSpacing: 16,
-          mainAxisSpacing: 16,
-          mainAxisExtent: 228 + extraHeight,
-        ),
-        itemCount: itemCount,
-        itemBuilder: itemBuilder,
+        slivers: [
+          if (header case final header?)
+            SliverPadding(
+              padding: headerPadding,
+              sliver: SliverToBoxAdapter(child: header),
+            ),
+          SliverPadding(
+            padding: gridPadding,
+            sliver: SliverGrid(
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: columns,
+                crossAxisSpacing: 16,
+                mainAxisSpacing: 16,
+                mainAxisExtent: 228 + extraHeight,
+              ),
+              delegate: SliverChildBuilderDelegate(
+                itemBuilder,
+                childCount: itemCount,
+              ),
+            ),
+          ),
+          if (footer case final footer?)
+            SliverPadding(
+              padding: contentPadding.copyWith(top: sectionSpacing),
+              sliver: SliverToBoxAdapter(child: footer),
+            ),
+        ],
       );
     },
   );

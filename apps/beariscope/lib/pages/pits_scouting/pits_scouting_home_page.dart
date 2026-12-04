@@ -1,21 +1,35 @@
+import 'package:core/core.dart'
+    show
+        PitLayout,
+        GamePackFormKind,
+        GamePackReport,
+        Scout,
+        gamePackReadPermission,
+        gamePackSubmitPermission,
+        gamePackCorrectPermission;
+import 'package:grove/grove.dart' show QueryResult;
+import 'package:beariscope/widgets/grove_load_message.dart';
+import 'package:services/providers/competition_provider.dart';
+import 'package:services/providers/gamepack_analysis_provider.dart';
+import 'package:services/providers/gamepack_provider.dart';
+import 'package:services/providers/grove_provider.dart';
+import 'package:services/providers/permissions_provider.dart';
 import 'package:beariscope/models/pits_scouting_models.dart';
-import 'package:beariscope/models/scouting_document.dart';
+import 'package:beariscope/pages/gamepacks/report_page.dart';
 import 'package:beariscope/pages/main_view.dart';
 import 'package:beariscope/pages/pits_scouting/pits_map_view.dart';
 import 'package:beariscope/pages/pits_scouting/pits_scouting_assets.dart';
 import 'package:beariscope/pages/team_lookup/team_model.dart';
 import 'package:beariscope/providers/current_event_provider.dart';
 import 'package:beariscope/providers/pits_scouting_provider.dart';
-import 'package:beariscope/providers/scouting_data_provider.dart';
-import 'package:beariscope/utils/platform_utils_stub.dart'
-    if (dart.library.io) 'package:beariscope/utils/platform_utils.dart';
-import 'package:beariscope/widgets/beariscope_card.dart';
-import 'package:beariscope/widgets/beariscope_search_bar.dart';
-import 'package:beariscope/widgets/beariscope_status_view.dart';
+import 'package:ui/widgets/bearings_popup_menu.dart';
+import 'package:ui/widgets/bearings_card.dart';
+import 'package:ui/widgets/bearings_scaffold.dart';
+import 'package:ui/widgets/bearings_status_view.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:services/providers/api_provider.dart';
+import 'package:ui/widgets/bearings_spinner.dart';
 
 class PitsScoutingHomePage extends ConsumerStatefulWidget {
   const PitsScoutingHomePage({super.key});
@@ -25,73 +39,20 @@ class PitsScoutingHomePage extends ConsumerStatefulWidget {
       PitsScoutingHomePageState();
 }
 
-class PitsScoutingHomePageState extends ConsumerState<PitsScoutingHomePage>
-    with SingleTickerProviderStateMixin {
-  late final TabController _tabController;
+class PitsScoutingHomePageState extends ConsumerState<PitsScoutingHomePage> {
+  late final TextEditingController _searchController;
   PitsScoutingFilter _statusFilter = PitsScoutingFilter.allTeams;
-
-  void _openScoutingForm(
-    BuildContext context,
-    int teamNumber,
-    String teamName,
-    bool scouted,
-  ) {
-    ScoutingDocument? existingDoc;
-    if (scouted) {
-      final eventKey = ref.read(currentEventProvider);
-      final allDocs = ref.read(scoutingDataProvider).asData?.value ?? [];
-      final pitsDocs =
-          allDocs
-              .where(
-                (doc) =>
-                    doc.meta?['type'] == 'pits' &&
-                    doc.meta?['event'] == eventKey &&
-                    (doc.data['teamNumber'] as num?)?.toInt() == teamNumber,
-              )
-              .toList()
-            ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
-      existingDoc = pitsDocs.firstOrNull;
-    }
-
-    Navigator.of(context, rootNavigator: true)
-        .push<bool>(
-          MaterialPageRoute(
-            builder: (_) => PitsScoutingFormPage(
-              teamNumber: teamNumber,
-              teamName: teamName,
-              scouted: scouted,
-              initialDoc: existingDoc,
-            ),
-          ),
-        )
-        .then((result) {
-          if (result == true) {
-            // Refresh cross-device scouted status from honeycomb.
-            ref.read(scoutingDataProvider.notifier).refresh();
-          }
-        });
-  }
 
   @override
   void initState() {
     super.initState();
-    ref
-        .read(pitsSearchControllerProvider)
-        .addListener(_handleSearchControllerChanged);
-    _tabController = TabController(length: 2, vsync: this)
-      ..addListener(() {
-        if (mounted) {
-          setState(() {});
-        }
-      });
+    _searchController = ref.read(pitsSearchControllerProvider);
+    _searchController.addListener(_handleSearchControllerChanged);
   }
 
   @override
   void dispose() {
-    ref
-        .read(pitsSearchControllerProvider)
-        .removeListener(_handleSearchControllerChanged);
-    _tabController.dispose();
+    _searchController.removeListener(_handleSearchControllerChanged);
     super.dispose();
   }
 
@@ -103,325 +64,224 @@ class PitsScoutingHomePageState extends ConsumerState<PitsScoutingHomePage>
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final main = MainViewController.of(context);
-        final selectedEvent = ref.watch(currentEventProvider);
-        final teamsAsync = ref.watch(pitsTeamsProvider);
-        final scoutedNums = ref.watch(pitsScoutedProvider);
-        final teamNameMap = ref.watch(pitsTeamNameMapProvider);
-        final searchController = ref.watch(pitsSearchControllerProvider);
-        final searchFocusNode = ref.watch(pitsSearchFocusNodeProvider);
-        final isMobile = PlatformUtils.isMobile();
-        final searchInAppBar = !isMobile && constraints.maxWidth > 900;
+    final main = MainViewController.of(context);
+    final teamsAsync = ref.watch(pitsTeamsProvider);
+    final event = ref.watch(currentEventProvider);
+    final permission = ref.watch(permissionCheckerProvider);
+    final assignment = permission?.hasPermission(gamePackReadPermission) == true
+        ? ref.watch(eventGamePackProvider(event)).value
+        : null;
+    final release = assignment;
+    final pitForm = release?.definition.formFor(GamePackFormKind.pit);
+    final history =
+        release != null && permission?.canReadGamePackAnalysis == true
+        ? ref.watch(activeGamePackReportsProvider(event)).value
+        : null;
+    final reports = <int, GamePackReport>{};
+    for (final row in history ?? const <GamePackReport>[]) {
+      if (row.formId != pitForm?.id || row.gamePack.id != release!.id) continue;
+      final team = int.tryParse(row.team?.id.replaceFirst('frc', '') ?? '');
+      if (team == null) continue;
+      final existing = reports[team];
+      if (existing == null || row.capturedAt.isAfter(existing.capturedAt)) {
+        reports[team] = row;
+      }
+    }
+    final scouts = ref.watch(scoutRosterProvider).value ?? const <Scout>[];
+    final scoutNames = {for (final scout in scouts) scout.uuid: scout.name};
+    final scoutedNums = history == null ? null : reports.keys.toSet();
+    final maySubmit =
+        permission?.hasPermission(gamePackSubmitPermission) == true;
+    final mayCorrect =
+        permission?.hasPermission(gamePackCorrectPermission) == true;
+    final canEditPit = maySubmit || mayCorrect;
+    final canOpen = pitForm != null && (maySubmit || history != null);
 
-        Future<void> onRefresh() async {
-          final client = ref.read(honeycombClientProvider);
-          client.invalidateCache(
-            '/teams',
-            queryParams: {'event': selectedEvent},
-          );
-          client.invalidateCache(
-            '/pits',
-            queryParams: {'event': selectedEvent},
-          );
-          ref.invalidate(pitsTeamsProvider);
-          ref.invalidate(pitsMapProvider);
-          await ref.read(scoutingDataProvider.notifier).refresh();
-        }
+    Future<void> openTeam(int number, String name) async {
+      final previous = reports[number];
+      if (release == null || (previous == null && !maySubmit)) return;
+      final saved = await Navigator.of(context, rootNavigator: true).push<bool>(
+        MaterialPageRoute(
+          builder: (_) => GamePackReportPage(
+            title: 'Scouting $number: $name',
+            event: event,
+            release: release,
+            kind: GamePackFormKind.pit,
+            team: 'frc$number',
+            previous: previous,
+            writable: canEditPit,
+          ),
+        ),
+      );
+      if (saved == true && context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Pit report saved')));
+      }
+    }
 
-        return Scaffold(
-          appBar: AppBar(
-            title: const Text('Pits'),
-            flexibleSpace: searchInAppBar
-                ? AnimatedBuilder(
-                    animation: _tabController.animation!,
-                    child: BeariscopeCenteredAppBarSearch(
-                      searchBar: _buildSearchBar(
-                        controller: searchController,
-                        focusNode: searchFocusNode,
-                      ),
-                    ),
-                    builder: (context, child) {
-                      final progress = _tabController.animation!.value.clamp(
-                        0.0,
-                        1.0,
-                      );
+    Future<void> refreshData() async {
+      final container = ProviderScope.containerOf(context, listen: false);
+      retryCompetitionTeams(container, event);
+      ref.invalidate(gamePackReportHistoryProvider(event));
+      ref.invalidate(pitsMapProvider);
+    }
 
-                      return IgnorePointer(
-                        ignoring: progress == 0,
-                        child: Opacity(opacity: progress, child: child),
-                      );
-                    },
-                  )
-                : null,
-            // Widget that works in AppBar(bottom: ) param and combines TabBar and the PitsProgressBar
-            bottom: PreferredSize(
-              preferredSize: Size.fromHeight(80),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                // Prevents the Column from taking up the whole screen
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // The TabBar
-                  TabBar(
-                    controller: _tabController,
-                    tabs: const [
-                      Tab(text: 'Map'),
-                      Tab(text: 'List'),
-                    ],
-                  ),
-                  // Loads all the team data outside of _buildListTab()
-                  teamsAsync.when(
-                    // Padding prevents "Failed to update ui" error
-                    loading: () => const Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: 16.0,
-                        vertical: 12.0,
-                      ),
-                      child: Center(child: LinearProgressIndicator()),
-                    ),
-                    error: (err, stack) => BeariscopeStatusView(
-                      icon: LucideIcons.circleAlert,
-                      iconColor: Theme.of(context).colorScheme.error,
-                      title: 'Teams unavailable',
-                      subtitle: 'Error loading teams: $err',
-                      action: FilledButton.icon(
-                        onPressed: () => ref.invalidate(pitsTeamsProvider),
-                        icon: const Icon(LucideIcons.rotateCw),
-                        label: const Text('Retry'),
-                      ),
-                    ),
-                    data: (teams) {
-                      // Progress bar at the top of the Pits Scouting Page
-                      return PitsProgressBar(
-                        numberOfTeams: teams.length,
-                        currentScoutedTeams: teams
-                            .where((t) => scoutedNums.contains(t.number))
-                            .length,
-                      );
-                    },
-                  ),
-                ],
+    final pitLayout = ref.watch(pitsMapProvider);
+    final teamNameMap = {
+      for (final team in teamsAsync.value ?? const <Team>[])
+        team.number: team.name,
+    };
+    final searchController = ref.watch(pitsSearchControllerProvider);
+    final searchFocusNode = ref.watch(pitsSearchFocusNodeProvider);
+
+    Widget withTeams(Widget Function(List<Team>) builder) => teamsAsync.when(
+      loading: () => const Center(child: BearingsSpinner()),
+      error: (err, stack) => BearingsStatusView(
+        icon: LucideIcons.circleAlert,
+        iconColor: Theme.of(context).colorScheme.error,
+        title: 'Teams unavailable',
+        subtitle: groveLoadMessage(err),
+        action: FilledButton.icon(
+          onPressed: () => retryCompetitionTeams(
+            ProviderScope.containerOf(context, listen: false),
+            ref.read(currentEventProvider),
+          ),
+          icon: const Icon(LucideIcons.rotateCw),
+          label: const Text('Retry'),
+        ),
+      ),
+      data: builder,
+    );
+
+    return BearingsScaffold(
+      title: const Text('Pits'),
+      leading: main.isDesktop
+          ? null
+          : IconButton(
+              icon: const Icon(LucideIcons.menu),
+              onPressed: main.openDrawer,
+            ),
+      actions: [
+        BearingsPopupMenu.icon(
+          icon: const Icon(LucideIcons.listFilter),
+          tooltip: 'Filter & Sort',
+          menuChildren: [
+            for (final filter in PitsScoutingFilter.values)
+              BearingsMenuItem(
+                selected: _statusFilter == filter,
+                onPressed:
+                    scoutedNums != null || filter == PitsScoutingFilter.allTeams
+                    ? () => setState(() => _statusFilter = filter)
+                    : null,
+                child: Text(switch (filter) {
+                  PitsScoutingFilter.allTeams => 'All Teams',
+                  PitsScoutingFilter.notScouted => 'Not Scouted',
+                  PitsScoutingFilter.scouted => 'Scouted',
+                }),
+              ),
+          ],
+        ),
+      ],
+      content: BearingsTabs(
+        tabs: [
+          BearingsTab(
+            id: 'map',
+            label: const Text('Map'),
+            swipeEnabled: false,
+            page: BearingsPage(
+              bodyBuilder: (context, layout) => _buildMapView(
+                context,
+                result: pitLayout,
+                scoutedNums: scoutedNums,
+                teamNameMap: teamNameMap,
+                openTeam: canOpen ? openTeam : null,
               ),
             ),
-            leading: main.isDesktop
-                ? null
-                : IconButton(
-                    icon: const Icon(LucideIcons.menu),
-                    onPressed: main.openDrawer,
-                  ),
-            actions: [
-              PopupMenuButton<PitsScoutingFilter>(
-                icon: const Icon(LucideIcons.listFilter),
-                tooltip: 'Filter & Sort',
-                itemBuilder: (context) => [
-                  CheckedPopupMenuItem<PitsScoutingFilter>(
-                    value: PitsScoutingFilter.allTeams,
-                    checked: _statusFilter == PitsScoutingFilter.allTeams,
-                    child: const Text('All Teams'),
-                  ),
-                  CheckedPopupMenuItem<PitsScoutingFilter>(
-                    value: PitsScoutingFilter.notScouted,
-                    checked: _statusFilter == PitsScoutingFilter.notScouted,
-                    child: const Text('Not Scouted'),
-                  ),
-                  CheckedPopupMenuItem<PitsScoutingFilter>(
-                    value: PitsScoutingFilter.scouted,
-                    checked: _statusFilter == PitsScoutingFilter.scouted,
-                    child: const Text('Scouted'),
-                  ),
-                ],
-                onSelected: (selection) {
-                  setState(() {
-                    _statusFilter = selection;
-                  });
-                },
-              ),
-            ],
           ),
-          body: teamsAsync.when(
-            loading: () => const Center(child: CircularProgressIndicator()),
-            error: (err, stack) => BeariscopeStatusView(
-              icon: LucideIcons.circleAlert,
-              iconColor: Theme.of(context).colorScheme.error,
-              title: 'Teams unavailable',
-              subtitle: 'Error loading teams: $err',
-              action: FilledButton.icon(
-                onPressed: () => ref.invalidate(pitsTeamsProvider),
-                icon: const Icon(LucideIcons.rotateCw),
-                label: const Text('Retry'),
+          BearingsTab(
+            id: 'list',
+            label: const Text('List'),
+            page: BearingsPage(
+              search: BearingsSearch(
+                controller: searchController,
+                focusNode: searchFocusNode,
+                hintText: 'Team name or number',
+              ),
+              bodyBuilder: (context, layout) => RefreshIndicator(
+                onRefresh: refreshData,
+                child: withTeams(
+                  (teams) => _buildTeamList(
+                    context,
+                    filterPitsTeams(
+                      teams: teams,
+                      query: searchController.text,
+                      scoutedTeamNumbers: scoutedNums ?? const {},
+                      statusFilter: scoutedNums == null
+                          ? PitsScoutingFilter.allTeams
+                          : _statusFilter,
+                    ),
+                    scoutedNums,
+                    reports,
+                    scoutNames,
+                    unavailableMessage: release == null
+                        ? 'No GamePack is assigned to this event yet.'
+                        : pitForm == null
+                        ? 'The assigned GamePack does not include a pit scouting form.'
+                        : null,
+                    openTeam: canOpen ? openTeam : null,
+                    padding: layout.scrollPadding,
+                  ),
+                ),
               ),
             ),
-            data: (teams) {
-              final filteredTeams = filterPitsTeams(
-                teams: teams,
-                query: searchController.text,
-                scoutedTeamNumbers: scoutedNums,
-                statusFilter: _statusFilter,
-              );
-
-              return TabBarView(
-                controller: _tabController,
-                physics: _tabController.index == 1
-                    ? const PageScrollPhysics()
-                    : const NeverScrollableScrollPhysics(),
-                children: [
-                  _buildMapView(
-                    context,
-                    onRefresh: onRefresh,
-                    scoutedNums: scoutedNums,
-                    teamNameMap: teamNameMap,
-                  ),
-                  _buildListTab(
-                    context,
-                    onRefresh: onRefresh,
-                    teams: filteredTeams,
-                    scoutedNums: scoutedNums,
-                    searchController: searchController,
-                    searchFocusNode: searchFocusNode,
-                    searchInAppBar: searchInAppBar,
-                  ),
-                ],
-              );
-            },
           ),
-        );
-      },
+        ],
+      ),
     );
   }
 
   Widget _buildMapView(
     BuildContext context, {
-    required Future<void> Function() onRefresh,
-    required Set<int> scoutedNums,
+    required AsyncValue<QueryResult<PitLayout>?> result,
+    required Set<int>? scoutedNums,
     required Map<int, String> teamNameMap,
+    required void Function(int, String)? openTeam,
   }) {
-    final pitsMapAsync = ref.watch(pitsMapProvider);
+    final pitLayoutAsync = result.whenData(
+      (snapshot) => snapshot?.requireAvailable().items.singleOrNull,
+    );
 
-    return pitsMapAsync.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (err, stack) => _buildMapError(context),
-      data: (mapData) {
-        if (mapData == null) {
+    return pitLayoutAsync.when(
+      loading: () => const Center(child: BearingsSpinner()),
+      error: (error, _) =>
+          _buildMapError(context, subtitle: groveLoadMessage(error)),
+      data: (layout) {
+        final mapData = layout?.map;
+        if (layout == null || mapData == null) {
           return _buildMapError(context);
         }
 
-        return RefreshIndicator(
-          onRefresh: onRefresh,
-          // RefreshIndicator needs a scrollable child; wrap PitsMapView in a
-          // LayoutBuilder + Stack with a hidden ListView for scroll detection.
-          child: Stack(
-            children: [
-              // Invisible scrollable so RefreshIndicator triggers.
-              ListView(physics: const AlwaysScrollableScrollPhysics()),
-              PitsMapView(
-                mapData: mapData,
-                scoutedTeams: scoutedNums,
-                teamNames: teamNameMap,
-                onTeamTap: (teamNum, teamName) {
-                  _openScoutingForm(
-                    context,
-                    teamNum,
-                    teamName,
-                    scoutedNums.contains(teamNum),
-                  );
-                },
-              ),
-            ],
-          ),
+        return PitsMapView(
+          key: ValueKey(layout.id),
+          mapData: mapData,
+          pits: layout.pits,
+          scoutedTeams: scoutedNums,
+          teamNames: teamNameMap,
+          onTeamTap: openTeam,
         );
       },
     );
   }
 
-  Widget _buildMapError(BuildContext context) {
-    return BeariscopeStatusView(
+  Widget _buildMapError(
+    BuildContext context, {
+    String subtitle = 'No pits map has been published for this event.',
+  }) {
+    return BearingsStatusView(
       icon: LucideIcons.mapPinXInside,
       iconColor: Theme.of(context).colorScheme.error,
       title: 'Pits map unavailable',
-      subtitle: 'No pits map published by Nexus for this event',
-    );
-  }
-
-  Widget _buildListTab(
-    BuildContext context, {
-    required Future<void> Function() onRefresh,
-    required List<Team> teams,
-    required Set<int> scoutedNums,
-    required TextEditingController searchController,
-    required FocusNode searchFocusNode,
-    required bool searchInAppBar,
-  }) {
-    final isMobile = PlatformUtils.isMobile();
-    final searchAtTop = !isMobile && !searchInAppBar;
-    final safeAreaBottom = MediaQuery.of(context).padding.bottom;
-    final content = Stack(
-      children: [
-        Positioned.fill(
-          child: RefreshIndicator(
-            onRefresh: onRefresh,
-            child: _buildTeamList(
-              context,
-              teams,
-              scoutedNums,
-              padding: searchInAppBar
-                  ? const EdgeInsets.all(16)
-                  : searchAtTop
-                  ? const EdgeInsets.fromLTRB(16, 72, 16, 16)
-                  : EdgeInsets.fromLTRB(16, 16, 16, 120 + safeAreaBottom),
-            ),
-          ),
-        ),
-        if (!searchInAppBar && searchAtTop)
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            child: SafeArea(
-              bottom: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 720),
-                    child: _buildSearchBar(
-                      controller: searchController,
-                      focusNode: searchFocusNode,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          )
-        else if (!searchInAppBar)
-          AnimatedPositioned(
-            duration: const Duration(milliseconds: 250),
-            curve: Curves.easeOutBack,
-            left: 8,
-            right: 8,
-            bottom: 8,
-            child: SafeArea(
-              child: _buildSearchBar(
-                controller: searchController,
-                focusNode: searchFocusNode,
-              ),
-            ),
-          ),
-      ],
-    );
-
-    return content;
-  }
-
-  Widget _buildSearchBar({
-    required TextEditingController controller,
-    required FocusNode focusNode,
-  }) {
-    return BeariscopeSearchBar(
-      focusNode: focusNode,
-      controller: controller,
-      hintText: 'Team name or number',
+      subtitle: subtitle,
     );
   }
 
@@ -432,21 +292,36 @@ class PitsScoutingHomePageState extends ConsumerState<PitsScoutingHomePage>
   Widget _buildTeamList(
     BuildContext context,
     List<Team> filteredTeams,
-    Set<int> scoutedNums, {
+    Set<int>? scoutedNums,
+    Map<int, GamePackReport> reports,
+    Map<String, String> scoutNames, {
+    String? unavailableMessage,
+    required void Function(int, String)? openTeam,
     EdgeInsetsGeometry? padding,
   }) {
     if (filteredTeams.isEmpty) {
       final hasFilters =
-          _statusFilter != PitsScoutingFilter.allTeams ||
+          (scoutedNums != null &&
+              _statusFilter != PitsScoutingFilter.allTeams) ||
           ref.read(pitsSearchControllerProvider).text.trim().isNotEmpty;
 
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: padding,
         children: [
+          if (unavailableMessage != null) ...[
+            Card.outlined(
+              child: ListTile(
+                leading: const Icon(LucideIcons.info),
+                title: const Text('Pit form unavailable'),
+                subtitle: Text(unavailableMessage),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
           SizedBox(
             height: 320,
-            child: BeariscopeStatusView(
+            child: BearingsStatusView(
               icon: LucideIcons.users,
               title: hasFilters ? 'No matching teams' : 'No teams found',
               subtitle: hasFilters
@@ -458,20 +333,32 @@ class PitsScoutingHomePageState extends ConsumerState<PitsScoutingHomePage>
       );
     }
 
-    return BeariscopeCardList(
+    return BearingsCardList(
       padding: padding,
-      children: filteredTeams.map((team) {
-        return PitsScoutingTeamCard(
-          teamName: team.name,
-          teamNumber: team.number,
-          scouted: scoutedNums.contains(team.number),
-          onScoutedChanged: (value) {
-            if (!value) return;
-            // The provider updates automatically; just refresh it.
-            ref.read(scoutingDataProvider.notifier).refresh();
-          },
-        );
-      }).toList(),
+      children: [
+        if (unavailableMessage != null)
+          Card.outlined(
+            child: ListTile(
+              leading: const Icon(LucideIcons.info),
+              title: const Text('Pit form unavailable'),
+              subtitle: Text(unavailableMessage),
+            ),
+          ),
+        for (final team in filteredTeams)
+          PitsScoutingTeamCard(
+            teamName: team.name,
+            teamNumber: team.number,
+            scouted: scoutedNums?.contains(team.number) == true,
+            statusKnown: scoutedNums != null,
+            scouterName: switch (reports[team.number]?.scout?.id) {
+              final id? => scoutNames[id],
+              null => null,
+            },
+            onTap: openTeam == null
+                ? null
+                : () => openTeam(team.number, team.name),
+          ),
+      ],
     );
   }
 }

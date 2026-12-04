@@ -1,23 +1,25 @@
+import 'package:beariscope/widgets/grove_load_message.dart';
+import 'package:services/providers/competition_provider.dart';
 // dart format width=120
 
-import 'package:beariscope/models/match_field_ids.dart';
-import 'package:beariscope/models/team_scouting_bundle.dart';
 import 'package:beariscope/pages/main_view.dart';
 import 'package:beariscope/pages/team_lookup/team_model.dart';
 import 'package:beariscope/pages/team_lookup/team_providers.dart';
+import 'package:beariscope/pages/team_lookup/team_sorting.dart';
 import 'package:beariscope/providers/current_event_provider.dart';
 import 'package:beariscope/providers/rankings_provider.dart';
-import 'package:beariscope/providers/team_scouting_provider.dart';
-import 'package:beariscope/utils/platform_utils_stub.dart'
-    if (dart.library.io) 'package:beariscope/utils/platform_utils.dart';
-import 'package:beariscope/widgets/beariscope_card.dart';
-import 'package:beariscope/widgets/beariscope_search_bar.dart';
-import 'package:beariscope/widgets/beariscope_status_view.dart';
+import 'package:core/core.dart' show GamePackTeamSort;
+import 'package:services/providers/gamepack_analysis_provider.dart';
+import 'package:services/providers/permissions_provider.dart';
+import 'package:ui/widgets/bearings_popup_menu.dart';
+import 'package:ui/widgets/bearings_card.dart';
+import 'package:ui/widgets/bearings_scaffold.dart';
+import 'package:ui/widgets/bearings_status_view.dart';
 import 'package:beariscope/widgets/team_card.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:services/providers/api_provider.dart';
+import 'package:ui/widgets/bearings_spinner.dart';
 
 class TeamLookupPage extends ConsumerStatefulWidget {
   const TeamLookupPage({super.key});
@@ -27,10 +29,24 @@ class TeamLookupPage extends ConsumerStatefulWidget {
 }
 
 class _TeamLookupPageState extends ConsumerState<TeamLookupPage> {
+  late final TextEditingController _searchController;
+  String? _metricId;
+  Set<String> _filterIds = {};
+  bool _ascending = false;
+
   @override
   void initState() {
     super.initState();
-    ref.read(searchControllerProvider).addListener(_handleSearchChanged);
+    _searchController = ref.read(searchControllerProvider);
+    _searchController.addListener(_handleSearchChanged);
+    ref.listenManual(currentEventProvider, (previous, next) {
+      if (previous != next && mounted) {
+        setState(() {
+          _metricId = null;
+          _filterIds = {};
+        });
+      }
+    });
   }
 
   void _handleSearchChanged() {
@@ -39,7 +55,7 @@ class _TeamLookupPageState extends ConsumerState<TeamLookupPage> {
 
   @override
   void dispose() {
-    ref.read(searchControllerProvider).removeListener(_handleSearchChanged);
+    _searchController.removeListener(_handleSearchChanged);
     super.dispose();
   }
 
@@ -49,209 +65,170 @@ class _TeamLookupPageState extends ConsumerState<TeamLookupPage> {
     final searchFocusNode = ref.watch(searchFocusNodeProvider);
     final searchController = ref.watch(searchControllerProvider);
     final selectedSort = ref.watch(teamSortProvider);
-    final teamsAsync = ref.watch(teamsProvider);
-    final rankings = ref.watch(eventRankingsProvider).value ?? const <int, TeamRanking>{};
+    final event = ref.watch(currentEventProvider);
+    final analysis =
+        ref.watch(permissionCheckerProvider)?.canReadGamePackAnalysis == true
+        ? ref.watch(gamePackEventAnalysisProvider(event)).value
+        : null;
+    final metrics = teamSortMetrics(analysis);
+    final filters = teamFilters(analysis);
+    final enabled = filters
+        .where((rule) => _filterIds.contains(rule.id))
+        .toList();
+    final session = analysis?.session(analysis.gamePack.definition.analysis);
+    final metric = metrics
+        .where((binding) => binding.id == _metricId)
+        .firstOrNull;
+    final roster = ref.watch(competitionTeamsProvider(event));
+    final teamsAsync = roster.whenData(
+      (result) => result.requireAvailable().items,
+    );
+    final rankings =
+        ref.watch(eventRankingsProvider).value ?? const <int, TeamRanking>{};
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final isMobile = PlatformUtils.isMobile();
-        final searchInAppBar = !isMobile && constraints.maxWidth > 900;
-        final searchAtTop = !isMobile && !searchInAppBar;
-        final safeAreaBottom = MediaQuery.paddingOf(context).bottom;
-        final listPadding = searchInAppBar
-            ? const EdgeInsets.all(16)
-            : searchAtTop
-            ? const EdgeInsets.fromLTRB(16, 72, 16, 16)
-            : EdgeInsets.fromLTRB(16, 16, 16, 120 + safeAreaBottom);
-
-        return Scaffold(
-          appBar: AppBar(
-            title: const Text('Teams'),
-            flexibleSpace: searchInAppBar
-                ? BeariscopeCenteredAppBarSearch(searchBar: _searchBar(searchFocusNode, searchController))
-                : null,
-            leading: controller.isDesktop
-                ? null
-                : IconButton(icon: const Icon(LucideIcons.menu), onPressed: controller.openDrawer),
-            actions: [_sortButton(selectedSort)],
+    return BearingsScaffold(
+      title: const Text('Teams'),
+      leading: controller.isDesktop
+          ? null
+          : IconButton(
+              icon: const Icon(LucideIcons.menu),
+              onPressed: controller.openDrawer,
+            ),
+      actions: [
+        if (filters.isNotEmpty)
+          GamePackTeamFilterMenu(
+            filters: filters,
+            enabled: enabled.map((rule) => rule.id).toSet(),
+            onChanged: (ids) => setState(() => _filterIds = ids),
           ),
-          body: Stack(
-            children: [
-              teamsAsync.when(
-                loading: () => const Center(child: CircularProgressIndicator()),
-                error: (error, _) => BeariscopeStatusView(
-                  icon: LucideIcons.circleAlert,
-                  iconColor: Theme.of(context).colorScheme.error,
-                  title: 'Teams unavailable',
-                  subtitle: 'Error loading teams: $error',
+        _sortButton(selectedSort, metrics, metric),
+      ],
+      content: BearingsPage(
+        search: BearingsSearch(
+          focusNode: searchFocusNode,
+          controller: searchController,
+          hintText: 'Team name or number',
+        ),
+        bodyBuilder: (context, layout) => RefreshIndicator(
+          onRefresh: () async {
+            retryCompetitionTeams(
+              ProviderScope.containerOf(context, listen: false),
+              event,
+            );
+          },
+          child: teamsAsync.when(
+            loading: () => const Center(child: BearingsSpinner()),
+            error: (error, _) => ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: layout.scrollPadding,
+              children: [
+                SizedBox(
+                  height: 360,
+                  child: BearingsStatusView(
+                    icon: LucideIcons.circleAlert,
+                    iconColor: Theme.of(context).colorScheme.error,
+                    title: 'Teams unavailable',
+                    subtitle: groveLoadMessage(error),
+                  ),
                 ),
-                data: (rawTeams) {
-                  final teams = rawTeams
-                      .map(Team.fromJson)
-                      .where((team) => teamMatchesSearch(team, searchController.text))
-                      .toList();
-                  _sortTeams(teams, selectedSort, rankings);
-                  if (teams.isEmpty) {
-                    return const BeariscopeStatusView(
-                      icon: LucideIcons.users,
-                      title: 'No teams found',
-                      subtitle: 'Try adjusting your search or selecting another event.',
-                    );
-                  }
-
-                  final scoutingBundles = <TeamScoutingBundle>[];
-                  for (final team in teams) {
-                    final bundle = ref.watch(teamScoutingProvider(team.number)).asData?.value;
-                    if (bundle != null) scoutingBundles.add(bundle);
-                  }
-                  final sharedMaxY = teamCardSharedYAxisMax(scoutingBundles);
-
-                  return RefreshIndicator(
-                    onRefresh: _refresh,
-                    child: BeariscopeCardList(
-                      padding: listPadding,
-                      children: teams.map((team) => TeamCard(teamKey: team.key, minY: 0, maxY: sharedMaxY)).toList(),
-                    ),
-                  );
-                },
-              ),
-              if (!searchInAppBar && searchAtTop)
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  child: SafeArea(
-                    bottom: false,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
-                      child: Center(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 720),
-                          child: _searchBar(searchFocusNode, searchController),
-                        ),
+              ],
+            ),
+            data: (rawTeams) {
+              final teams = rawTeams
+                  .map(Team.fromCompetition)
+                  .where(
+                    (team) =>
+                        teamMatchesSearch(team, searchController.text) &&
+                        (session == null ||
+                            teamPassesFilters(session, team.key, enabled)),
+                  )
+                  .toList();
+              if (metric == null) {
+                sortTeams(teams, selectedSort, rankings);
+              } else {
+                sortTeamsByMetric(
+                  teams,
+                  analysis!,
+                  metric,
+                  ascending: _ascending,
+                );
+              }
+              if (teams.isEmpty) {
+                return ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: layout.scrollPadding,
+                  children: const [
+                    SizedBox(
+                      height: 360,
+                      child: BearingsStatusView(
+                        icon: LucideIcons.users,
+                        title: 'No teams found',
+                        subtitle: 'Try adjusting your search or selecting another event.',
                       ),
                     ),
-                  ),
-                )
-              else if (!searchInAppBar)
-                Positioned(
-                  left: 8,
-                  right: 8,
-                  bottom: 8,
-                  child: SafeArea(child: _searchBar(searchFocusNode, searchController)),
-                ),
-            ],
+                  ],
+                );
+              }
+
+              return BearingsCardList(
+                padding: layout.scrollPadding,
+                children: teams
+                    .map((team) => TeamCard(teamKey: team.key, eventKey: event))
+                    .toList(),
+              );
+            },
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 
-  Widget _searchBar(FocusNode focusNode, TextEditingController controller) {
-    return BeariscopeSearchBar(focusNode: focusNode, controller: controller, hintText: 'Team name or number');
-  }
-
-  Widget _sortButton(TeamSort selectedSort) {
-    return PopupMenuButton<TeamSortOptions>(
-      icon: Icon(selectedSort.isAscending ? LucideIcons.arrowUpNarrowWide : LucideIcons.arrowDownWideNarrow),
+  Widget _sortButton(
+    TeamSort selectedSort,
+    Iterable<GamePackTeamSort> metrics,
+    GamePackTeamSort? metric,
+  ) {
+    return BearingsPopupMenu.icon(
+      icon: Icon(
+        (metric == null ? selectedSort.isAscending : _ascending)
+            ? LucideIcons.arrowUpNarrowWide
+            : LucideIcons.arrowDownWideNarrow,
+      ),
       tooltip: 'Sort',
-      itemBuilder: (context) => TeamSortOptions.values
-          .map(
-            (sort) => CheckedPopupMenuItem<TeamSortOptions>(
-              value: sort,
-              checked: selectedSort.sort == sort,
-              child: Row(
-                children: [
-                  Text(sort.label),
-                  if (selectedSort.sort == sort)
-                    Icon(selectedSort.isAscending ? LucideIcons.chevronUp : LucideIcons.chevronDown),
-                ],
-              ),
+      menuChildren: [
+        for (final sort in TeamSortOptions.values)
+          BearingsMenuItem(
+            selected: metric == null && selectedSort.sort == sort,
+            onPressed: () {
+              final ascending =
+                  metric != null ||
+                  selectedSort.sort != sort ||
+                  !selectedSort.isAscending;
+              setState(() => _metricId = null);
+              ref.read(teamSortProvider.notifier).setSort(sort, ascending);
+            },
+            child: Row(
+              children: [
+                Text(sort.label),
+                if (metric == null && selectedSort.sort == sort)
+                  Icon(
+                    selectedSort.isAscending
+                        ? LucideIcons.chevronUp
+                        : LucideIcons.chevronDown,
+                  ),
+              ],
             ),
-          )
-          .toList(),
-      onSelected: (sort) {
-        final ascending = selectedSort.sort == sort
-            ? !selectedSort.isAscending
-            : sort == TeamSortOptions.teamNumber || sort == TeamSortOptions.rank;
-        ref.read(teamSortProvider.notifier).setSort(sort, ascending);
-      },
+          ),
+        for (final binding in metrics)
+          BearingsMenuItem(
+            selected: binding == metric,
+            onPressed: () => setState(() {
+              _ascending = binding == metric ? !_ascending : binding.ascending;
+              _metricId = binding.id;
+            }),
+            child: Text(binding.label),
+          ),
+      ],
     );
   }
-
-  void _sortTeams(List<Team> teams, TeamSort selectedSort, Map<int, TeamRanking> rankings) {
-    final scores = <int, double>{};
-    final safety = <int, (int, int, int)>{};
-    final needsScouting = selectedSort.sort != TeamSortOptions.teamNumber && selectedSort.sort != TeamSortOptions.rank;
-    if (needsScouting) {
-      for (final team in teams) {
-        final bundle = ref.watch(teamScoutingProvider(team.number)).value;
-        if (bundle == null) continue;
-        scores[team.number] = _totalAverage(bundle);
-        safety[team.number] = _safetyStats(bundle);
-      }
-    }
-
-    teams.sort((a, b) {
-      final comparison = switch (selectedSort.sort) {
-        TeamSortOptions.teamNumber => a.number.compareTo(b.number),
-        TeamSortOptions.rank => (rankings[a.number]?.rank ?? 999999).compareTo(rankings[b.number]?.rank ?? 999999),
-        TeamSortOptions.custom => (scores[a.number] ?? 0).compareTo(scores[b.number] ?? 0),
-        TeamSortOptions.defense => (safety[a.number]?.$1 ?? 0).compareTo(safety[b.number]?.$1 ?? 0),
-        TeamSortOptions.noShow => (safety[a.number]?.$2 ?? 0).compareTo(safety[b.number]?.$2 ?? 0),
-        TeamSortOptions.brokeDown => (safety[a.number]?.$3 ?? 0).compareTo(safety[b.number]?.$3 ?? 0),
-      };
-      return selectedSort.isAscending ? comparison : -comparison;
-    });
-  }
-
-  Future<void> _refresh() async {
-    final selectedEvent = ref.read(currentEventProvider);
-    final client = ref.read(honeycombClientProvider);
-    client.invalidateCache('/teams', queryParams: {'event': selectedEvent});
-    client.invalidateCache('/rankings', queryParams: {'event': selectedEvent});
-    client.invalidateCache('/event/$selectedEvent/team_media');
-    ref.invalidate(eventTeamsProvider(selectedEvent));
-    ref.invalidate(teamsProvider);
-    ref.invalidate(eventRankingsProvider);
-    ref.invalidate(eventTeamMediaProvider);
-    try {
-      await Future.wait([
-        ref.read(teamsProvider.future),
-        ref.read(eventRankingsProvider.future),
-        ref.read(eventTeamMediaProvider.future),
-      ]);
-    } catch (_) {
-      // Keep cached data visible if refresh fails.
-    }
-  }
-}
-
-double _totalAverage(TeamScoutingBundle bundle) =>
-    bundle.avgMatchField(kSectionAuto, kAutoFuelScored) + bundle.avgMatchField(kSectionTele, kTeleFuelScored);
-
-(int, int, int) _safetyStats(TeamScoutingBundle bundle) {
-  var defense = 0;
-  var noShow = 0;
-  var breakdown = 0;
-  for (final doc in bundle.matchDocs) {
-    final playedDefense =
-        _truthy(TeamScoutingBundle.getMatchField(doc.raw, kSectionEndgame, kEndPlayedDefenseOffShift)) ||
-        _truthy(TeamScoutingBundle.getMatchField(doc.raw, kSectionEndgame, kEndPlayedDefenseOnShift));
-    final absent = _truthy(TeamScoutingBundle.getMatchField(doc.raw, kSectionEndgame, kEndNoShow));
-    final failed =
-        _truthy(TeamScoutingBundle.getMatchField(doc.raw, kSectionTele, kTeleStoppedWorking)) ||
-        _truthy(TeamScoutingBundle.getMatchField(doc.raw, kSectionTele, kTeleLostComms));
-    if (playedDefense) defense++;
-    if (absent) noShow++;
-    if (failed) breakdown++;
-  }
-  return (defense, noShow, breakdown);
-}
-
-bool _truthy(Object? value) {
-  if (value is bool) return value;
-  if (value is num) return value > 0;
-  final text = value?.toString().toLowerCase();
-  return text == 'true' || text == '1' || text == 'y';
 }

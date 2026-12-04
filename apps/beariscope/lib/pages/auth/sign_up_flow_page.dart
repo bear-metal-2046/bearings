@@ -1,6 +1,6 @@
 import 'package:beariscope/providers/post_sign_in_flow_provider.dart';
-import 'package:beariscope/widgets/step_flow.dart';
-import 'package:beariscope/widgets/step_layout.dart';
+import 'package:ui/widgets/bearings_step_flow.dart';
+import 'package:ui/widgets/bearings_step_layout.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -42,7 +42,7 @@ class _SignUpFlowPageState extends ConsumerState<SignUpFlowPage> {
 
   @override
   Widget build(BuildContext context) {
-    return StepFlow(
+    return BearingsStepFlow(
       totalSteps: _totalSteps,
       currentStep: _currentStep,
       navigatorKey: _nestedNavKey,
@@ -71,25 +71,16 @@ class _SignUpFlowPageState extends ConsumerState<SignUpFlowPage> {
   }
 
   Widget _buildTeamNumberStep() {
-    return StepLayout(
+    return BearingsStepLayout(
       title: 'Enter your team number',
       buttonText: 'Continue',
       buttonIcon: LucideIcons.arrowRight,
       onButtonPressed: () async {
         if (_teamFormKey.currentState?.validate() ?? false) {
-          // TODO: Replace with your actual database/API check
-          bool dummyTeamExists =
-              _signupData.teamNumber == '254' ||
-              _signupData.teamNumber == '1114';
-          _signupData.teamExists = dummyTeamExists;
+          _signupData.teamExists = false;
 
           setState(() => _currentStep = 2);
-
-          if (dummyTeamExists) {
-            _nestedNavKey.currentState?.pushNamed('join_team');
-          } else {
-            _nestedNavKey.currentState?.pushNamed('confirm_team');
-          }
+          _nestedNavKey.currentState?.pushNamed('confirm_team');
         }
       },
       body: Form(
@@ -143,7 +134,7 @@ class _SignUpFlowPageState extends ConsumerState<SignUpFlowPage> {
       'mailto:scouting-app@bearmet.al?subject=$subject&body=$body',
     );
 
-    return StepLayout(
+    return BearingsStepLayout(
       title: 'Join Team ${_signupData.teamNumber}\'s Workspace',
       buttonText: 'Verify Access',
       buttonIcon: LucideIcons.lockKeyhole,
@@ -262,7 +253,7 @@ class _SignUpFlowPageState extends ConsumerState<SignUpFlowPage> {
   }
 
   Widget _buildConfirmTeamStep() {
-    return StepLayout(
+    return BearingsStepLayout(
       title: 'Create Team ${_signupData.teamNumber}\'s Workspace?',
       buttonText: 'Create Workspace',
       buttonIcon: LucideIcons.squarePlus,
@@ -311,31 +302,30 @@ class _SignUpFlowPageState extends ConsumerState<SignUpFlowPage> {
 
   // --- STEP 3: Auth0 Secure Account Creation ---
   Widget _buildAuthGatewayStep() {
-    return StepLayout(
+    final signingIn =
+        ref.watch(authStatusProvider) == AuthStatus.authenticating;
+    return BearingsStepLayout(
       title: 'Final Step',
-      buttonText: 'Create Account',
+      buttonText: signingIn ? 'Signing in…' : 'Create Account',
       buttonIcon: LucideIcons.externalLink,
       onButtonPressed: () async {
-        ref.read(postSignInFlowPendingProvider.notifier).setPending();
+        if (signingIn) return;
+        final pending = ref.read(postSignInFlowPendingProvider.notifier);
+        pending.setPending();
 
         try {
           final auth = await ref.read(authProvider.future);
-          await auth.login([
+          final signedIn = await auth.login([
             'openid',
             'profile',
             'email',
             'offline_access',
             'ORLhqJbHiTfgdF3Q8hqIbmdwT1wTkkP7',
           ], isSignup: true);
-        } on OfflineAuthException {
-          ref.read(postSignInFlowPendingProvider.notifier).clearPending();
-          if (!mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('No internet connection')),
-          );
+          if (!signedIn && mounted) pending.clearPending();
         } catch (e) {
-          ref.read(postSignInFlowPendingProvider.notifier).clearPending();
           if (!mounted) return;
+          pending.clearPending();
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text('Sign in failed: $e'),

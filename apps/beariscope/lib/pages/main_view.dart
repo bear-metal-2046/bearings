@@ -1,55 +1,50 @@
-import 'package:beariscope/widgets/beariscope_alert_dialog.dart';
-import 'package:beariscope/pages/scout_audit/scout_audit_provider.dart';
+import 'package:ui/widgets/bearings_alert_dialog.dart';
+import 'package:core/core.dart'
+    show
+        gamePackReadPermission,
+        gamePackReportReadPermission,
+        gamePackSubmitPermission;
+import 'package:beariscope/pages/scout_audit/gamepack_audit_provider.dart';
 import 'package:beariscope/providers/appearance_provider.dart';
 import 'package:beariscope/providers/current_event_provider.dart';
-import 'package:beariscope/providers/scouting_data_provider.dart';
+import 'package:ui/widgets/bearings_navigation_motion.dart';
+import 'package:beariscope/widgets/server_connection_button.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/svg.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:motor/motor.dart';
 import 'package:services/providers/auth_provider.dart';
-import 'package:services/providers/connectivity_provider.dart';
+import 'package:services/providers/competition_provider.dart';
+import 'package:services/providers/demo_mode_provider.dart';
+import 'package:grove/grove.dart';
 import 'package:services/providers/permissions_provider.dart';
 import 'package:services/providers/user_profile_provider.dart';
 import 'package:services/widgets/profile_picture.dart';
 import 'package:beariscope/pages/team_lookup/team_providers.dart';
 import 'package:beariscope/providers/pits_scouting_provider.dart';
+import 'package:ui/widgets/bearings_popup_menu.dart';
+import 'package:ui/widgets/bearings_spinner.dart';
 
 class _NavItem {
   final String route;
   final IconData icon;
   final String label;
   final String group;
-  final List<String> requiredPermissions;
-  final int? badgeCount;
+  final bool Function(PermissionChecker? checker)? canAccessRule;
 
   const _NavItem({
     required this.route,
     required this.icon,
     required this.label,
     required this.group,
-    this.requiredPermissions = const [],
-    this.badgeCount,
+    this.canAccessRule,
   });
 
-  bool canAccess(PermissionChecker? checker) {
-    if (requiredPermissions.isEmpty) return true;
-
-    return checker != null && requiredPermissions.any(checker.hasPermission);
-  }
-
-  _NavItem copyWith({int? badgeCount}) {
-    return _NavItem(
-      route: route,
-      icon: icon,
-      label: label,
-      group: group,
-      requiredPermissions: requiredPermissions,
-      badgeCount: badgeCount,
-    );
-  }
+  bool canAccess(PermissionChecker? checker) =>
+      canAccessRule == null ? true : canAccessRule!(checker);
 }
 
 class MainViewController extends InheritedWidget {
@@ -64,8 +59,11 @@ class MainViewController extends InheritedWidget {
   });
 
   static MainViewController of(BuildContext context) {
-    return context.dependOnInheritedWidgetOfExactType<MainViewController>()!;
+    return maybeOf(context)!;
   }
+
+  static MainViewController? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<MainViewController>();
 
   @override
   bool updateShouldNotify(MainViewController oldWidget) {
@@ -87,8 +85,6 @@ class _MainViewState extends ConsumerState<MainView> {
 
   final _scaffoldKey = GlobalKey<ScaffoldState>();
 
-  bool _isRefreshing = false;
-
   static final List<_NavItem> _navItems = [
     const _NavItem(
       route: '/up_next',
@@ -102,32 +98,43 @@ class _MainViewState extends ConsumerState<MainView> {
       label: 'Teams',
       group: 'General',
     ),
+    _NavItem(
+      route: '/pits_scouting',
+      icon: LucideIcons.wrench,
+      label: 'Pits',
+      group: 'General',
+      canAccessRule: (checker) =>
+          checker?.hasPermission(gamePackReadPermission) == true &&
+          (checker?.hasPermission(gamePackSubmitPermission) == true ||
+              checker?.hasPermission(gamePackReportReadPermission) == true),
+    ),
     const _NavItem(
       route: '/picklists',
       icon: LucideIcons.notebookText,
       label: 'Picklists',
       group: 'General',
-      requiredPermissions: [PermissionKey.picklistsRead],
     ),
-    const _NavItem(
+    _NavItem(
       route: '/scout_audit',
       icon: LucideIcons.clipboardCheck,
       label: 'Scout Audit',
       group: 'Data',
-      requiredPermissions: [PermissionKey.matchCorrect],
+      canAccessRule: (checker) => checker?.canReadGamePackAnalysis == true,
     ),
-    const _NavItem(
+    _NavItem(
+      route: '/gamepacks',
+      icon: LucideIcons.blocks,
+      label: 'GamePacks',
+      group: 'Data',
+      canAccessRule: (checker) =>
+          checker?.hasPermission(gamePackReadPermission) == true,
+    ),
+    _NavItem(
       route: '/export',
       icon: LucideIcons.sheet,
       label: 'Export Data',
       group: 'Data',
-    ),
-    const _NavItem(
-      route: '/pits_scouting',
-      icon: LucideIcons.wrench,
-      label: 'Pits Scouting',
-      group: 'Scouting',
-      requiredPermissions: [PermissionKey.pitsUpload, PermissionKey.pitsRead],
+      canAccessRule: (checker) => checker?.canReadGamePackAnalysis == true,
     ),
     const _NavItem(
       route: '/match_lookup',
@@ -143,25 +150,8 @@ class _MainViewState extends ConsumerState<MainView> {
     ),
   ];
 
-  List<_NavItem> _buildNavItems({
-    required int scoutAuditIssueCount,
-    required PermissionChecker? permissionChecker,
-  }) {
-    return _navItems
-        .map((item) {
-          if (item.route == '/scout_audit') {
-            return item.copyWith(
-              badgeCount: scoutAuditIssueCount > 0
-                  ? scoutAuditIssueCount
-                  : null,
-            );
-          }
-
-          return item;
-        })
-        .where((item) => item.canAccess(permissionChecker))
-        .toList();
-  }
+  List<_NavItem> _buildNavItems(PermissionChecker? permissionChecker) =>
+      _navItems.where((item) => item.canAccess(permissionChecker)).toList();
 
   String get _location {
     return GoRouterState.of(context).uri.toString();
@@ -195,24 +185,6 @@ class _MainViewState extends ConsumerState<MainView> {
     context.go(selectedItem.route);
   }
 
-  int _scoutAuditIssueCount() {
-    return switch (ref.watch(scoutAuditSnapshotProvider)) {
-      AsyncData(:final value) =>
-        value.incompleteMatches.length +
-            value.notInTba.length +
-            value.duplicates.length +
-            value.incorrect.length,
-      _ => 0,
-    };
-  }
-
-  bool _isOnline() {
-    return switch (ref.watch(connectivityProvider)) {
-      AsyncData(:final value) => value,
-      _ => true,
-    };
-  }
-
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
@@ -221,10 +193,7 @@ class _MainViewState extends ConsumerState<MainView> {
 
         final permissionChecker = ref.watch(permissionCheckerProvider);
 
-        final visibleNavItems = _buildNavItems(
-          scoutAuditIssueCount: _scoutAuditIssueCount(),
-          permissionChecker: permissionChecker,
-        );
+        final visibleNavItems = _buildNavItems(permissionChecker);
 
         final selectedIndex = _selectedIndexFor(visibleNavItems);
 
@@ -235,17 +204,10 @@ class _MainViewState extends ConsumerState<MainView> {
             isAtTopLevel &&
             ModalRoute.of(context)?.isCurrent == true;
 
-        final drawerContent = NavigationDrawer(
-          selectedIndex: selectedIndex >= 0 ? selectedIndex : null,
-          onDestinationSelected: (index) =>
-              _onDestinationSelected(index, isDesktop, visibleNavItems),
-          footer: Column(
-            children: [
-              const Divider(height: 2),
-              _buildBottomComponents(isOnline: _isOnline()),
-            ],
-          ),
-          children: _buildNavChildren(visibleNavItems),
+        final drawerContent = _buildSidebar(
+          visibleNavItems: visibleNavItems,
+          selectedIndex: selectedIndex,
+          isDesktop: isDesktop,
         );
 
         final childContent = isDesktop
@@ -257,12 +219,20 @@ class _MainViewState extends ConsumerState<MainView> {
               )
             : widget.child;
 
-        final authMeLoaded = ref.watch(authMeProvider).hasValue;
-
+        final access = ref.watch(groveAccessProvider);
+        final result = access.value;
         final hasNoPermissions =
-            authMeLoaded &&
-            permissionChecker != null &&
-            permissionChecker.permissions.isEmpty;
+            result?.complete == true &&
+            permissionChecker?.permissions.isEmpty == true;
+        final accessError = access.asError?.error;
+        final accessMessage = result?.updateRequired == true
+            ? 'Update Beariscope to load permissions.'
+            : accessError is GroveException && accessError.code == 'forbidden'
+            ? 'The server denied access. Contact a team administrator.'
+            : null;
+        final isSeasonOverridden = ref.watch(isSeasonOverriddenProvider);
+        final activeSeason = ref.watch(currentSeasonProvider);
+        final calendarYear = ref.watch(currentCalendarYearProvider);
 
         return Focus(
           autofocus: true,
@@ -312,6 +282,16 @@ class _MainViewState extends ConsumerState<MainView> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (hasNoPermissions) const _NoPermissionsBanner(),
+                  if (accessMessage != null)
+                    _NoPermissionsBanner(message: accessMessage),
+                  if (isSeasonOverridden)
+                    _SeasonOverrideBanner(
+                      season: activeSeason,
+                      calendarYear: calendarYear,
+                      onReset: () => ref
+                          .read(seasonOverrideProvider.notifier)
+                          .setSeasonOverride(null),
+                    ),
                   Expanded(child: childContent),
                 ],
               ),
@@ -322,107 +302,220 @@ class _MainViewState extends ConsumerState<MainView> {
     );
   }
 
-  Future<void> _doRefresh() async {
-    setState(() => _isRefreshing = true);
-    try {
-      await ref.read(scoutingDataProvider.notifier).refresh();
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Sync failed: $e'),
-            backgroundColor: Theme.of(context).colorScheme.error,
-          ),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _isRefreshing = false);
-    }
-  }
+  Widget _buildSidebar({
+    required List<_NavItem> visibleNavItems,
+    required int selectedIndex,
+    required bool isDesktop,
+  }) {
+    final colorScheme = Theme.of(context).colorScheme;
 
-  List<Widget> _buildNavChildren(List<_NavItem> visibleNavItems) {
-    final children = <Widget>[];
-
-    children.add(
-      SizedBox(
-        height: kToolbarHeight,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 28),
-          child: Row(
+    return SizedBox(
+      width: 280,
+      child: Material(
+        color: colorScheme.surfaceContainerLow,
+        elevation: 0,
+        child: SafeArea(
+          bottom: false,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 4, 12, 0),
                 child: Row(
                   children: [
                     SvgPicture.asset(
                       'assets/beariscope_head.svg',
                       width: 24,
                       colorFilter: ColorFilter.mode(
-                        Theme.of(context).colorScheme.primary,
+                        colorScheme.primary,
                         BlendMode.srcATop,
                       ),
                     ),
+
                     const SizedBox(width: 12),
-                    Text(
-                      'Beariscope',
-                      style: Theme.of(context).textTheme.titleLarge,
+                    Expanded(
+                      child: Text(
+                        'Beariscope',
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                    ),
+                    const ServerConnectionButton(),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(14, 6, 14, 16),
+                  children: [
+                    _buildNavDestinations(
+                      visibleNavItems,
+                      selectedIndex: selectedIndex,
+                      isDesktop: isDesktop,
                     ),
                   ],
                 ),
               ),
+              const Divider(height: 2),
+              _buildBottomComponents(),
             ],
           ),
         ),
       ),
     );
+  }
 
-    children.add(
-      const Padding(
-        padding: EdgeInsets.symmetric(horizontal: 28),
-        child: Divider(height: 2),
-      ),
-    );
-
+  Widget _buildNavDestinations(
+    List<_NavItem> items, {
+    required int selectedIndex,
+    required bool isDesktop,
+  }) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final labelStyle = theme.textTheme.labelMedium;
+    final headingHeight =
+        MediaQuery.textScalerOf(context).scale(labelStyle?.fontSize ?? 12) *
+            1.5 +
+        12;
+    const rowHeight = 46.0;
+    const rowInset = 2.0;
+    const shape = StadiumBorder();
+    final children = <Widget>[];
     String? currentGroup;
-    for (final entry in visibleNavItems.indexed) {
-      final item = entry.$2;
+    double top = 0;
+    double selectedTop = 0;
+
+    final currentEvent = ref.watch(currentEventProvider);
+    final canReadAudit =
+        ref.watch(permissionCheckerProvider)?.canReadGamePackAnalysis == true;
+    final auditIssueCount = canReadAudit
+        ? ref.watch(gamePackAuditIssueCountProvider(currentEvent))
+        : 0;
+
+    for (final (index, item) in items.indexed) {
       if (item.group != currentGroup) {
         if (currentGroup != null) {
-          children.add(
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 28),
-              child: Divider(),
-            ),
-          );
+          children.add(const Divider(height: 16, indent: 12, endIndent: 12));
+          top += 16;
         }
         currentGroup = item.group;
         children.add(
-          Padding(
-            padding: const EdgeInsets.fromLTRB(28, 10, 16, 16),
-            child: Text(
-              currentGroup,
-              style: Theme.of(context).textTheme.titleSmall,
+          SizedBox(
+            height: headingHeight,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(currentGroup, style: labelStyle),
+              ),
             ),
           ),
         );
+        top += headingHeight;
       }
+
+      final selected = index == selectedIndex;
+      if (selected) selectedTop = top;
+      final foreground = selected
+          ? colors.onPrimaryContainer
+          : colors.onSurfaceVariant;
       children.add(
-        NavigationDrawerDestination(
-          icon: Badge(
-            isLabelVisible: item.badgeCount != null && item.badgeCount! > 0,
-            label: item.badgeCount != null
-                ? Text(item.badgeCount.toString())
-                : null,
-            child: Icon(item.icon, weight: 600),
+        SizedBox(
+          height: rowHeight,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: rowInset),
+            child: Semantics(
+              selected: selected,
+              child: InkWell(
+                customBorder: shape,
+                onTap: () => _onDestinationSelected(index, isDesktop, items),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: Row(
+                    spacing: 12,
+                    children: [
+                      Icon(item.icon, size: 18, color: foreground),
+                      Expanded(
+                        child: Text(
+                          item.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: foreground,
+                            fontWeight: selected
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                      if (item.route == '/scout_audit' && auditIssueCount > 0)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: colors.errorContainer,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            auditIssueCount > 99 ? '99+' : '$auditIssueCount',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: colors.onErrorContainer,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           ),
-          label: Text(item.label),
         ),
       );
+      top += rowHeight;
     }
 
-    return children;
+    return Padding(
+      padding: const EdgeInsets.all(5),
+      child: Stack(
+        children: [
+          if (selectedIndex >= 0)
+            SingleMotionBuilder(
+              value: selectedTop + rowInset,
+              motion: navigationSpring,
+              active: !MediaQuery.disableAnimationsOf(context),
+              builder: (_, position, child) => Positioned(
+                top: position.clamp(0.0, top - rowHeight + 2 * rowInset),
+                left: 0,
+                right: 0,
+                height: rowHeight - 2 * rowInset,
+                child: child!,
+              ),
+              child: DecoratedBox(
+                decoration: ShapeDecoration(
+                  color: colors.primaryContainer,
+                  shape: StadiumBorder(
+                    side: BorderSide(
+                      color: colors.primary.withValues(alpha: .28),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          Material(
+            type: MaterialType.transparency,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: children,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
-  Widget _buildBottomComponents({required bool isOnline}) {
+  Widget _buildBottomComponents() {
     final userInfoAsync = ref.watch(userInfoProvider);
     final userName = userInfoAsync.value?.name ?? 'Loading...';
     final themeMode = ref.watch(themeModeProvider);
@@ -435,386 +528,247 @@ class _MainViewState extends ConsumerState<MainView> {
         false;
     final eventsAsync = canSelectEvent ? ref.watch(teamEventsProvider) : null;
     final currentEventKey = ref.watch(currentEventProvider);
-    final availableEvents = eventsAsync?.value ?? const <EventOption>[];
-    final eventOptions = canSelectEvent
-        ? eventPickerOptions(availableEvents, currentEventKey)
-        : const <EventOption>[];
     final selectedEvent = canSelectEvent
-        ? eventOptions.firstWhere(
-            (event) => event.key == currentEventKey,
-            orElse: () => EventOption.current(currentEventKey),
-          )
+        ? ref.watch(currentEventOptionProvider)
         : EventOption.current(currentEventKey);
+    final activeSeason = ref.watch(currentSeasonProvider);
+    final isSeasonOverridden = ref.watch(isSeasonOverriddenProvider);
 
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
-    final subtitleText = canSelectEvent
-        ? 'At ${selectedEvent.shortName}'
-        : 'No event selected';
+    final subtitleText = !canSelectEvent || currentEventKey.isEmpty
+        ? 'No event selected'
+        : isSeasonOverridden
+        ? 'At $activeSeason ${selectedEvent.shortName}'
+        : 'At ${selectedEvent.shortName}';
 
     return SafeArea(
       top: false,
-      child: MenuTheme(
-        data: MenuThemeData(
-          style: MenuStyle(
-            elevation: const WidgetStatePropertyAll(8.0),
-            backgroundColor: WidgetStatePropertyAll(
-              colorScheme.surfaceContainerHigh,
-            ),
-            shape: WidgetStatePropertyAll(
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            ),
-            padding: const WidgetStatePropertyAll(
-              EdgeInsets.symmetric(vertical: 12),
-            ),
-          ),
-        ),
-        child: MenuAnchor(
-          animated: true,
-          alignmentOffset: const Offset(12, 0),
-          builder: (context, controller, child) {
-            final isOpen = controller.isOpen;
+      child: BearingsPopupMenu(
+        alignmentOffset: const Offset(12, 0),
+        triggerBuilder: (context, controller, focusNode) {
+          final isOpen = controller.isOpen;
 
-            return Material(
-              color: isOpen
-                  ? colorScheme.surfaceContainerHighest
-                  : Colors.transparent,
-              child: InkWell(
-                onTap: () {
-                  if (isOpen) {
-                    controller.close();
-                  } else {
-                    controller.open();
-                  }
-                },
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Row(
-                    children: [
-                      const ProfilePicture(size: 20),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              userName,
-                              style: textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.w600,
+          return Material(
+            color: isOpen
+                ? colorScheme.surfaceContainerHighest
+                : Colors.transparent,
+            child: InkWell(
+              focusNode: focusNode,
+              onTap: () {
+                if (isOpen) {
+                  controller.close();
+                } else {
+                  controller.open();
+                }
+              },
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  children: [
+                    const ProfilePicture(size: 20),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            userName,
+                            style: textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                            maxLines: 1,
+                          ),
+                          AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 200),
+                            layoutBuilder:
+                                (
+                                  Widget? currentChild,
+                                  List<Widget> previousChildren,
+                                ) {
+                                  return Stack(
+                                    alignment: Alignment.centerLeft,
+                                    children: <Widget>[
+                                      ...previousChildren,
+                                      ?currentChild,
+                                    ],
+                                  );
+                                },
+                            child: Text(
+                              subtitleText,
+                              key: ValueKey(subtitleText),
+                              style: textTheme.bodySmall?.copyWith(
+                                color: colorScheme.onSurfaceVariant,
+                                fontSize: 11,
                               ),
                               overflow: TextOverflow.ellipsis,
                               maxLines: 1,
                             ),
-                            AnimatedSwitcher(
-                              duration: const Duration(milliseconds: 200),
-                              layoutBuilder:
-                                  (
-                                    Widget? currentChild,
-                                    List<Widget> previousChildren,
-                                  ) {
-                                    return Stack(
-                                      alignment: Alignment.centerLeft,
-                                      children: <Widget>[
-                                        ...previousChildren,
-                                        ?currentChild,
-                                      ],
-                                    );
-                                  },
-                              child: Text(
-                                _isRefreshing ? 'Syncing...' : subtitleText,
-                                key: ValueKey('$_isRefreshing-$subtitleText'),
-                                style: textTheme.bodySmall?.copyWith(
-                                  color: colorScheme.onSurfaceVariant,
-                                  fontSize: 11,
-                                ),
-                                overflow: TextOverflow.ellipsis,
-                                maxLines: 1,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Icon(
-                        isOpen
-                            ? LucideIcons.chevronsDownUp
-                            : LucideIcons.chevronsUpDown,
-                        color: colorScheme.onSurfaceVariant,
-                        size: 20,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
-          menuChildren: [
-            if (canSelectEvent && eventsAsync != null)
-              eventsAsync.when(
-                data: (events) {
-                  final pickerEvents = eventPickerOptions(
-                    events,
-                    currentEventKey,
-                  );
-                  final currentEvent = pickerEvents.firstWhere(
-                    (e) => e.key == currentEventKey,
-                    orElse: () => EventOption.current(currentEventKey),
-                  );
-                  return SubmenuButton(
-                    animated: true,
-                    style: const ButtonStyle(
-                      padding: WidgetStatePropertyAll(
-                        EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-                      ),
-                    ),
-                    menuStyle: MenuStyle(
-                      elevation: const WidgetStatePropertyAll(8.0),
-                      backgroundColor: WidgetStatePropertyAll(
-                        colorScheme.surfaceContainerHighest,
-                      ),
-                      shape: WidgetStatePropertyAll(
-                        RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                      ),
-                      padding: const WidgetStatePropertyAll(
-                        EdgeInsets.symmetric(vertical: 12),
-                      ),
-                    ),
-                    submenuIcon: WidgetStatePropertyAll(
-                      const Icon(LucideIcons.chevronRight, size: 16),
-                    ),
-                    leadingIcon: const Icon(LucideIcons.calendarCog, size: 20),
-                    menuChildren: pickerEvents
-                        .map(
-                          (e) => MenuItemButton(
-                            style: const ButtonStyle(
-                              padding: WidgetStatePropertyAll(
-                                EdgeInsets.symmetric(
-                                  horizontal: 20,
-                                  vertical: 14,
-                                ),
-                              ),
-                            ),
-                            leadingIcon: Icon(e.leadingIcon, size: 20),
-                            trailingIcon: e.key == currentEventKey
-                                ? Icon(
-                                    LucideIcons.check,
-                                    size: 20,
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .primary,
-                                  )
-                                : const SizedBox(width: 20),
-                            onPressed: () {
-                              ref
-                                  .read(currentEventProvider.notifier)
-                                  .setEventKey(e.key);
-                            },
-                            child: Text(e.shortName),
                           ),
-                        )
-                        .toList(),
-                    child: Text('At ${currentEvent.shortName}'),
-                  );
-                },
-                loading: () => const MenuItemButton(
-                  onPressed: null,
-                  style: ButtonStyle(
-                    padding: WidgetStatePropertyAll(
-                      EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                        ],
+                      ),
                     ),
-                  ),
-                  leadingIcon: SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
-                  child: Text('Loading events...'),
-                ),
-                error: (e, s) => MenuItemButton(
-                  style: const ButtonStyle(
-                    padding: WidgetStatePropertyAll(
-                      EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                    const SizedBox(width: 8),
+                    Icon(
+                      isOpen
+                          ? LucideIcons.chevronsDownUp
+                          : LucideIcons.chevronsUpDown,
+                      color: colorScheme.onSurfaceVariant,
+                      size: 20,
                     ),
-                  ),
-                  onPressed: () => ref.invalidate(teamEventsProvider),
-                  leadingIcon: const Icon(LucideIcons.circleAlert, size: 20),
-                  child: const Text('Failed to load events. Retry?'),
+                  ],
                 ),
               ),
+            ),
+          );
+        },
+        menuChildren: [
+          if (canSelectEvent && eventsAsync != null)
+            eventsAsync.when(
+              data: (events) {
+                final pickerEvents = eventPickerOptions(
+                  events,
+                  currentEventKey,
+                  resolvedCurrent: selectedEvent,
+                );
+                return BearingsSubmenu(
+                  leadingIcon: const Icon(LucideIcons.calendarCog, size: 20),
+                  menuChildren: pickerEvents
+                      .map(
+                        (e) => BearingsMenuItem(
+                          leadingIcon: Icon(e.leadingIcon, size: 20),
+                          selected: e.key == currentEventKey,
+                          onPressed: () {
+                            ref
+                                .read(currentEventProvider.notifier)
+                                .setEventKey(e.key);
+                          },
+                          child: Text(e.shortName),
+                        ),
+                      )
+                      .toList(),
+                  child: Text(
+                    currentEventKey.isEmpty
+                        ? 'Select event ($activeSeason)'
+                        : 'At ${selectedEvent.shortName}',
+                  ),
+                );
+              },
+              loading: () => const BearingsMenuItem(
+                onPressed: null,
+                leadingIcon: SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: BearingsSpinner(strokeWidth: 2),
+                ),
+                child: Text('Loading events...'),
+              ),
+              error: (e, s) => BearingsMenuItem(
+                onPressed: () => retryCompetitionEvents(
+                  ProviderScope.containerOf(context, listen: false),
+                  (year: activeSeason, team: 'frc2046'),
+                ),
+                leadingIcon: const Icon(LucideIcons.circleAlert, size: 20),
+                child: const Text('Failed to load events. Retry?'),
+              ),
+            ),
 
+          if (canProvision) ...[
             if (canSelectEvent && eventsAsync != null)
               const Divider(height: 16),
-
-            MenuItemButton(
-              closeOnActivate: false,
-              style: const ButtonStyle(
-                padding: WidgetStatePropertyAll(
-                  EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-                ),
-              ),
-              leadingIcon: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 200),
-                child: _isRefreshing
-                    ? const SizedBox(
-                        key: ValueKey('loading'),
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : Icon(
-                        isOnline ? LucideIcons.cloud : LucideIcons.cloudOff,
-                        key: const ValueKey('icon'),
-                        size: 20,
-                      ),
-              ),
-              onPressed: isOnline && !_isRefreshing ? _doRefresh : null,
-              child: Text(
-                _isRefreshing
-                    ? 'Syncing...'
-                    : isOnline
-                    ? 'Sync Scouting Data'
-                    : 'Sync Unavailable (Offline)',
-              ),
-            ),
-
-            if (canProvision)
-              MenuItemButton(
-                style: const ButtonStyle(
-                  padding: WidgetStatePropertyAll(
-                    EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-                  ),
-                ),
-                leadingIcon: const Icon(LucideIcons.qrCode, size: 20),
-                onPressed: () => context.push('/device_provisioning'),
-                child: const Text('Provision Device'),
-              ),
-
-            const Divider(height: 16),
-
-            MenuItemButton(
-              style: const ButtonStyle(
-                padding: WidgetStatePropertyAll(
-                  EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-                ),
-              ),
-              leadingIcon: const Icon(LucideIcons.settings, size: 20),
-              onPressed: () => context.push('/settings'),
-              child: const Text('Settings'),
-            ),
-
-            SubmenuButton(
-              animated: true,
-              style: const ButtonStyle(
-                padding: WidgetStatePropertyAll(
-                  EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-                ),
-              ),
-              menuStyle: MenuStyle(
-                elevation: const WidgetStatePropertyAll(8.0),
-                backgroundColor: WidgetStatePropertyAll(
-                  colorScheme.surfaceContainerHighest,
-                ),
-                shape: WidgetStatePropertyAll(
-                  RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                ),
-                padding: const WidgetStatePropertyAll(
-                  EdgeInsets.symmetric(vertical: 12),
-                ),
-              ),
-              submenuIcon: const WidgetStatePropertyAll(
-                Icon(LucideIcons.chevronRight, size: 16),
-              ),
-              leadingIcon: const Icon(LucideIcons.sunMoon, size: 20),
-              menuChildren: [
-                for (final mode in ThemeMode.values)
-                  MenuItemButton(
-                    style: const ButtonStyle(
-                      padding: WidgetStatePropertyAll(
-                        EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-                      ),
-                    ),
-                    trailingIcon: mode == themeMode
-                        ? Icon(
-                            LucideIcons.check,
-                            size: 20,
-                            color: Theme.of(context).colorScheme.primary,
-                          )
-                        : const SizedBox(width: 20),
-                    onPressed: () async {
-                      await ref
-                          .read(themeModeProvider.notifier)
-                          .setThemeMode(mode);
-                    },
-                    leadingIcon: Icon(switch (mode) {
-                      ThemeMode.light => LucideIcons.sun,
-                      ThemeMode.dark => LucideIcons.moon,
-                      ThemeMode.system => LucideIcons.eclipse,
-                    }, size: 20),
-                    child: Text(switch (mode) {
-                      ThemeMode.light => 'Light',
-                      ThemeMode.dark => 'Dark',
-                      ThemeMode.system => 'System',
-                    }),
-                  ),
-              ],
-              child: const Text('Theme'),
-            ),
-
-            const Divider(height: 16),
-
-            MenuItemButton(
-              closeOnActivate: false,
-              style: ButtonStyle(
-                padding: const WidgetStatePropertyAll(
-                  EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-                ),
-                foregroundColor: WidgetStatePropertyAll(
-                  Theme.of(context).colorScheme.error,
-                ),
-              ),
-              leadingIcon: Icon(
-                LucideIcons.logOut,
-                size: 20,
-                color: Theme.of(context).colorScheme.error,
-              ),
-              onPressed: () async {
-                final confirmed =
-                    await BeariscopeAlertDialog.show<bool>(
-                      context: context,
-                      title: 'Sign Out',
-                      message: 'Are you sure you want to sign out?',
-                      actions: const [
-                        BeariscopeAlertAction(label: 'Cancel', result: false),
-                        BeariscopeAlertAction(
-                          label: 'Sign Out',
-                          result: true,
-                          role: BeariscopeAlertActionRole.primary,
-                        ),
-                      ],
-                    ) ??
-                    false;
-
-                if (confirmed && context.mounted) {
-                  final auth = await ref.read(authProvider.future);
-                  await auth.logout(federated: true);
-                }
-              },
-              child: const Text('Sign Out'),
+            BearingsMenuItem(
+              leadingIcon: const Icon(LucideIcons.qrCode, size: 20),
+              onPressed: () => context.push('/device_provisioning'),
+              child: const Text('Provision Device'),
             ),
           ],
-        ),
+
+          if ((canSelectEvent && eventsAsync != null) || canProvision)
+            const Divider(height: 16),
+
+          BearingsMenuItem(
+            leadingIcon: const Icon(LucideIcons.settings, size: 20),
+            onPressed: () => context.push('/settings'),
+            child: const Text('Settings'),
+          ),
+
+          BearingsSubmenu(
+            leadingIcon: const Icon(LucideIcons.sunMoon, size: 20),
+            menuChildren: [
+              for (final mode in ThemeMode.values)
+                BearingsMenuItem(
+                  selected: mode == themeMode,
+                  onPressed: () async {
+                    await ref
+                        .read(themeModeProvider.notifier)
+                        .setThemeMode(mode);
+                  },
+                  leadingIcon: Icon(switch (mode) {
+                    ThemeMode.light => LucideIcons.sun,
+                    ThemeMode.dark => LucideIcons.moon,
+                    ThemeMode.system => LucideIcons.eclipse,
+                  }, size: 20),
+                  child: Text(switch (mode) {
+                    ThemeMode.light => 'Light',
+                    ThemeMode.dark => 'Dark',
+                    ThemeMode.system => 'System',
+                  }),
+                ),
+            ],
+            child: const Text('Theme'),
+          ),
+
+          const Divider(height: 16),
+
+          BearingsMenuItem(
+            closeOnActivate: ref.watch(isDemoModeProvider),
+            destructive: true,
+            leadingIcon: const Icon(LucideIcons.logOut, size: 20),
+            onPressed: () async {
+              if (ref.read(isDemoModeProvider)) {
+                ref.read(demoModeProvider.notifier).exit();
+                return;
+              }
+              final confirmed =
+                  await BearingsAlertDialog.show<bool>(
+                    context: context,
+                    title: 'Sign Out',
+                    message: 'Are you sure you want to sign out?',
+                    actions: const [
+                      BearingsAlertAction(label: 'Cancel', result: false),
+                      BearingsAlertAction(
+                        label: 'Sign Out',
+                        result: true,
+                        role: BearingsAlertActionRole.primary,
+                      ),
+                    ],
+                  ) ??
+                  false;
+
+              if (confirmed && context.mounted) {
+                final auth = await ref.read(authProvider.future);
+                await auth.logout(federated: true);
+              }
+            },
+            child: Text(
+              ref.watch(isDemoModeProvider) ? 'Exit Demo Mode' : 'Sign Out',
+            ),
+          ),
+        ],
       ),
     );
   }
 }
 
 class _NoPermissionsBanner extends StatelessWidget {
-  const _NoPermissionsBanner();
+  const _NoPermissionsBanner({
+    this.message =
+        'No permissions assigned. Ask a team administrator for access.',
+  });
+
+  final String message;
 
   @override
   Widget build(BuildContext context) {
@@ -836,12 +790,69 @@ class _NoPermissionsBanner extends StatelessWidget {
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
-                  'You don\'t have any permissions yet and won\'t be able to use the app. Ask an Apps lead or Executive to give you access.',
+                  message,
                   style: TextStyle(
                     color: colorScheme.onErrorContainer,
                     fontSize: 13,
                   ),
                 ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SeasonOverrideBanner extends StatelessWidget {
+  const _SeasonOverrideBanner({
+    required this.season,
+    required this.calendarYear,
+    required this.onReset,
+  });
+
+  final int season;
+  final int calendarYear;
+  final VoidCallback onReset;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final label = season < calendarYear
+        ? 'Viewing the $season season'
+        : 'Previewing the $season season';
+    return Material(
+      color: colorScheme.tertiaryContainer,
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+          child: Row(
+            children: [
+              Icon(
+                LucideIcons.calendarRange,
+                color: colorScheme.onTertiaryContainer,
+                size: 18,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    color: colorScheme.onTertiaryContainer,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: onReset,
+                style: TextButton.styleFrom(
+                  foregroundColor: colorScheme.onTertiaryContainer,
+                  visualDensity: VisualDensity.compact,
+                ),
+                child: Text('Return to $calendarYear'),
               ),
             ],
           ),

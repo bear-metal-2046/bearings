@@ -34,7 +34,7 @@ from typing import Callable
 # ── Project constants ──────────────────────────────────────────────────────────
 
 SCRIPT_DIR  = Path(__file__).parent.resolve()
-APK_PATH    = SCRIPT_DIR / "build" / "app" / "outputs" / "flutter-apk" / "app-release.apk"
+APK_PATH    = SCRIPT_DIR / "build" / "app" / "outputs" / "flutter-apk" / "app-profile.apk"
 PACKAGE_ID  = "org.tahomarobotics.bearimetric"
 # Flutter's getApplicationSupportDirectory() on Android. Hive lives here;
 # pending provisioning credentials remain in the documents directory.
@@ -286,7 +286,7 @@ def parse_hive_box(raw: bytes) -> dict[str | int, object]:
             # ── Read value ────────────────────────────────────────────────────
             data_end = frame_end - 4  # CRC occupies the last 4 bytes
             if pos >= data_end:
-                entries[key] = None   # deleted/tombstone frame
+                entries.pop(key, None)   # deleted/tombstone frame
             else:
                 val, _ = _read_value(raw, pos)
                 entries[key] = val
@@ -307,19 +307,19 @@ _apk_built: bool = False
 @operation(
     "install",
     "Build & Install APK",
-    "Build the release APK (once per run) then sideload it onto the device",
+    "Build the profile APK (AOT + debuggable for run-as) once per run then sideload it",
 )
 def op_install(serial: str) -> None:
     global _apk_built
 
     if not _apk_built:
-        log("Building release APK…")
+        log("Building profile APK…")
         r = subprocess.run(
-            ["flutter", "build", "apk", "--release"],
+            ["flutter", "build", "apk", "--profile"],
             cwd=SCRIPT_DIR,
         )
         if r.returncode != 0:
-            log("ERROR: flutter build failed — skipping install")
+            log("ERROR: flutter build apk --profile failed — skipping install")
             return
         if not APK_PATH.exists():
             log(f"ERROR: APK not found at {APK_PATH}")
@@ -339,7 +339,7 @@ def op_install(serial: str) -> None:
 def _list_hive_files(serial: str) -> list[str]:
     """
     Return the basenames of every .hive file in the app's data directory
-    on the given device (e.g. ["localData.hive", "api_cache.hive"]).
+    on the given device (e.g. ["bearimetric_matches.hive", "grove_v2.hive"]).
     """
     rc, out = adb_shell(
         serial,
@@ -394,10 +394,15 @@ def op_export(serial: str) -> None:
 
             # Parse and write individual JSON documents
             entries = parse_hive_box(raw)
-            for key, value in entries.items():
+            for index, (key, value) in enumerate(entries.items()):
+                if isinstance(value, str) and box in {"bearimetric_matches", "grove_v2"}:
+                    try:
+                        value = json.loads(value)
+                    except json.JSONDecodeError:
+                        pass
                 safe_key = re.sub(r"[^\w\-]", "_", str(key))
                 zf.writestr(
-                    f"{box}/{safe_key}.json",
+                    f"{box}/{index:04d}-{safe_key}.json",
                     json.dumps(
                         {"_key": key, "value": value},
                         indent=2,

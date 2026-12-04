@@ -2,8 +2,7 @@
 
 ### FRC scouting and strategy
 
-Bearings is our collection of apps for scouting, strategizing, and scheming with data at FRC competitions. All of it is
-written in Dart and in this monorepo for simplicity when developing across multiple apps.
+Bearings is Team 2046's suite of apps that makes our day-to-day team operations easier. Everything is written in Dart and lives in one monorepo so we can share code across apps and the backend.
 
 ---
 
@@ -11,78 +10,65 @@ written in Dart and in this monorepo for simplicity when developing across multi
 
 ### [Beariscope](apps/beariscope)
 
-The strategy app. Runs on personal devices like phones and laptops.
+Our competition strategy app that compiles data into easy to read statistics.
 
 ### [Bearimetric](apps/bearimetric)
 
-The scouting app. Runs on team-issued tablets.
+Our competition scouting app that runs on team-issued tablets.
 
 ### [Honeycomb](backend/honeycomb)
 
-Backend written with Dart Frog. (wip)
+Our backend (also in Dart!). It keeps scouting data synced over WebSockets, stores everything in SQLite, and pulls in match data from TBA and Nexus.
 
 ### Shared packages
 
 - [`core`](packages/core) - Models and utilities shared by everything, no Flutter allowed.
-- [`services`](packages/services) - API client, auth (Auth0), permissions, secure storage, and other Flutter services.
+- [`gamepack`](packages/gamepack) - Everything that powers season-specific scouting forms, calculations, and outputs.
+- [`grove`](packages/grove) - Our offline-friendly sync and query layer between the apps and Honeycomb.
+- [`grove_generator`](packages/grove_generator) - Codegen for Grove models so we don't have to write boilerplate by hand.
+- [`services`](packages/services) - Auth0, Grove setup, permissions, secure storage, and other Flutter services.
 - [`ui`](packages/ui) - Reusable Flutter widgets that drive both apps.
 
 ---
 
 ## Getting started
 
-```sh
+First, make sure you're on the latest Flutter:
+
+```shell
 flutter upgrade
+```
+We use [Melos](https://melos.invertase.dev/) to make managing the monorepo a tad bit easier. To set it up, you'll need to install the global package, then bootstrap to get set up:
+
+```shell
+dart pub global activate melos
 melos bootstrap
 ```
 
-Then use `melos run` for day-to-day tasks: `test`, `analyze`, `format`, `generate`, and `ci`.
+Day-to-day commands are through Melos:
 
-## Melos commands
+- `melos run format` / `melos run format:check` – format code (or check without editing)
+- `melos run analyze` – run static analysis across every package
+- `melos run generate` – run `build_runner` where codegen is used
+- `melos run test` – run all Dart and Flutter tests
+- `melos run ci` – run the same stuff CI uses to check PRs
 
-- `melos run format`: apply formatting
-- `melos run format:check`: check formatting without writing changes
-- `melos run analyze`: analyze all packages
-- `melos run generate`: run `build_runner` where needed
-- `melos run test`: run Dart and Flutter tests
-- `melos run ci`: run the full validation sequence used by CI
+---
 
-## Conventional commits
+## Commit messages
 
-Conventional commits are a standardized way to write commit messages. They look like this:
+We use [Conventional Commits](https://www.conventionalcommits.org/) so changelogs and release notes generate themselves:
 
-```
+```text
 <type>(<scope>): <description>
 ```
+Keep it lowercase, with the scope in parentheses and a colon + space before the description.
 
-Notice how everything is lowercase, the type and scope are separated by parentheses, and the description is separated
-from the type/scope by a colon and space.
+- **Types:** `feat`, `fix`, and `chore` (repo busywork). Add `!` after the type for a breaking change.
+- **Scopes:** `beariscope`, `bearimetric`, `honeycomb`, `core`, `gamepack`, `grove`, `grove_generator`, `services`, `ui`, `repo`, `workspace`, `ci`, `release`, `deps`, `docs`.
 
-A type is what the commit is doing. Use one of these types:
-
-- `feat` - adding a new feature in the app
-- `fix` - fixing a bug
-- `chore` - doing repo busywork
-
-You can also signify a breaking change by adding an `!` after the type like this:  
-`feat!(services): refactor honeycomb api provider`
-
-A scope is where the commit edits things. Use one of these scopes:
-
-- `beariscope`
-- `bearimetric`
-- `core`
-- `services`
-- `ui`
-- `honeycomb`
-- `repo`
-- `workspace`
-- `ci`
-- `release`
-- `docs`
-
-Examples of good commits:
+Examples:
 
 - `feat(beariscope): add pit map refresh`
 - `fix(services): retry secure storage read`
-- `chore(ci): add a 1% chance to delete pull requests when tests fail`
+- `chore!(ci): add a 1% chance to delete pull requests when tests fail`

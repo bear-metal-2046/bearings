@@ -1,13 +1,30 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:core/core.dart'
+    show
+        CompetitionEvent,
+        CompetitionEventFields,
+        CompetitionMatch,
+        EventGamePack,
+        GamePack,
+        GamePackFormKind,
+        GroveAccess,
+        gamePackReadPermission,
+        gamePackSubmitPermission,
+        practiceGamePackKey;
+import 'package:services/providers/grove_provider.dart';
+import 'package:services/providers/permissions_provider.dart';
+import 'package:services/providers/gamepack_provider.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:grove/grove.dart';
+import 'package:services/providers/competition_provider.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:bearimetric/custom_widgets/upload_status_indicator.dart';
 import 'package:bearimetric/models/scouting_session.dart';
 import 'package:bearimetric/pages/flow/about_page.dart';
 import 'package:bearimetric/providers/scouting_providers.dart';
-import 'package:bearimetric/services/scout_sync_service.dart';
+import 'package:ui/widgets/bearings_spinner.dart';
 
 class ConfigPage extends ConsumerStatefulWidget {
   const ConfigPage({super.key});
@@ -17,7 +34,7 @@ class ConfigPage extends ConsumerStatefulWidget {
 }
 
 class _ConfigPageState extends ConsumerState<ConfigPage> {
-  ScoutingEvent? _selectedEvent;
+  ScoutingEventSelection? _selectedEvent;
   ScoutPosition? _selectedPosition;
   final _customKeyController = TextEditingController();
 
@@ -49,7 +66,7 @@ class _ConfigPageState extends ConsumerState<ConfigPage> {
         ? (int.tryParse(raw.substring(0, 4)) ?? DateTime.now().year)
         : DateTime.now().year;
 
-    final customEvent = ScoutingEvent(key: raw, name: raw, year: year);
+    final customEvent = ScoutingEventSelection(key: raw, name: raw, year: year);
     setState(() => _selectedEvent = customEvent);
     ref.read(scoutingSessionProvider.notifier).setEvent(customEvent);
   }
@@ -57,14 +74,13 @@ class _ConfigPageState extends ConsumerState<ConfigPage> {
   @override
   Widget build(BuildContext context) {
     final eventsAsync = ref.watch(eventsProvider);
-    final session = ref.watch(scoutingSessionProvider);
-    final scheduleEvent = session.event;
-    final hasTrainingSource = eventsAsync.value?.isNotEmpty == true;
+
+    final practiceSchedule = ref.watch(practiceScheduleProvider).value;
+    final hasPracticeSource = practiceSchedule != null;
     final canContinue =
         _selectedEvent != null &&
         _selectedPosition != null &&
-        (_selectedEvent!.key != trainingEventKey || hasTrainingSource);
-
+        (_selectedEvent!.key != practiceEventKey || hasPracticeSource);
     return Scaffold(
       appBar: AppBar(
         title: const Text('Select Comp and Position'),
@@ -143,32 +159,38 @@ class _ConfigPageState extends ConsumerState<ConfigPage> {
                       const SizedBox(height: 8),
                       eventsAsync.when(
                         data: (events) {
-                          final trainingEvent = events.isEmpty
+                          final practiceEvent = !hasPracticeSource
                               ? null
-                              : ScoutingEvent(
-                                  key: trainingEventKey,
-                                  name: 'Training (no uploads)',
-                                  year: events.first.year,
+                              : ScoutingEventSelection(
+                                  key: practiceEventKey,
+                                  name: 'Practice (no uploads)',
+                                  year:
+                                      int.tryParse(
+                                        practiceSchedule.characters
+                                            .take(4)
+                                            .toString(),
+                                      ) ??
+                                      DateTime.now().year,
                                 );
                           // Ensure displayEvents has unique event keys and, if we
                           // need to include a custom/previously-selected event,
                           // prepend it only once. This prevents multiple
                           // DropdownMenuItems from comparing equal and tripping the
                           // Dropdown assertion.
-                          final combined = <ScoutingEvent>[
+                          final combined = <ScoutingEventSelection>[
                             if (_selectedEvent != null &&
-                                !events.any(
-                                  (e) => e.key == _selectedEvent!.key,
-                                ))
+                                !events.any((e) => e.id == _selectedEvent!.key))
                               _selectedEvent!,
-                            ...events,
+                            ...events.map(
+                              ScoutingEventSelection.fromCompetition,
+                            ),
                           ];
 
-                          if (trainingEvent != null) {
-                            combined.add(trainingEvent);
+                          if (practiceEvent != null) {
+                            combined.add(practiceEvent);
                           }
 
-                          final displayEvents = <ScoutingEvent>[];
+                          final displayEvents = <ScoutingEventSelection>[];
                           final seenKeys = <String>{};
                           for (final e in combined) {
                             if (seenKeys.add(e.key)) displayEvents.add(e);
@@ -177,7 +199,7 @@ class _ConfigPageState extends ConsumerState<ConfigPage> {
                           // Pick the instance from displayEvents that matches the
                           // selected event by key so the Dropdown has exactly one
                           // matching item instance.
-                          ScoutingEvent? initialValue;
+                          ScoutingEventSelection? initialValue;
                           if (_selectedEvent != null) {
                             try {
                               initialValue = displayEvents.firstWhere(
@@ -188,7 +210,10 @@ class _ConfigPageState extends ConsumerState<ConfigPage> {
                             }
                           }
 
-                          return DropdownButtonFormField<ScoutingEvent>(
+                          return DropdownButtonFormField<
+                                ScoutingEventSelection
+                              >(
+                                key: ValueKey(initialValue?.key),
                                 initialValue: initialValue,
                                 padding: EdgeInsets.all(4),
                                 decoration: InputDecoration(
@@ -239,7 +264,10 @@ class _ConfigPageState extends ConsumerState<ConfigPage> {
                         loading: () => const LinearProgressIndicator(),
                         error: (err, _) => _ErrorRetry(
                           message: 'Failed to load competitions',
-                          onRetry: () => ref.invalidate(eventsProvider),
+                          onRetry: () => retryCompetitionEvents(
+                            ProviderScope.containerOf(context, listen: false),
+                            (year: DateTime.now().year, team: 'frc2046'),
+                          ),
                         ),
                       ),
 
@@ -295,19 +323,23 @@ class _ConfigPageState extends ConsumerState<ConfigPage> {
 
                       if (_selectedEvent != null) ...[
                         const SizedBox(height: 16),
-                        if (_selectedEvent?.key == trainingEventKey)
+                        if (_selectedEvent?.key == practiceEventKey)
                           const Padding(
                             padding: EdgeInsets.only(bottom: 12),
                             child: Text(
-                              'Training mode uses the first competition\'s schedule. '
+                              'Practice uses the configured practice schedule when available. '
                               'Scouting records stay on this device and are not uploaded.',
                               textAlign: TextAlign.center,
                             ),
                           ),
-                        if (scheduleEvent != null)
-                          _ScheduleDownloadTile(eventKey: scheduleEvent.key)
-                              .animate()
-                              .fadeIn(delay: 500.ms, duration: 300.ms),
+                        _ScheduleDownloadTile(
+                          key: ValueKey((
+                            _selectedEvent!.key,
+                            _selectedPosition,
+                          )),
+                          eventKey: _selectedEvent!.key,
+                          position: _selectedPosition,
+                        ).animate().fadeIn(delay: 500.ms, duration: 300.ms),
                       ],
                     ],
                   ),
@@ -320,15 +352,6 @@ class _ConfigPageState extends ConsumerState<ConfigPage> {
                           width: double.infinity,
                           height: 56,
                           child: FilledButton.icon(
-                            style: ButtonStyle(
-                              backgroundColor: canContinue
-                                  ? WidgetStateProperty.all(
-                                      Theme.of(context).colorScheme.primary,
-                                    )
-                                  : WidgetStateProperty.all(
-                                      Theme.of(context).colorScheme.surface,
-                                    ),
-                            ),
                             onPressed: canContinue
                                 ? () {
                                     final notifier = ref.read(
@@ -465,8 +488,13 @@ class _PositionSelector extends StatelessWidget {
 
 class _ScheduleDownloadTile extends ConsumerStatefulWidget {
   final String eventKey;
+  final ScoutPosition? position;
 
-  const _ScheduleDownloadTile({required this.eventKey});
+  const _ScheduleDownloadTile({
+    super.key,
+    required this.eventKey,
+    required this.position,
+  });
 
   @override
   ConsumerState<_ScheduleDownloadTile> createState() =>
@@ -479,19 +507,122 @@ class _ScheduleDownloadTileState extends ConsumerState<_ScheduleDownloadTile> {
   Future<void> _download() async {
     setState(() => _downloading = true);
     try {
-      ref.invalidate(matchesProvider(widget.eventKey));
-      await ref.read(matchesProvider(widget.eventKey).future);
-      if (widget.eventKey != trainingEventKey) {
-        await ref.read(scoutSyncServiceProvider).syncDownEvent(widget.eventKey);
+      final container = ProviderScope.containerOf(context, listen: false);
+      final grove = ref.read(bearingsGroveProvider);
+      final isPractice = widget.eventKey == practiceEventKey;
+
+      // Refresh event catalog and practice binding directly from Honeycomb so
+      // offline preparation never resolves from stale cache.
+      final eventsSnapshot = await grove
+          .query<CompetitionEvent>()
+          .where(CompetitionEventFields.season.equals(DateTime.now().year))
+          .result();
+      if (eventsSnapshot.offline) {
+        throw StateError('Connect to download the latest competition list.');
+      }
+
+      String? event = isPractice ? null : widget.eventKey;
+      EventGamePack? assignment;
+      if (isPractice) {
+        final practiceBinding = await grove
+            .query<EventGamePack>()
+            .byId(practiceGamePackKey)
+            .result();
+        if (practiceBinding.offline) {
+          throw StateError('Connect to download the practice configuration.');
+        }
+        assignment = practiceBinding.items.singleOrNull;
+        event =
+            assignment?.practiceEvent?.id ??
+            eventsSnapshot.items.firstOrNull?.id;
+        if (assignment != null && assignment.gamePack == null) {
+          throw StateError('Assign a practice GamePack in Beariscope first.');
+        }
+      }
+      if (event == null) {
+        throw StateError('Choose a practice event in Beariscope first.');
+      }
+      if (!mounted) return;
+
+      final result = await ref.read(competitionProvider).matchResults(event);
+      final matches = result.requireAvailable().items;
+      if (!_hasSchedule(matches) || result.offline) {
+        throw StateError('Connect to download a schedule for this position.');
+      }
+      retryCompetitionMatches(container, event);
+      if (!mounted) return;
+
+      if (assignment == null) {
+        final bindingResult = await grove
+            .query<EventGamePack>()
+            .byId(event)
+            .result();
+        if (bindingResult.offline) {
+          throw StateError(
+            'Connect to download the event GamePack assignment.',
+          );
+        }
+        assignment = bindingResult.items.singleOrNull;
+      }
+      final gamePackRef = assignment?.gamePack;
+      if (gamePackRef == null) {
+        throw StateError(
+          'Assign a GamePack with the required form in Beariscope.',
+        );
+      }
+      final packResult = await grove
+          .query<GamePack>()
+          .byId(gamePackRef.id)
+          .result();
+      if (packResult.offline) {
+        throw StateError('Connect to download the assigned GamePack.');
+      }
+      final pack = packResult.items.singleOrNull;
+      if (pack == null) {
+        throw StateError('The assigned GamePack is unavailable.');
+      }
+      try {
+        if (!_hasForm(pack.definition.forms.map((form) => form.kind))) {
+          throw StateError(
+            'Assign a GamePack with the required form in Beariscope.',
+          );
+        }
+      } on FormatException {
+        throw StateError('The assigned GamePack definition is invalid.');
+      }
+      if (!mounted) return;
+
+      final roster = await scoutRosterQuery(grove).result();
+      if (roster.requireAvailable().items.isEmpty || roster.offline) {
+        throw StateError('Connect to download a scout roster.');
+      }
+      final subject = await ref.read(groveSubjectProvider.future);
+      if (subject == null) {
+        throw StateError('Tablet identity is unavailable.');
+      }
+      final accessResult = await grove
+          .query<GroveAccess>()
+          .byId(subject)
+          .result();
+      if (accessResult.offline) {
+        throw StateError('Connect to refresh tablet scouting permissions.');
+      }
+      final permissions = accessResult.items.singleOrNull?.permissions;
+      if (!_hasAccess(permissions)) {
+        throw StateError('This device needs GamePack scouting access.');
       }
       if (mounted) {
+        ref
+          ..invalidate(eventsProvider)
+          ..invalidate(practiceScheduleProvider)
+          ..invalidate(eventGamePackBindingProvider(event))
+          ..invalidate(eventGamePackBindingProvider(practiceGamePackKey))
+          ..invalidate(gamePackProvider(pack.id))
+          ..invalidate(groveQueryProvider(scoutRosterQuery(grove)))
+          ..invalidate(groveAccessProvider);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              widget.eventKey == trainingEventKey
-                  ? 'Schedule refreshed'
-                  : 'Schedule refreshed and scouting synced',
-            ),
+          const SnackBar(
+            content: Text('Event ready for offline scouting'),
             duration: Duration(seconds: 2),
           ),
         );
@@ -510,37 +641,92 @@ class _ScheduleDownloadTileState extends ConsumerState<_ScheduleDownloadTile> {
     }
   }
 
+  bool _hasAccess(Set<String>? permissions) =>
+      permissions?.contains(gamePackReadPermission) == true &&
+      (widget.eventKey == practiceEventKey ||
+          permissions?.contains(gamePackSubmitPermission) == true);
+
+  bool _hasSchedule(Iterable<CompetitionMatch> matches) {
+    final position = widget.position;
+    return position == null
+        ? matches.isNotEmpty
+        : matches.any((match) => canScoutMatch(match, position));
+  }
+
+  bool _hasForm(Iterable<GamePackFormKind> forms) => widget.position == null
+      ? forms.any(
+          (kind) =>
+              kind == GamePackFormKind.match ||
+              kind == GamePackFormKind.strategy,
+        )
+      : forms.contains(
+          widget.position!.isStrategy
+              ? GamePackFormKind.strategy
+              : GamePackFormKind.match,
+        );
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final matchesAsync = ref.watch(matchesProvider(widget.eventKey));
-    final loaded = matchesAsync.asData != null;
-    final statusText = matchesAsync.when(
-      data: (matches) => '${matches.length} matches loaded',
-      loading: () => 'Loading schedule…',
-      error: (_, _) => 'No schedule',
+    final practice = widget.eventKey == practiceEventKey;
+    final event = practice
+        ? ref.watch(practiceScheduleProvider).value
+        : widget.eventKey;
+    final eligibleMatches = ref.watch(matchesProvider(widget.eventKey));
+    final pack = event == null
+        ? null
+        : ref.watch(
+            practice
+                ? practiceGamePackProvider(event)
+                : eventGamePackProvider(event),
+          );
+    final roster = ref.watch(scoutRosterProvider);
+    final hasSchedule = _hasSchedule(eligibleMatches.value ?? []);
+    var hasForm = false;
+    try {
+      hasForm = _hasForm(
+        pack?.value?.definition.forms.map((form) => form.kind) ?? [],
+      );
+    } on FormatException {
+      hasForm = false;
+    }
+    final hasRoster = roster.value?.isNotEmpty == true;
+    final hasAccess = _hasAccess(
+      ref.watch(permissionCheckerProvider)?.permissions,
     );
+    final loaded = hasSchedule && hasForm && hasRoster && hasAccess;
+    final missing = [
+      if (!hasSchedule) 'schedule',
+      if (!hasForm) 'GamePack form',
+      if (!hasRoster) 'scout roster',
+      if (!hasAccess) 'scouting access',
+    ];
+    final statusText = loaded
+        ? 'Ready for offline scouting'
+        : 'Missing ${missing.join(', ')}';
 
-    return Row(
+    return Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 8,
+      runSpacing: 4,
       children: [
         Icon(
           loaded ? LucideIcons.cloudCheck : LucideIcons.cloudOff,
           size: 18,
           color: loaded ? theme.colorScheme.primary : theme.colorScheme.error,
         ),
-        const SizedBox(width: 8),
         Text(statusText, style: theme.textTheme.bodySmall),
-        const Spacer(),
         _downloading
             ? const SizedBox(
                 width: 20,
                 height: 20,
-                child: CircularProgressIndicator(strokeWidth: 2),
+                child: BearingsSpinner(strokeWidth: 2),
               )
             : OutlinedButton.icon(
                 onPressed: _download,
                 icon: const Icon(LucideIcons.download, size: 16),
-                label: const Text('Refresh schedule'),
+                label: const Text('Prepare for offline'),
                 style: OutlinedButton.styleFrom(
                   visualDensity: VisualDensity.compact,
                   padding: const EdgeInsets.symmetric(

@@ -1,29 +1,41 @@
 import 'package:beariscope/providers/shared_preferences_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-const kDefaultIncorrectDataThreshold = 0.40;
-const _incorrectDataThresholdKey = 'scout_audit_incorrect_data_threshold';
+const double kDefaultIncorrectDataThreshold = 0.25;
+const double kMinIncorrectDataThreshold = 0.05;
+const double kMaxIncorrectDataThreshold = 0.50;
+const _thresholdPrefsKey = 'scout_audit_incorrect_threshold';
 
 final scoutAuditIncorrectThresholdProvider =
-    NotifierProvider<ScoutAuditIncorrectThresholdNotifier, double>(
-      ScoutAuditIncorrectThresholdNotifier.new,
+    NotifierProvider<ScoutAuditThresholdNotifier, double>(
+      ScoutAuditThresholdNotifier.new,
     );
 
-class ScoutAuditIncorrectThresholdNotifier extends Notifier<double> {
+class ScoutAuditThresholdNotifier extends Notifier<double> {
   @override
   double build() {
-    final prefs = ref.read(sharedPreferencesProvider);
-    final stored = prefs.getDouble(_incorrectDataThresholdKey);
-    if (stored == null || stored.isNaN || stored <= 0) {
+    try {
+      final prefs = ref.watch(sharedPreferencesProvider);
+      final stored = prefs.getDouble(_thresholdPrefsKey);
+      if (stored == null) return kDefaultIncorrectDataThreshold;
+      return stored
+          .clamp(kMinIncorrectDataThreshold, kMaxIncorrectDataThreshold)
+          .toDouble();
+    } on UnimplementedError {
       return kDefaultIncorrectDataThreshold;
     }
-    return stored.clamp(0.01, 2.0);
   }
 
-  Future<void> setThreshold(double threshold) async {
-    final value = threshold.clamp(0.01, 2.0);
-    state = value;
-    final prefs = ref.read(sharedPreferencesProvider);
-    await prefs.setDouble(_incorrectDataThresholdKey, value);
+  Future<void> setThreshold(double value) async {
+    final clamped = value
+        .clamp(kMinIncorrectDataThreshold, kMaxIncorrectDataThreshold)
+        .toDouble();
+    state = clamped;
+    try {
+      final prefs = ref.read(sharedPreferencesProvider);
+      await prefs.setDouble(_thresholdPrefsKey, clamped);
+    } on UnimplementedError {
+      // Tests that do not override sharedPreferencesProvider keep in-memory state.
+    }
   }
 }
