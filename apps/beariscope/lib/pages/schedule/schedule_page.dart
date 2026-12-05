@@ -53,7 +53,7 @@ class _SchedulePageState extends ConsumerState<SchedulePage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Schedule'),
+        title: const Text('Scheduled Matches'),
         leading: controller.isDesktop
             ? null
             : IconButton(
