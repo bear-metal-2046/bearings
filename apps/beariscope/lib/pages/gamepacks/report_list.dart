@@ -9,6 +9,8 @@ import 'package:ui/ui.dart';
 
 typedef _Note = ({GamePackReport row, Set<String>? fields});
 
+// Notes tab: pull the written parts out of match/pit reports, then let the
+// user filter by the form they came from and flip the date order.
 class GamePackTeamReports extends ConsumerStatefulWidget {
   const GamePackTeamReports({
     super.key,
@@ -31,6 +33,7 @@ class GamePackTeamReports extends ConsumerStatefulWidget {
 }
 
 class _GamePackTeamReportsState extends ConsumerState<GamePackTeamReports> {
+  // Empty means every source is shown.
   final Set<String> _selectedSources = {};
   bool _newestFirst = true;
 
@@ -55,6 +58,8 @@ class _GamePackTeamReportsState extends ConsumerState<GamePackTeamReports> {
             subtitle: '$error',
           ),
           data: (active) {
+            // Build the list first so the source menu only shows forms that
+            // actually have notes.
             final notes = <_Note>[];
             for (final row in active) {
               if (row.team?.id != widget.team ||
@@ -85,6 +90,7 @@ class _GamePackTeamReportsState extends ConsumerState<GamePackTeamReports> {
               }
               notes.add((row: row, fields: noteFields));
             }
+            // Keep newest first by default, but let the toolbar reverse it.
             notes.sort((a, b) {
               final chronological = a.row.capturedAt.compareTo(
                 b.row.capturedAt,
@@ -103,6 +109,8 @@ class _GamePackTeamReportsState extends ConsumerState<GamePackTeamReports> {
               );
             }
 
+            // Use the form labels from the pack instead of hard-coding
+            // "Match", "Pit", etc.
             final sources = [
               for (final form in forms.values)
                 if (notes.any((note) => note.row.formId == form.id))
@@ -131,6 +139,7 @@ class _GamePackTeamReportsState extends ConsumerState<GamePackTeamReports> {
 
             return Column(
               children: [
+                // Don't show controls when there is nothing to filter or sort.
                 if (widget.notesOnly &&
                     (notes.length > 1 || sources.length > 1))
                   _NotesToolbar(
@@ -204,6 +213,7 @@ class _NotesToolbar extends StatelessWidget {
                       BearingsMenuItem(
                         selected: selected.contains(source.id),
                         onPressed: () {
+                          // Toggle this source in or out of the filter.
                           final next = {...selected};
                           if (!next.remove(source.id)) next.add(source.id);
                           onSourcesChanged(next);

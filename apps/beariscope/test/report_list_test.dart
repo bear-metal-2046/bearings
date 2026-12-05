@@ -44,6 +44,7 @@ void main() {
       answers: answers,
     );
 
+    // One note from each source so filtering has something to test.
     final reports = [
       report(
         id: 'field',
@@ -97,12 +98,14 @@ void main() {
 
     double top(String title) => tester.getTopLeft(find.text(title)).dy;
 
+    // Newest first is still the default.
     expect(find.text(fieldTitle), findsOneWidget);
     expect(find.text(matchTitle), findsOneWidget);
     expect(find.text(pitTitle), findsOneWidget);
     expect(top(pitTitle), lessThan(top(matchTitle)));
     expect(top(matchTitle), lessThan(top(fieldTitle)));
 
+    // Flip the order and check that the cards actually move.
     await tester.tap(find.byTooltip('Sort notes by date'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Oldest first'));
@@ -111,6 +114,7 @@ void main() {
     expect(top(fieldTitle), lessThan(top(matchTitle)));
     expect(top(matchTitle), lessThan(top(pitTitle)));
 
+    // Only pit notes should be left.
     await tester.tap(find.byTooltip('Filter notes by source'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Pit scouting'));
@@ -120,6 +124,7 @@ void main() {
     expect(find.text(matchTitle), findsNothing);
     expect(find.text(fieldTitle), findsNothing);
 
+    // The filter is multi-select, so add Field notes as well.
     await tester.tap(find.byTooltip('Filter notes by source'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Field notes'));
@@ -129,6 +134,7 @@ void main() {
     expect(find.text(fieldTitle), findsOneWidget);
     expect(find.text(matchTitle), findsNothing);
 
+    // Clearing should bring everything back.
     await tester.tap(find.byTooltip('Filter notes by source'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Clear filters'));
