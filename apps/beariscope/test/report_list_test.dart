@@ -20,6 +20,8 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     const event = '2026marea';
+    // Load a real example game pack so the form ids and labels in the test
+    // match what production actually uses.
     final release = GamePack(
       id: 'rebuilt-2026',
       document: jsonDecode(
@@ -29,6 +31,8 @@ void main() {
       ) as Json,
     );
 
+    // Helper that builds one saved report: this team answered this form at
+    // this time. The widget reads exactly these fields.
     GamePackReport report({
       required String id,
       required String form,
@@ -44,7 +48,8 @@ void main() {
       answers: answers,
     );
 
-    // One note from each source so filtering has something to test.
+    // Three notes, one per source, saved a day apart. That gap makes the
+    // expected order obvious: field (Mar 1), match (Mar 2), pit (Mar 3).
     final reports = [
       report(
         id: 'field',
@@ -98,14 +103,14 @@ void main() {
 
     double top(String title) => tester.getTopLeft(find.text(title)).dy;
 
-    // Newest first is still the default.
+    // Newest first is the default, so pit tops the list and field is last.
     expect(find.text(fieldTitle), findsOneWidget);
     expect(find.text(matchTitle), findsOneWidget);
     expect(find.text(pitTitle), findsOneWidget);
     expect(top(pitTitle), lessThan(top(matchTitle)));
     expect(top(matchTitle), lessThan(top(fieldTitle)));
 
-    // Flip the order and check that the cards actually move.
+    // Pick "Oldest first" and check the cards actually swapped order.
     await tester.tap(find.byTooltip('Sort notes by date'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Oldest first'));
@@ -114,7 +119,7 @@ void main() {
     expect(top(fieldTitle), lessThan(top(matchTitle)));
     expect(top(matchTitle), lessThan(top(pitTitle)));
 
-    // Only pit notes should be left.
+    // Filter to pit only. The other two notes should be gone.
     await tester.tap(find.byTooltip('Filter notes by source'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Pit scouting'));
@@ -124,7 +129,7 @@ void main() {
     expect(find.text(matchTitle), findsNothing);
     expect(find.text(fieldTitle), findsNothing);
 
-    // The filter is multi-select, so add Field notes as well.
+    // The filter is multi-select, so add Field notes too and expect both.
     await tester.tap(find.byTooltip('Filter notes by source'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Field notes'));
@@ -134,7 +139,7 @@ void main() {
     expect(find.text(fieldTitle), findsOneWidget);
     expect(find.text(matchTitle), findsNothing);
 
-    // Clearing should bring everything back.
+    // Clearing the filter should bring all three notes back.
     await tester.tap(find.byTooltip('Filter notes by source'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Clear filters'));

@@ -7,10 +7,17 @@ import 'package:services/providers/gamepack_analysis_provider.dart';
 import 'package:services/providers/grove_provider.dart';
 import 'package:ui/ui.dart';
 
+// One item in the Notes list. `row` is the saved report; `fields` says which
+// answers to display. `fields` is null when we show the whole report, and a
+// set of field ids when we only want the free-text answers.
 typedef _Note = ({GamePackReport row, Set<String>? fields});
 
-// Notes tab: pull the written parts out of match/pit reports, then let the
-// user filter by the form they came from and flip the date order.
+// The list of reports shown on a team's card for one event.
+//
+// This same widget is used for two tabs:
+// - Notes tab (notesOnly: true): only the written answers, with the
+//   source filter and date sort added for issue #85.
+// - Match tab (notesOnly: false): the full match reports, no toolbar.
 class GamePackTeamReports extends ConsumerStatefulWidget {
   const GamePackTeamReports({
     super.key,
@@ -33,19 +40,25 @@ class GamePackTeamReports extends ConsumerStatefulWidget {
 }
 
 class _GamePackTeamReportsState extends ConsumerState<GamePackTeamReports> {
-  // Empty means every source is shown.
+  // The forms the user has ticked in the source menu. We store form ids, not
+  // labels. An empty set means "no filter", so every note is shown.
   final Set<String> _selectedSources = {};
+  // Date order for the list. Newest first is what the list did before #85.
   bool _newestFirst = true;
 
   @override
   Widget build(BuildContext context) {
     final definition = widget.release.definition;
+    // `definition.forms` is every form in this game pack. `widget.kinds` is
+    // set by whoever opens the tab (Notes vs Match), so this keeps only the
+    // forms allowed on this tab and keys them by form id for quick lookup.
     final forms = {
       for (final form in definition.forms.where(
         (form) => widget.kinds.contains(form.kind),
       ))
         form.id: form,
     };
+    // Reports store the scout's id; we need their name for the card subtitle.
     final scouts = ref.watch(scoutRosterProvider).value ?? const <Scout>[];
     final scoutNames = {for (final scout in scouts) scout.uuid: scout.name};
     return ref
@@ -58,16 +71,23 @@ class _GamePackTeamReportsState extends ConsumerState<GamePackTeamReports> {
             subtitle: '$error',
           ),
           data: (active) {
-            // Build the list first so the source menu only shows forms that
-            // actually have notes.
+            // `active` is every report saved at this event, for every team.
+            // Filter it down to this team + this game pack, and collect the
+            // notes we want to render.
             final notes = <_Note>[];
             for (final row in active) {
+              // Wrong team, wrong game-pack version, or a form that isn't
+              // allowed on this tab: skip it.
               if (row.team?.id != widget.team ||
                   row.gamePack.id != widget.release.id ||
                   !forms.containsKey(row.formId)) {
                 continue;
               }
               final form = forms[row.formId]!;
+              // Match and pit forms also hold numbers and checkboxes. On the
+              // Notes tab we only want their free-text boxes, so grab the
+              // multiline controls. The dedicated "notes" form is already
+              // just a text box, so it keeps everything (null = show all).
               final noteFields =
                   widget.notesOnly &&
                       (form.kind == GamePackFormKind.match ||
@@ -80,6 +100,8 @@ class _GamePackTeamReportsState extends ConsumerState<GamePackTeamReports> {
                         .map((control) => control.field)
                         .toSet()
                   : null;
+              // A match/pit report with all its text boxes left empty is not
+              // a note, so leave it out of this tab.
               if (noteFields != null &&
                   !noteFields.any(
                     (field) =>
@@ -90,7 +112,10 @@ class _GamePackTeamReportsState extends ConsumerState<GamePackTeamReports> {
               }
               notes.add((row: row, fields: noteFields));
             }
-            // Keep newest first by default, but let the toolbar reverse it.
+            // Sort by the time the report was saved. `compareTo` gives oldest
+            // to newest, so `-chronological` flips it to newest first. Two
+            // reports saved in the same second fall back to id so the order
+            // doesn't jump around between rebuilds.
             notes.sort((a, b) {
               final chronological = a.row.capturedAt.compareTo(
                 b.row.capturedAt,
@@ -109,15 +134,22 @@ class _GamePackTeamReportsState extends ConsumerState<GamePackTeamReports> {
               );
             }
 
-            // Use the form labels from the pack instead of hard-coding
-            // "Match", "Pit", etc.
+            // The source menu is built from the forms that actually produced
+            // a note for this team, and uses the form's own label from the
+            // pack ("Field notes", "Pit scouting") rather than hard-coded
+            // names. That way it still works if a pack renames a form.
             final sources = [
               for (final form in forms.values)
                 if (notes.any((note) => note.row.formId == form.id))
                   (id: form.id, label: form.label),
             ];
+            // The user may have filters left over from another team that has
+            // different forms. Keep only the still-valid ids so the menu and
+            // the list agree.
             final sourceIds = {for (final source in sources) source.id};
             final selectedSources = _selectedSources.intersection(sourceIds);
+            // Empty selection = no filter. Otherwise drop notes whose form
+            // isn't ticked.
             final visible = selectedSources.isEmpty
                 ? notes
                 : notes
@@ -139,7 +171,9 @@ class _GamePackTeamReportsState extends ConsumerState<GamePackTeamReports> {
 
             return Column(
               children: [
-                // Don't show controls when there is nothing to filter or sort.
+                // Show the filter/sort bar only on the Notes tab, and only
+                // when it can do something: 2+ sources to filter, or 2+ notes
+                // to reorder. A single note needs no controls.
                 if (widget.notesOnly &&
                     (notes.length > 1 || sources.length > 1))
                   _NotesToolbar(
@@ -213,7 +247,9 @@ class _NotesToolbar extends StatelessWidget {
                       BearingsMenuItem(
                         selected: selected.contains(source.id),
                         onPressed: () {
-                          // Toggle this source in or out of the filter.
+                          // Clicking a source flips it on or off. Several can
+                          // be on at once, which is why we copy the set and
+                          // hand the new one back.
                           final next = {...selected};
                           if (!next.remove(source.id)) next.add(source.id);
                           onSourcesChanged(next);
