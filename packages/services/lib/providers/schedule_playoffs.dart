@@ -1,5 +1,5 @@
 import 'package:core/core.dart';
-import 'package:services/models/up_next_feed_match.dart';
+import 'package:services/models/schedule_feed_match.dart';
 
 /// Which result would send a team to a possible playoff match.
 enum PlayoffOutcome { win, lose }
@@ -7,21 +7,24 @@ enum PlayoffOutcome { win, lose }
 /// Whether the event uses FRC's 8-alliance double-elimination bracket. Uses
 /// TBA's [playoffType] when known, otherwise looks for playoff matches past
 /// the first two rounds, which only that bracket has.
-bool isDoubleElimination(int? playoffType, Iterable<UpNextFeedMatch> matches) {
+bool isDoubleElimination(
+  int? playoffType,
+  Iterable<ScheduleFeedMatch> matches,
+) {
   if (playoffType != null) return playoffType == doubleElimination8PlayoffType;
   return matches.any((match) => match.level == 'sf' && match.setNumber > 8);
 }
 
 /// The double-elimination bracket entry for a match, or null for qualifications
 /// and finals.
-DoubleEliminationMatch? bracketFor(UpNextFeedMatch match) {
+DoubleEliminationMatch? bracketFor(ScheduleFeedMatch match) {
   if (match.level != 'sf') return null;
   return doubleEliminationMatch(match.setNumber);
 }
 
 /// Alliance number for each team key, read from the first-round matches, where
 /// the bracket fixes which alliances play.
-Map<String, int> playoffAllianceNumbers(Iterable<UpNextFeedMatch> matches) {
+Map<String, int> playoffAllianceNumbers(Iterable<ScheduleFeedMatch> matches) {
   final alliances = <String, int>{};
   for (final match in matches) {
     if (match.level != 'sf') continue;
@@ -54,17 +57,17 @@ int? allianceNumberFor(List<String> teamKeys, Map<String, int> alliances) {
 /// the side of each match that has no teams yet. Only looks one result ahead,
 /// from the team's latest playoff match that is still in [upcoming].
 Map<String, PlayoffOutcome> possiblePlayoffMatches({
-  required Iterable<UpNextFeedMatch> allMatches,
-  required List<UpNextFeedMatch> upcoming,
+  required Iterable<ScheduleFeedMatch> allMatches,
+  required List<ScheduleFeedMatch> upcoming,
   required String teamKey,
 }) {
-  bool plays(UpNextFeedMatch match) =>
+  bool plays(ScheduleFeedMatch match) =>
       match.redTeamKeys.contains(teamKey) ||
       match.blueTeamKeys.contains(teamKey);
 
   final latest = allMatches
       .where((match) => match.level == 'sf' && plays(match))
-      .fold<UpNextFeedMatch?>(
+      .fold<ScheduleFeedMatch?>(
         null,
         (latest, match) => latest == null || match.setNumber > latest.setNumber
             ? match

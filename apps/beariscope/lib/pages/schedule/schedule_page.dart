@@ -1,7 +1,7 @@
-import 'package:beariscope/models/up_next_match.dart';
+import 'package:beariscope/models/schedule_match.dart';
 import 'package:beariscope/pages/main_view.dart';
-import 'package:beariscope/pages/up_next/up_next_provider.dart';
-import 'package:beariscope/pages/up_next/up_next_widget.dart';
+import 'package:beariscope/pages/schedule/schedule_provider.dart';
+import 'package:beariscope/pages/schedule/schedule_widget.dart';
 import 'package:beariscope/providers/current_event_provider.dart';
 import 'package:beariscope/providers/nexus_event_key_provider.dart';
 import 'package:beariscope/providers/tba_preferences_provider.dart';
@@ -25,20 +25,20 @@ Object _rootError(Object error) =>
 
 enum _EventAction { openTba, openStatbotics, openNexus, openFrcEvents }
 
-class UpNextPage extends ConsumerStatefulWidget {
-  const UpNextPage({super.key});
+class SchedulePage extends ConsumerStatefulWidget {
+  const SchedulePage({super.key});
 
   @override
-  ConsumerState<UpNextPage> createState() => _UpNextPageState();
+  ConsumerState<SchedulePage> createState() => _SchedulePageState();
 }
 
-class _UpNextPageState extends ConsumerState<UpNextPage> {
+class _SchedulePageState extends ConsumerState<SchedulePage> {
   _MatchFilter _filter = _MatchFilter.bearMetal;
 
   @override
   Widget build(BuildContext context) {
     final controller = MainViewController.of(context);
-    final schedule = ref.watch(upNextProvider);
+    final schedule = ref.watch(scheduleProvider);
     final currentEventKey = ref.watch(currentEventProvider);
 
     Future<void> refreshSchedule() async {
@@ -47,13 +47,13 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
       try {
         await refreshNexusStatus(container, currentEventKey);
       } catch (error) {
-        debugPrint('Up Next: refresh failed for $currentEventKey: $error');
+        debugPrint('Schedule: refresh failed for $currentEventKey: $error');
       }
     }
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Up Next'),
+        title: const Text('Schedule'),
         leading: controller.isDesktop
             ? null
             : IconButton(
@@ -133,23 +133,21 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
             child: const Text('Retry'),
           ),
         ),
-        data: (upNext) {
-          if (upNext.eventOver) {
+        data: (value) {
+          if (value.eventOver) {
             return _ScheduleList(
               matches: _filter == _MatchFilter.all
-                  ? upNext.matches
-                  : upNext.matches
-                        .where((match) => match.includes2046)
-                        .toList(),
+                  ? value.matches
+                  : value.matches.where((match) => match.includes2046).toList(),
               onRefresh: refreshSchedule,
             );
           }
           return _MatchList(
-            matches: upNext.matches,
+            matches: value.matches,
             bearMetalOnly: _filter == _MatchFilter.bearMetal,
-            source: upNext.source,
-            nexusProblem: upNext.nexusProblem,
-            eventContext: upNext.eventContext,
+            source: value.source,
+            nexusProblem: value.nexusProblem,
+            eventContext: value.eventContext,
             onRefresh: refreshSchedule,
           );
         },
@@ -209,9 +207,9 @@ class _MatchList extends StatelessWidget {
     required this.onRefresh,
   });
 
-  final List<UpNextMatch> matches;
+  final List<ScheduleMatch> matches;
   final bool bearMetalOnly;
-  final UpNextSource source;
+  final ScheduleSource source;
   final String? nexusProblem;
   final EventStatusSnapshot? eventContext;
   final Future<void> Function() onRefresh;
@@ -232,7 +230,7 @@ class _MatchList extends StatelessWidget {
           match.possibleOutcome != null) {
         final onFieldNow = match.key == onFieldKey;
         items.add(
-          UpNextMatchCard(
+          ScheduleMatchCard(
             key: ValueKey(match.key),
             match: match,
             now: now,
@@ -246,7 +244,7 @@ class _MatchList extends StatelessWidget {
       final breakAfter = match.nexus?.breakAfter;
       if (breakAfter != null) {
         items.add(
-          UpNextBreakRow(
+          ScheduleBreakRow(
             key: ValueKey('break_${match.key}'),
             name: breakAfter,
             after: match.title,
@@ -288,7 +286,7 @@ class _MatchList extends StatelessWidget {
 class _ScheduleList extends StatelessWidget {
   const _ScheduleList({required this.matches, required this.onRefresh});
 
-  final List<UpNextMatch> matches;
+  final List<ScheduleMatch> matches;
   final Future<void> Function() onRefresh;
 
   @override
@@ -311,7 +309,7 @@ class _ScheduleList extends StatelessWidget {
             )
           else
             for (final match in matches)
-              UpNextScheduleCard(key: ValueKey(match.key), match: match),
+              ScheduleCard(key: ValueKey(match.key), match: match),
         ],
       ),
     );
@@ -321,7 +319,7 @@ class _ScheduleList extends StatelessWidget {
 class _SourceLine extends StatelessWidget {
   const _SourceLine({required this.source, required this.nexusProblem});
 
-  final UpNextSource source;
+  final ScheduleSource source;
   final String? nexusProblem;
 
   @override
@@ -329,7 +327,7 @@ class _SourceLine extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final style = Theme.of(context).textTheme.bodySmall
         ?.copyWith(color: colorScheme.onSurfaceVariant);
-    final isNexus = source == UpNextSource.nexus;
+    final isNexus = source == ScheduleSource.nexus;
 
     final line = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),

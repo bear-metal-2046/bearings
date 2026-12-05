@@ -31,8 +31,8 @@ import 'package:beariscope/pages/settings/scout_selection_page.dart';
 import 'package:beariscope/pages/settings/settings_page.dart';
 import 'package:beariscope/pages/settings/team_role_settings_page.dart';
 import 'package:beariscope/pages/team_lookup/team_lookup_page.dart';
-import 'package:beariscope/pages/up_next/match_preview_page.dart';
-import 'package:beariscope/pages/up_next/up_next_page.dart';
+import 'package:beariscope/pages/schedule/match_preview_page.dart';
+import 'package:beariscope/pages/schedule/schedule_page.dart';
 import 'package:beariscope/pages/flash_cards/flash_cards_page.dart';
 import 'package:beariscope/pages/flash_cards/sharing/flash_card_deep_link.dart';
 import 'package:beariscope/pages/flash_cards/study/flash_card_study_page.dart';
@@ -156,7 +156,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                         ?.hasPermission(gamePackReadPermission) ==
                     true
                 ? null
-                : '/up_next',
+                : '/schedule',
             pageBuilder: (_, _) =>
                 const NoTransitionPage(child: GamePacksPage()),
             routes: [
@@ -177,8 +177,9 @@ final routerProvider = Provider<GoRouter>((ref) {
             ],
           ),
           GoRoute(
-            path: '/up_next',
-            pageBuilder: (_, _) => const NoTransitionPage(child: UpNextPage()),
+            path: '/schedule',
+            pageBuilder: (_, _) =>
+                const NoTransitionPage(child: SchedulePage()),
             routes: [
               GoRoute(
                 path: ':matchKey',
@@ -205,7 +206,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                 ref.read(permissionCheckerProvider)?.canReadGamePackAnalysis ==
                     true
                 ? null
-                : '/up_next',
+                : '/schedule',
             pageBuilder: (_, _) => const NoTransitionPage(child: ExportPage()),
           ),
           GoRoute(
@@ -231,7 +232,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                 ref.read(permissionCheckerProvider)?.canReadGamePackAnalysis ==
                     true
                 ? null
-                : '/up_next',
+                : '/schedule',
             pageBuilder: (_, _) =>
                 const NoTransitionPage(child: ScoutAuditPage()),
           ),
@@ -247,7 +248,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                             gamePackReportReadPermission,
                           ) ==
                           true);
-              return canOpen ? null : '/up_next';
+              return canOpen ? null : '/schedule';
             },
             pageBuilder: (_, _) =>
                 const NoTransitionPage(child: PitsScoutingHomePage()),
@@ -424,7 +425,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         if (isDeviceProvisioningRoute) {
           final canProvision =
               checker?.hasPermission(PermissionKey.deviceProvision) ?? false;
-          if (!canProvision) return '/up_next';
+          if (!canProvision) return '/schedule';
         }
       }
 
@@ -433,7 +434,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           (location == '/splash' ||
               location == '/welcome' ||
               location == '/post_sign_in_onboarding')) {
-        return '/up_next';
+        return '/schedule';
       }
 
       return null;

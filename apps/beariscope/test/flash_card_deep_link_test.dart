@@ -68,7 +68,7 @@ void main() {
     expect(target.path, '/flash_cards/import');
     expect(target.queryParameters['code'], deck.shareLink);
     expect(redirect.redirect(target, ready: true), isNull);
-    expect(redirect.redirect(Uri.parse('/up_next'), ready: true), isNull);
+    expect(redirect.redirect(Uri.parse('/schedule'), ready: true), isNull);
   });
 
   test('already-running links open import and newer pending links replace older ones', () {
