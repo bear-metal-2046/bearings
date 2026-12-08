@@ -8,7 +8,7 @@ import 'package:hive_ce/hive.dart';
 import 'package:services/providers/connectivity_provider.dart';
 import 'package:services/providers/grove_provider.dart';
 import 'package:uuid/uuid.dart';
-
+//
 const scoutingBoxName = 'bearimetric_matches';
 
 final scoutingStoreProvider = Provider<ScoutingStore>((ref) {
