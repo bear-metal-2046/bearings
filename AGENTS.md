@@ -10,7 +10,7 @@ These rules apply to every AI assistant working in this Monorepo.
 - Write the least code that fully solves the task without cutting corners. Reuse what the Dart SDK, Flutter, and `packages/` already provide. If the change is growing well past what the task seems to need, stop and look for the simpler route, and if one is not found consult the user.
 - Stay in scope. Touch only what the task requires: no drive-by refactors, renames, reformatting, or extra features, and no changes to existing behavior the task didn't ask for. Do update docs or comments your change makes wrong.
 - Don't build for needs that don't exist yet: no single-use helpers or wrappers, no new options or flags, no handling for cases that can't happen, no backward-compatibility shims.
-- Leave no residue. Comment only a non-obvious *why*. No wasted tokens on comments that restate the code or describe your change, no TODOs, debug prints, stubs, or new notes, scripts, or Markdown files nobody asked for.
+- Leave no residue. Comment only a non-obvious *why*. No wasted tokens on comments that restate the code or describe your change, no TODOs, debug prints, stubs, or new notes, scripts, or Markdown files nobody asked for, although do add clear, beginner-friendly comments on vital code in a natural, human tone so current and future teammates can follow along easily.
 - Never hand-edit `*.g.dart`. Change the source and run `melos run generate`.
 - Don't silence a problem to get a green check: no `// ignore`, loosened lint rules, or weakened or deleted tests, always fully solve a problem.
 - If more than two attempts at a fix have failed, stop and report what you tried and learned instead of stacking workarounds, and suggest the best path to move forward.
