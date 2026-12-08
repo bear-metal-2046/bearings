@@ -1,6 +1,6 @@
 # Bearings agent guide
 
-Bearings is Team 2046's Dart and Flutter monorepo, managed with Melos. These rules apply to every AI assistant working in it. Shared rules live here; `CLAUDE.md` and `GEMINI.md` only import this file.
+These rules apply to every AI assistant working in this Monorepo.
 
 ## Writing code
 
