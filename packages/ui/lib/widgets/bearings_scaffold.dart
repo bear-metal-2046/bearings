@@ -212,9 +212,25 @@ class BearingsScaffold extends StatelessWidget {
             ),
             bottom: tabs == null
                 ? null
-                : TabBar(
-                    controller: controller,
-                    tabs: [for (final tab in tabs.tabs) Tab(child: tab.label)],
+                : PreferredSize(
+                    preferredSize: Size.fromHeight(55),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      // Prevents the Column from taking up the whole screen
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        // The TabBar
+                        TabBar(
+                          controller: controller,
+                          tabs: [
+                            for (final tab in tabs.tabs) Tab(child: tab.label),
+                          ],
+                        ),
+                        // Any widget found below the tab bar
+                        // If belowTabs is not defined, then show nothing below the tabs
+                        tabs.belowTabs ?? SizedBox(),
+                      ],
+                    ),
                   ),
           ),
           body: _LayoutRegion(
