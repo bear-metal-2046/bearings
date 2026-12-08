@@ -9,11 +9,11 @@ class BrightnessProvider extends Notifier<Brightness> {
   @override
   Brightness build() {
     try {
-      return prefs.getBool(_brightnessPrefKey) == true
+      return (prefs.getBool(_brightnessPrefKey) ?? true)
           ? Brightness.dark
           : Brightness.light;
     } catch (_) {
-      return Brightness.light;
+      return Brightness.dark;
     }
   }
 

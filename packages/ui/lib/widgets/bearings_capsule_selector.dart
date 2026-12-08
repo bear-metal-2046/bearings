@@ -4,7 +4,6 @@ import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:material_ui/material_ui.dart';
 import 'package:motor/motor.dart';
-
 import 'bearings_navigation_motion.dart';
 
 class BearingsCapsuleSegment {

@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-
 import 'package:core/core.dart';
 import 'package:grove/grove.dart';
 import 'package:honeycomb/src/entity_store.dart';
