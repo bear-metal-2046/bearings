@@ -12,7 +12,8 @@ Future<Picklist?> duplicatePicklist(
   WidgetRef ref,
   Picklist source,
 ) async {
-  if (!ref.read(picklistLibraryProvider.notifier).canEdit(source)) return null;
+  if (!ref.read(picklistLibraryProvider.notifier).canManage(source))
+    return null;
   final canShare =
       ref.read(authStatusProvider) == AuthStatus.authenticated &&
       (ref.read(permissionCheckerProvider)?.hasAllPermissions([

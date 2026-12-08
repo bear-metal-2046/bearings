@@ -132,7 +132,9 @@ class _PicklistCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = Theme.of(context).colorScheme;
-    final canEdit = ref.read(picklistLibraryProvider.notifier).canEdit(item);
+    final canManage = ref
+        .read(picklistLibraryProvider.notifier)
+        .canManage(item);
     final sharedOffline =
         item.mode == PicklistMode.multiplayer &&
         ref.watch(sharedPicklistsOfflineProvider);
@@ -152,7 +154,7 @@ class _PicklistCard extends ConsumerWidget {
         style: Theme.of(context).textTheme.bodySmall
             ?.copyWith(color: colors.onSurfaceVariant),
       ),
-      options: canEdit
+      options: canManage
           ? IconButton(
               tooltip: 'Picklist options for ${item.title}',
               icon: const Icon(LucideIcons.ellipsis, size: 20),

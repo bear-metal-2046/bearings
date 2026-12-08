@@ -59,6 +59,8 @@ Picklist _demoPicklist(GrovePicklist record) => Picklist(
   title: record.title,
   emoji: record.emoji,
   teamKeys: record.teamKeys,
+  isLocked: record.isLocked,
+  crossedOutTeamKeys: record.crossedOutTeamKeys,
   createdAt: record.createdAt,
   updatedAt: record.updatedAt,
 );
@@ -170,8 +172,13 @@ class PicklistLibraryNotifier extends Notifier<List<Picklist>> {
     if (title == null && emoji == null) return;
     final now = DateTime.now();
     final name = title == null ? null : _title(title);
+    if (state.any((item) => item.id == id && item.isLocked)) {
+      throw StateError('Locked picklists cannot be edited');
+    }
     if (_shared.containsKey(id)) {
       _requireEditing();
+      if (_shared[id]!.isLocked)
+        throw StateError('Locked picklists cannot be edited');
       await _grove.update<GrovePicklist>(
         id,
         (record) => record.customize(title: name, emoji: emoji, at: now),
@@ -190,9 +197,13 @@ class PicklistLibraryNotifier extends Notifier<List<Picklist>> {
     Picklist? basedOn,
   }) async {
     final now = DateTime.now();
+    if (state.any((item) => item.id == id && item.isLocked)) {
+      throw StateError('Locked picklists cannot be edited');
+    }
     final base = basedOn?.shared ?? _shared[id]?.shared;
     if (base != null) {
       _requireEditing();
+      if (base.isLocked) throw StateError('Locked picklists cannot be edited');
       await _grove.update<GrovePicklist>(
         id,
         (record) => record.replaceTeams(teamKeys, at: now),
@@ -209,13 +220,58 @@ class PicklistLibraryNotifier extends Notifier<List<Picklist>> {
     }
   }
 
+  Future<void> lock(String id) async {
+    final item = state.where((picklist) => picklist.id == id).firstOrNull;
+    if (item == null || item.isLocked) return;
+    final now = DateTime.now();
+    if (_shared.containsKey(id)) {
+      _requireEditing();
+      await _grove.update<GrovePicklist>(id, (record) => record.lock(at: now));
+    } else {
+      await _editLocal(
+        id,
+        (value) => value.copyWith(isLocked: true, updatedAt: now),
+      );
+    }
+  }
+
+  Future<void> setTeamCrossedOut(
+    String id,
+    String teamKey,
+    bool crossedOut,
+  ) async {
+    final item = state.where((picklist) => picklist.id == id).firstOrNull;
+    if (item == null || !item.isLocked || !item.teamKeys.contains(teamKey))
+      return;
+    final now = DateTime.now();
+    if (_shared.containsKey(id)) {
+      if (!_canReadRemotely || ref.read(sharedPicklistsOfflineProvider)) {
+        throw StateError('Reconnect to update this shared picklist');
+      }
+      await _grove.update<GrovePicklist>(
+        id,
+        (record) => record.setTeamCrossedOut(teamKey, crossedOut, at: now),
+      );
+    } else {
+      await _editLocal(id, (value) {
+        final keys = {...value.crossedOutTeamKeys};
+        crossedOut ? keys.add(teamKey) : keys.remove(teamKey);
+        return value.copyWith(
+          crossedOutTeamKeys: keys.toList(),
+          updatedAt: now,
+        );
+      });
+    }
+  }
+
   Future<Picklist?> duplicate(String id, {PicklistMode? mode}) async {
     final source = state.where((picklist) => picklist.id == id).firstOrNull;
-    if (source == null || !canEdit(source)) return null;
+    if (source == null || !canManage(source)) return null;
     return create(
       title: 'Copy of ${source.title}',
       emoji: source.emoji,
       teamKeys: source.teamKeys,
+      // Copies always start as a fresh, unlocked picklist.
       mode: mode ?? source.mode,
     );
   }
@@ -259,8 +315,16 @@ class PicklistLibraryNotifier extends Notifier<List<Picklist>> {
   }
 
   bool canEdit(Picklist item) =>
+      !item.isLocked && (item.mode == PicklistMode.offline || canManage(item));
+
+  bool canManage(Picklist item) =>
       item.mode == PicklistMode.offline ||
       (_canManageRemotely && !ref.read(sharedPicklistsOfflineProvider));
+
+  bool canCrossOut(Picklist item) =>
+      item.isLocked &&
+      (item.mode == PicklistMode.offline ||
+          (_canReadRemotely && !ref.read(sharedPicklistsOfflineProvider)));
 
   void _requireEditing() {
     if (!_canManageRemotely) {

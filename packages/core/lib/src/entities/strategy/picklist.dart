@@ -17,7 +17,10 @@ class GrovePicklist {
     required this.createdAt,
     required this.updatedAt,
     Map<String, String> teamChanges = const {},
-  }) : teamChanges = Map.unmodifiable(teamChanges) {
+    this.isLocked = false,
+    List<String> crossedOutTeamKeys = const [],
+  }) : teamChanges = Map.unmodifiable(teamChanges),
+       crossedOutTeamKeys = List.unmodifiable(crossedOutTeamKeys.toSet()) {
     if (id.isEmpty ||
         eventKey.isEmpty ||
         title.trim().isEmpty ||
@@ -35,6 +38,8 @@ class GrovePicklist {
   final DateTime createdAt;
   final DateTime updatedAt;
   final Map<String, String> teamChanges;
+  final bool isLocked;
+  final List<String> crossedOutTeamKeys;
 
   late final List<String> teamKeys = _withTeams(
     (_, teams) => List.unmodifiable(teams.value.toSet()),
@@ -52,6 +57,8 @@ class GrovePicklist {
     createdAt: createdAt,
     updatedAt: at,
     teamChanges: teamChanges,
+    isLocked: isLocked,
+    crossedOutTeamKeys: crossedOutTeamKeys,
   );
 
   GrovePicklist replaceTeams(List<String> keys, {required DateTime at}) {
@@ -70,6 +77,8 @@ class GrovePicklist {
         createdAt: createdAt,
         updatedAt: at,
         teamChanges: changes,
+        isLocked: isLocked,
+        crossedOutTeamKeys: crossedOutTeamKeys,
       );
     });
   }
@@ -104,10 +113,46 @@ class GrovePicklist {
     }
   }
 
+  GrovePicklist lock({required DateTime at}) => GrovePicklist(
+    id: id,
+    eventKey: eventKey,
+    title: title,
+    emoji: emoji,
+    createdAt: createdAt,
+    updatedAt: at,
+    teamChanges: teamChanges,
+    isLocked: true,
+    crossedOutTeamKeys: crossedOutTeamKeys,
+  );
+
+  GrovePicklist setTeamCrossedOut(
+    String key,
+    bool crossedOut, {
+    required DateTime at,
+  }) {
+    final keys = crossedOutOut(crossedOutTeamKeys, key, crossedOut);
+    return GrovePicklist(
+      id: id,
+      eventKey: eventKey,
+      title: title,
+      emoji: emoji,
+      createdAt: createdAt,
+      updatedAt: at,
+      teamChanges: teamChanges,
+      isLocked: isLocked,
+      crossedOutTeamKeys: keys,
+    );
+  }
+
   Json toJson() => _GrovePicklistToGroveJson(this);
   factory GrovePicklist.fromJson(Json json) =>
       _GrovePicklistFromGroveJson(json);
 }
+
+List<String> crossedOutOut(List<String> current, String key, bool value) => [
+  ...current.where((item) => item != key),
+  if (value) key,
+];
 
 bool _sameOrder(List<String> left, List<String> right) =>
     left.length == right.length &&

@@ -15,7 +15,7 @@ Future<void> showPicklistOptions(
   Picklist picklist,
 ) async {
   final library = ref.read(picklistLibraryProvider.notifier);
-  if (!library.canEdit(picklist)) return;
+  if (!library.canManage(picklist)) return;
   final copy = await BearingsModal.show<Picklist>(
     context,
     builder: (_) => PicklistOptionsSheet(picklist: picklist),
@@ -102,6 +102,10 @@ class _PicklistOptionsSheetState extends ConsumerState<PicklistOptionsSheet> {
     );
   }
 
+  Future<void> _lock() async => _commit(
+    () => ref.read(picklistLibraryProvider.notifier).lock(widget.picklist.id),
+  );
+
   @override
   Widget build(BuildContext context) {
     final picklist = ref
@@ -111,19 +115,29 @@ class _PicklistOptionsSheetState extends ConsumerState<PicklistOptionsSheet> {
     final canEdit =
         picklist != null &&
         ref.read(picklistLibraryProvider.notifier).canEdit(picklist);
+    final canManage =
+        picklist != null &&
+        ref.read(picklistLibraryProvider.notifier).canManage(picklist);
     return BearingsModal(
       title: 'Picklist options',
       actions: [
+        if (picklist != null && !picklist.isLocked)
+          BearingsModalAction(
+            label: 'Lock picklist permanently',
+            icon: LucideIcons.lock,
+            enabled: canEdit && !_saving,
+            onPressed: _lock,
+          ),
         BearingsModalAction(
           label: 'Duplicate picklist',
           icon: LucideIcons.copyPlus,
-          enabled: canEdit && !_saving,
+          enabled: canManage && !_saving,
           onPressed: _duplicate,
         ),
         BearingsModalAction(
           label: 'Delete picklist',
           icon: LucideIcons.trash2,
-          enabled: canEdit && !_saving,
+          enabled: canManage && !_saving,
           onPressed: _delete,
         ),
       ],

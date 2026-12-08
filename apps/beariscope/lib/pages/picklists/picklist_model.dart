@@ -78,6 +78,8 @@ class Picklist {
   final String title;
   final String emoji;
   final List<String> teamKeys;
+  final bool isLocked;
+  final List<String> crossedOutTeamKeys;
   final DateTime createdAt;
   final DateTime updatedAt;
   final PicklistMode mode;
@@ -88,6 +90,8 @@ class Picklist {
     required this.eventKey,
     required this.title,
     required this.teamKeys,
+    this.isLocked = false,
+    this.crossedOutTeamKeys = const [],
     required this.createdAt,
     required this.updatedAt,
     this.mode = PicklistMode.offline,
@@ -101,6 +105,8 @@ class Picklist {
     title: record.title,
     emoji: record.emoji,
     teamKeys: record.teamKeys,
+    isLocked: record.isLocked,
+    crossedOutTeamKeys: record.crossedOutTeamKeys,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
     mode: PicklistMode.multiplayer,
@@ -111,6 +117,8 @@ class Picklist {
     String? title,
     String? emoji,
     List<String>? teamKeys,
+    bool? isLocked,
+    List<String>? crossedOutTeamKeys,
     DateTime? updatedAt,
     PicklistMode? mode,
   }) {
@@ -120,6 +128,8 @@ class Picklist {
       title: title ?? this.title,
       emoji: emoji ?? this.emoji,
       teamKeys: teamKeys ?? this.teamKeys,
+      isLocked: isLocked ?? this.isLocked,
+      crossedOutTeamKeys: crossedOutTeamKeys ?? this.crossedOutTeamKeys,
       createdAt: createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       mode: mode ?? this.mode,
@@ -145,6 +155,11 @@ class Picklist {
       teamKeys: (json['teamKeys'] as List<dynamic>? ?? const [])
           .map((value) => value.toString())
           .toList(growable: false),
+      isLocked: json['isLocked'] == true,
+      crossedOutTeamKeys:
+          (json['crossedOutTeamKeys'] as List<dynamic>? ?? const [])
+              .map((value) => value.toString())
+              .toList(growable: false),
       createdAt:
           DateTime.tryParse(json['createdAt']?.toString() ?? '') ??
           DateTime.now(),
@@ -161,6 +176,8 @@ class Picklist {
     'title': title,
     'emoji': emoji,
     'teamKeys': teamKeys,
+    'isLocked': isLocked,
+    'crossedOutTeamKeys': crossedOutTeamKeys,
     'createdAt': createdAt.toIso8601String(),
     'updatedAt': updatedAt.toIso8601String(),
     'mode': mode.name,

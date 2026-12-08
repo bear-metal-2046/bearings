@@ -158,6 +158,7 @@ class _PicklistEditorPageState extends ConsumerState<PicklistEditorPage>
     _library ??= ref.read(picklistLibraryProvider.notifier);
     final presence = _presence;
     final canEdit = _library!.canEdit(picklist);
+    final canManage = _library!.canManage(picklist);
     final sharedOffline =
         picklist.mode == PicklistMode.multiplayer &&
         ref.watch(sharedPicklistsOfflineProvider);
@@ -171,6 +172,8 @@ class _PicklistEditorPageState extends ConsumerState<PicklistEditorPage>
           final editor = _PicklistSurface(
             picklist: picklist,
             canEdit: canEdit,
+            canCrossOut: _library!.canCrossOut(picklist),
+            onToggleCrossOut: (key) => _toggleCrossOut(picklist, key),
             isDraggingTeam: _isDraggingTeam,
             dragPosition: _dragPosition,
             onDraggingChanged: _setTeamDragging,
@@ -199,7 +202,7 @@ class _PicklistEditorPageState extends ConsumerState<PicklistEditorPage>
                 title: Tooltip(
                   message: canEdit ? 'Edit picklist' : picklist.title,
                   child: TextButton(
-                    onPressed: canEdit
+                    onPressed: canManage
                         ? () => showPicklistOptions(context, ref, picklist)
                         : null,
                     style: TextButton.styleFrom(
@@ -220,9 +223,13 @@ class _PicklistEditorPageState extends ConsumerState<PicklistEditorPage>
                             style: Theme.of(context).textTheme.titleLarge,
                           ),
                         ),
-                        if (canEdit) ...[
+                        if (canManage && !picklist.isLocked) ...[
                           const SizedBox(width: 6),
                           const Icon(Icons.expand_more, size: 20),
+                        ],
+                        if (picklist.isLocked) ...[
+                          const SizedBox(width: 6),
+                          const Icon(LucideIcons.lockKeyhole, size: 16),
                         ],
                       ],
                     ),
@@ -536,6 +543,24 @@ class _PicklistEditorPageState extends ConsumerState<PicklistEditorPage>
     _mobileLibraryExpanded = !_mobileLibraryExpanded;
     _animateSheet(
       _mobileLibraryExpanded ? _mobileMaxHeight : _collapsedSheetExtent,
+    );
+  }
+
+  void _toggleCrossOut(Picklist picklist, String key) {
+    unawaited(
+      ref
+          .read(picklistLibraryProvider.notifier)
+          .setTeamCrossedOut(
+            picklist.id,
+            key,
+            !picklist.crossedOutTeamKeys.contains(key),
+          )
+          .catchError((Object error) {
+            if (mounted)
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text('Could not update picked team: $error')),
+              );
+          }),
     );
   }
 
@@ -1129,6 +1154,7 @@ class _EditorTeamTile extends StatelessWidget {
   final Team? team;
   final Uint8List? avatarBytes;
   final bool selected;
+  final bool crossedOut;
   final bool draggable;
   final int? rank;
   final Widget action;
@@ -1143,6 +1169,7 @@ class _EditorTeamTile extends StatelessWidget {
     required this.onDraggingChanged,
     required this.onDragUpdate,
     this.selected = false,
+    this.crossedOut = false,
     this.draggable = true,
     this.rank,
   });
@@ -1185,18 +1212,35 @@ class _EditorTeamTile extends StatelessWidget {
       color: Theme.of(context).colorScheme.surfaceContainer,
       borderRadius: BorderRadius.circular(12),
       clipBehavior: Clip.antiAlias,
-      child: Row(
+      child: Stack(
         children: [
-          Expanded(
-            child: placeholder ? Opacity(opacity: .2, child: content) : content,
+          Row(
+            children: [
+              Expanded(
+                child: placeholder
+                    ? Opacity(opacity: .2, child: content)
+                    : content,
+              ),
+              if (landingRank == null)
+                action
+              else
+                const SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: Icon(LucideIcons.gripVertical, size: 20),
+                ),
+            ],
           ),
-          if (landingRank == null)
-            action
-          else
-            const SizedBox(
-              width: 48,
-              height: 48,
-              child: Icon(LucideIcons.gripVertical, size: 20),
+          if (crossedOut)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: Center(
+                  child: Container(
+                    height: 2,
+                    color: Theme.of(context).colorScheme.error,
+                  ),
+                ),
+              ),
             ),
         ],
       ),
@@ -1277,6 +1321,8 @@ class _EditorTeamTile extends StatelessWidget {
 class _PicklistSurface extends ConsumerStatefulWidget {
   final Picklist picklist;
   final bool canEdit;
+  final bool canCrossOut;
+  final ValueChanged<String> onToggleCrossOut;
   final bool isDraggingTeam;
   final ValueNotifier<Offset?> dragPosition;
   final ValueChanged<String?> onDraggingChanged;
@@ -1286,6 +1332,8 @@ class _PicklistSurface extends ConsumerStatefulWidget {
   const _PicklistSurface({
     required this.picklist,
     required this.canEdit,
+    required this.canCrossOut,
+    required this.onToggleCrossOut,
     required this.isDraggingTeam,
     required this.dragPosition,
     required this.onDraggingChanged,
@@ -1442,7 +1490,7 @@ class _PicklistSurfaceState extends ConsumerState<_PicklistSurface> {
         team.id: Team.fromCompetition(team),
     };
     final avatarByTeam = ref.watch(_eventTeamAvatarsProvider);
-    if (!widget.canEdit) {
+    if (!widget.canEdit && !widget.canCrossOut) {
       if (teams.isEmpty) return const SizedBox.expand();
       return _AnimatedRanking(
         teamKeys: teams,
@@ -1459,10 +1507,30 @@ class _PicklistSurfaceState extends ConsumerState<_PicklistSurface> {
                 avatarBytes: avatarByTeam[teams[index]],
                 rank: index + 1,
                 draggable: false,
+                crossedOut: widget.picklist.crossedOutTeamKeys.contains(
+                  teams[index],
+                ),
+                action: widget.canCrossOut
+                    ? IconButton(
+                        tooltip:
+                            widget.picklist.crossedOutTeamKeys.contains(
+                              teams[index],
+                            )
+                            ? 'Uncross team'
+                            : 'Cross out team',
+                        onPressed: () => widget.onToggleCrossOut(teams[index]),
+                        icon: Icon(
+                          widget.picklist.crossedOutTeamKeys.contains(
+                                teams[index],
+                              )
+                              ? LucideIcons.undo2
+                              : LucideIcons.strikethrough,
+                        ),
+                      )
+                    : const SizedBox.shrink(),
                 onDraggingChanged: widget.onDraggingChanged,
                 onDragUpdate: (position) =>
                     widget.dragPosition.value = position,
-                action: const SizedBox.shrink(),
               ),
             ),
           ),
@@ -1525,76 +1593,124 @@ class _PicklistSurfaceState extends ConsumerState<_PicklistSurface> {
                           team: resolvedTeams[teams[index]],
                           avatarBytes: avatarByTeam[teams[index]],
                           rank: index + 1,
+                          crossedOut: widget.picklist.crossedOutTeamKeys
+                              .contains(teams[index]),
+                          draggable: widget.canEdit,
                           onDraggingChanged: widget.onDraggingChanged,
                           onDragUpdate: (position) =>
                               widget.dragPosition.value = position,
-                          action: BearingsPopupMenu.icon(
-                            icon: const Icon(
-                              LucideIcons.gripVertical,
-                              size: 20,
-                            ),
-                            tooltip: 'Team actions',
-                            menuChildren: [
-                              if (resolvedTeams[teams[index]] case final team?)
-                                BearingsMenuItem(
-                                  leadingIcon: const Icon(LucideIcons.info),
-                                  onPressed: () async {
-                                    final diveDeeper =
-                                        await BearingsModal.show<bool>(
-                                          context,
-                                          builder: (_) =>
-                                              PicklistTeamQuickViewSheet(
-                                                team: team,
-                                              ),
-                                        );
-                                    if (!context.mounted ||
-                                        diveDeeper != true) {
-                                      return;
-                                    }
-                                    Navigator.of(
-                                      context,
-                                      rootNavigator: true,
-                                    ).push(
-                                      MaterialPageRoute(
-                                        builder: (context) => TeamDetailsPage(
-                                          teamName: team.name,
-                                          teamNumber: team.number,
-                                          teamWebsite: team.website,
+                          action: widget.canEdit
+                              ? BearingsPopupMenu.icon(
+                                  icon: const Icon(
+                                    LucideIcons.gripVertical,
+                                    size: 20,
+                                  ),
+                                  tooltip: 'Team actions',
+                                  menuChildren: [
+                                    if (widget.canCrossOut)
+                                      BearingsMenuItem(
+                                        leadingIcon: Icon(
+                                          widget.picklist.crossedOutTeamKeys
+                                                  .contains(teams[index])
+                                              ? LucideIcons.undo2
+                                              : LucideIcons.strikethrough,
+                                        ),
+                                        onPressed: () => widget
+                                            .onToggleCrossOut(teams[index]),
+                                        child: Text(
+                                          widget.picklist.crossedOutTeamKeys
+                                                  .contains(teams[index])
+                                              ? 'Uncross team'
+                                              : 'Cross out team',
                                         ),
                                       ),
-                                    );
-                                  },
-                                  child: const Text('View team details'),
-                                ),
-                              if (index > 0)
-                                BearingsMenuItem(
-                                  leadingIcon: const Icon(LucideIcons.moveUp),
-                                  onPressed: () => widget.onInsertTeam(
-                                    teams[index],
-                                    index - 1,
+                                    if (resolvedTeams[teams[index]]
+                                        case final team?)
+                                      BearingsMenuItem(
+                                        leadingIcon: const Icon(
+                                          LucideIcons.info,
+                                        ),
+                                        onPressed: () async {
+                                          final diveDeeper =
+                                              await BearingsModal.show<bool>(
+                                                context,
+                                                builder: (_) =>
+                                                    PicklistTeamQuickViewSheet(
+                                                      team: team,
+                                                    ),
+                                              );
+                                          if (!context.mounted ||
+                                              diveDeeper != true) {
+                                            return;
+                                          }
+                                          Navigator.of(
+                                            context,
+                                            rootNavigator: true,
+                                          ).push(
+                                            MaterialPageRoute(
+                                              builder: (context) =>
+                                                  TeamDetailsPage(
+                                                    teamName: team.name,
+                                                    teamNumber: team.number,
+                                                    teamWebsite: team.website,
+                                                  ),
+                                            ),
+                                          );
+                                        },
+                                        child: const Text('View team details'),
+                                      ),
+                                    if (index > 0)
+                                      BearingsMenuItem(
+                                        leadingIcon: const Icon(
+                                          LucideIcons.moveUp,
+                                        ),
+                                        onPressed: () => widget.onInsertTeam(
+                                          teams[index],
+                                          index - 1,
+                                        ),
+                                        child: const Text('Move up'),
+                                      ),
+                                    if (index < teams.length - 1)
+                                      BearingsMenuItem(
+                                        leadingIcon: const Icon(
+                                          LucideIcons.moveDown,
+                                        ),
+                                        onPressed: () => widget.onInsertTeam(
+                                          teams[index],
+                                          index + 2,
+                                        ),
+                                        child: const Text('Move down'),
+                                      ),
+                                    if (!widget.picklist.isLocked)
+                                      BearingsMenuItem(
+                                        leadingIcon: const Icon(
+                                          LucideIcons.squareMinus,
+                                        ),
+                                        destructive: true,
+                                        onPressed: () =>
+                                            widget.onRemoveTeam(teams[index]),
+                                        child: const Text('Remove from list'),
+                                      ),
+                                  ],
+                                )
+                              : widget.canCrossOut
+                              ? IconButton(
+                                  tooltip:
+                                      widget.picklist.crossedOutTeamKeys
+                                          .contains(teams[index])
+                                      ? 'Uncross team'
+                                      : 'Cross out team',
+                                  onPressed: () =>
+                                      widget.onToggleCrossOut(teams[index]),
+                                  icon: Icon(
+                                    widget.picklist.crossedOutTeamKeys.contains(
+                                          teams[index],
+                                        )
+                                        ? LucideIcons.undo2
+                                        : LucideIcons.strikethrough,
                                   ),
-                                  child: const Text('Move up'),
-                                ),
-                              if (index < teams.length - 1)
-                                BearingsMenuItem(
-                                  leadingIcon: const Icon(LucideIcons.moveDown),
-                                  onPressed: () => widget.onInsertTeam(
-                                    teams[index],
-                                    index + 2,
-                                  ),
-                                  child: const Text('Move down'),
-                                ),
-                              BearingsMenuItem(
-                                leadingIcon: const Icon(
-                                  LucideIcons.squareMinus,
-                                ),
-                                destructive: true,
-                                onPressed: () =>
-                                    widget.onRemoveTeam(teams[index]),
-                                child: const Text('Remove from list'),
-                              ),
-                            ],
-                          ),
+                                )
+                              : const SizedBox.shrink(),
                         ),
                       ),
                     ),

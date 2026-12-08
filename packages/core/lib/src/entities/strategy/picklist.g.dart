@@ -14,6 +14,8 @@ Json _GrovePicklistToGroveJson(GrovePicklist value) => {
   "createdAt": value.createdAt.toUtc().toIso8601String(),
   "updatedAt": value.updatedAt.toUtc().toIso8601String(),
   "teamChanges": value.teamChanges.map((key, item) => MapEntry(key, item)),
+  "isLocked": value.isLocked,
+  "crossedOutTeamKeys": value.crossedOutTeamKeys,
 };
 GrovePicklist _GrovePicklistFromGroveJson(Json json) => GrovePicklist(
   id: json["id"] as String,
@@ -25,6 +27,9 @@ GrovePicklist _GrovePicklistFromGroveJson(Json json) => GrovePicklist(
   teamChanges: (json["teamChanges"] as Map).map(
     (key, item) => MapEntry(key as String, item as String),
   ),
+  isLocked: json["isLocked"] as bool? ?? false,
+  crossedOutTeamKeys: (json["crossedOutTeamKeys"] as List? ?? const [])
+      .cast<String>(),
 );
 
 final grovePicklistEntity = EntityDescriptor<GrovePicklist>(
