@@ -78,7 +78,7 @@ class PitsProgressBarState extends State<PitsProgressBar> {
       child: TitledProgressBar(
         progressColor: Theme.of(context).colorScheme.primary,
         backgroundColor: Theme.of(context).colorScheme.primaryContainer,
-        maxSteps: widget._numberOfTeams,
+        maxSteps: widget._numberOfTeams <= 0 ? 1 : widget._numberOfTeams,
         currentStep: widget._currentScoutedTeams,
         labelType: LabelType.percentage,
         labelColor: Theme.of(context).colorScheme.onPrimary,
