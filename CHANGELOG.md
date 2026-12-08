@@ -16,7 +16,7 @@
 - bearimetric: Add training mode (f711d6e)
 - bearimetric: Migrate to lucide icons (e699633)
 - beariscope: Add picklists page (36de90f)
-- beariscope: Integrate nexus live queue into up next (705bf5c)
+- beariscope: Integrate nexus live queue into schedule (705bf5c)
 
 
 v## v26.6.2
@@ -166,7 +166,7 @@ v## v26.6.2
 **Released:** 2026-03-21
 
 ### Features
-- beariscope: Improve up next page sorting and ux (f04af86)
+- beariscope: Improve schedule page sorting and ux (f04af86)
 - beariscope: Add tba beta site toggle (acba6c4)
 - beariscope: Improve team card, add sorting to team lookup (53575ab)
 
@@ -208,7 +208,7 @@ v## v26.6.2
 - Fix merge conflicts (43f9b55)
 - Fix crash in match scouting (aef86d9)
 - beariscope: Change accuracy percentages to be 10x less (634167c)
-- beariscope: Change up next page to show all teams' matches in the current event and get rid of past tab (456a8eb)
+- beariscope: Change schedule page to show all teams' matches in the current event and get rid of past tab (456a8eb)
 
 
 ### Build
@@ -293,11 +293,11 @@ on-behalf-of: @Azure opensource@microsoft.com (977a62c)
 - Bundle fonts with app to avoid downloading them (c4a5d42)
 - Update team card details to match bearimetric (3e34918)
 - beariscope: Add jingle easter egg (caec1e8)
-- repo: Added no show in post match, next match tab automatically goes to auto now, play style shows all the play styles instead of just index, color coded red and blue alliance, changed averages to 0-100%, changed up next page to show all teams matches for each current event (6f22c88)
-- repo: Added no show in post match, next match tab automatically goes to auto now, play style shows all the play styles instead of just index, color coded red and blue alliance, changed averages to 0-100%, changed up next page to show all teams matches for each current event (d220133)
+- repo: Added no show in post match, next match tab automatically goes to auto now, play style shows all the play styles instead of just index, color coded red and blue alliance, changed averages to 0-100%, changed schedule page to show all teams matches for each current event (6f22c88)
+- repo: Added no show in post match, next match tab automatically goes to auto now, play style shows all the play styles instead of just index, color coded red and blue alliance, changed averages to 0-100%, changed schedule page to show all teams matches for each current event (d220133)
 - Feat(beariscope): add an option to choose to view our teams' matches vs all matches
 t (b9821d7)
-- beariscope: Update match filter and improve UI in up next (35c75d3)
+- beariscope: Update match filter and improve UI in schedule (35c75d3)
 - beariscope: Match preview and pits functional edits (3355310)
 - Feat!(bearimetric): strat page should be done (013fbc5)
 - services: Completely refactor data sync and move internal code (e476b72)
