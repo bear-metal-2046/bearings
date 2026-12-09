@@ -7,8 +7,21 @@ part 'picklist.g.dart';
 
 /// A shared picklist. Team edits are immutable CRDT changes keyed by operation
 /// ID, so concurrent Grove patches can add changes without replacing the list.
-@GroveEntity('strategy.picklist', version: 1)
+@GroveEntity('strategy.picklist', version: 2)
 class GrovePicklist {
+  static final groveMigrations = <int, Json Function(Json)>{
+    1: (data) => {
+      ...data,
+      'isLocked': data['isLocked'] ?? false,
+      'crossedOutTeamKeys': data['crossedOutTeamKeys'] ?? const <String>[],
+    },
+  };
+
+  static const groveFieldVersions = <String, int>{
+    'isLocked': 2,
+    'crossedOutTeamKeys': 2,
+  };
+
   GrovePicklist({
     required this.id,
     required this.eventKey,

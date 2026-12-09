@@ -34,11 +34,13 @@ GrovePicklist _GrovePicklistFromGroveJson(Json json) => GrovePicklist(
 
 final grovePicklistEntity = EntityDescriptor<GrovePicklist>(
   type: "strategy.picklist",
-  version: 1,
+  version: 2,
   offlineMutable: false,
 
   encode: _GrovePicklistToGroveJson,
   decode: _GrovePicklistFromGroveJson,
+  migrations: GrovePicklist.groveMigrations,
+  fieldVersions: GrovePicklist.groveFieldVersions,
 );
 
 abstract final class GrovePicklistFields {

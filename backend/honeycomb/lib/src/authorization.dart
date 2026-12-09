@@ -172,9 +172,7 @@ class EntityAuthorization {
           actor,
           QueryDescription(
             type: mutation.type,
-            filters: [
-              QueryFilter('id', FilterOperator.equal, mutation.id),
-            ],
+            filters: [QueryFilter('id', FilterOperator.equal, mutation.id)],
           ),
         );
       }
@@ -245,6 +243,7 @@ class EntityAuthorization {
       _validateUserProfile(updated, changes: mutation.changes);
       return;
     }
+    if (_isLockedPicklistCrossOut(actor, mutation, allowed)) return;
     if (!allowed.contains('${mutation.type}.mutate')) {
       throw const GroveException(
         'forbidden',
@@ -354,6 +353,54 @@ class EntityAuthorization {
         }
       }
     }
+  }
+
+  bool _isLockedPicklistCrossOut(
+    AuthenticatedActor actor,
+    EntityMutation mutation,
+    Set<String> allowed,
+  ) {
+    if (mutation.type != 'strategy.picklist' ||
+        mutation.kind != MutationKind.update ||
+        !allowed.contains('strategy.picklist.read') ||
+        mutation.changes.isEmpty ||
+        mutation.changes.any(
+          (change) =>
+              change.path.length != 1 ||
+              !const {
+                'crossedOutTeamKeys',
+                'updatedAt',
+              }.contains(change.path.single),
+        ) ||
+        !mutation.changes.any(
+          (change) => change.path.single == 'crossedOutTeamKeys',
+        )) {
+      return false;
+    }
+    final crossOutChange = mutation.changes.singleWhere(
+      (change) => change.path.single == 'crossedOutTeamKeys',
+    );
+    final teams = crossOutChange.value;
+    if (crossOutChange.remove ||
+        teams is! List ||
+        teams.any((team) => team is! String) ||
+        teams.toSet().length != teams.length) {
+      return false;
+    }
+    final current = store.get(mutation.type, mutation.id);
+    if (current == null ||
+        current.deleted ||
+        _liveData(current)['isLocked'] != true) {
+      return false;
+    }
+    read(
+      actor,
+      QueryDescription(
+        type: mutation.type,
+        filters: [QueryFilter('id', FilterOperator.equal, mutation.id)],
+      ),
+    );
+    return true;
   }
 
   void _validateUserProfile(Json data, {List<FieldChange> changes = const []}) {
