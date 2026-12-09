@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:bearpath/path/choreo_path.dart';
 import 'package:bearpath/widgets/conditional_widget.dart';
 import 'package:bearpath/widgets/custom_appbar.dart';

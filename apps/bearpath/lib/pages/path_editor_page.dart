@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:bearpath/path/pathplanner_path.dart';
 import 'package:bearpath/services/pplib_telemetry.dart';
 import 'package:bearpath/widgets/conditional_widget.dart';

@@ -1,5 +1,5 @@
 import 'package:dropdown_button2/dropdown_button2.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:bearpath/commands/named_command.dart';
 import 'package:bearpath/pages/project/project_page.dart';
 import 'package:bearpath/widgets/editor/tree_widgets/commands/duplicate_command_button.dart';
@@ -82,9 +82,7 @@ class _NamedCommandWidgetState extends State<NamedCommandWidget> {
                     padding: const EdgeInsets.only(right: 12),
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: colorScheme.onSurface,
-                      ),
+                      border: Border.all(color: colorScheme.onSurface),
                     ),
                     height: 42,
                   ),
@@ -122,27 +120,28 @@ class _NamedCommandWidgetState extends State<NamedCommandWidget> {
                           Navigator.of(context).pop();
 
                           if (value.isNotEmpty) {
-                            widget.undoStack.add(Change(
-                              widget.command.name,
-                              () {
-                                widget.command.name = value;
-                                ProjectPage.events.add(value);
-                                widget.onUpdated?.call();
-                              },
-                              (oldValue) {
-                                widget.command.name = oldValue;
-                                widget.onUpdated?.call();
-                              },
-                            ));
+                            widget.undoStack.add(
+                              Change(
+                                widget.command.name,
+                                () {
+                                  widget.command.name = value;
+                                  ProjectPage.events.add(value);
+                                  widget.onUpdated?.call();
+                                },
+                                (oldValue) {
+                                  widget.command.name = oldValue;
+                                  widget.onUpdated?.call();
+                                },
+                              ),
+                            );
                           }
                         },
                       ),
                     ),
                     searchMatchFn: (item, searchValue) {
-                      return item.value
-                          .toString()
-                          .toLowerCase()
-                          .startsWith(searchValue.toLowerCase());
+                      return item.value.toString().toLowerCase().startsWith(
+                        searchValue.toLowerCase(),
+                      );
                     },
                   ),
                   onMenuStateChange: (isOpen) {
@@ -156,17 +155,19 @@ class _NamedCommandWidgetState extends State<NamedCommandWidget> {
                   },
                   onChanged: (value) {
                     if (value != null && value.isNotEmpty) {
-                      widget.undoStack.add(Change(
-                        widget.command.name,
-                        () {
-                          widget.command.name = value;
-                          widget.onUpdated?.call();
-                        },
-                        (oldValue) {
-                          widget.command.name = oldValue;
-                          widget.onUpdated?.call();
-                        },
-                      ));
+                      widget.undoStack.add(
+                        Change(
+                          widget.command.name,
+                          () {
+                            widget.command.name = value;
+                            widget.onUpdated?.call();
+                          },
+                          (oldValue) {
+                            widget.command.name = oldValue;
+                            widget.onUpdated?.call();
+                          },
+                        ),
+                      );
                     }
                   },
                 ),
@@ -196,13 +197,14 @@ class _NamedCommandWidgetState extends State<NamedCommandWidget> {
               child: IconButton(
                 onPressed: widget.onRemoved,
                 visualDensity: const VisualDensity(
-                    horizontal: VisualDensity.minimumDensity,
-                    vertical: VisualDensity.minimumDensity),
+                  horizontal: VisualDensity.minimumDensity,
+                  vertical: VisualDensity.minimumDensity,
+                ),
                 icon: Icon(Icons.delete, color: colorScheme.error),
               ),
             ),
           ],
-        )
+        ),
       ],
     );
   }

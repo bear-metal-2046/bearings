@@ -1,5 +1,5 @@
 import 'package:dropdown_button2/dropdown_button2.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:bearpath/commands/path_command.dart';
 import 'package:bearpath/widgets/conditional_widget.dart';
 import 'package:bearpath/widgets/editor/tree_widgets/commands/duplicate_command_button.dart';
@@ -75,9 +75,7 @@ class _PathCommandWidgetState extends State<PathCommandWidget> {
                 padding: const EdgeInsets.only(right: 12),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    color: colorScheme.onPrimaryContainer,
-                  ),
+                  border: Border.all(color: colorScheme.onPrimaryContainer),
                 ),
                 height: 42,
               ),
@@ -114,10 +112,9 @@ class _PathCommandWidgetState extends State<PathCommandWidget> {
                   ),
                 ),
                 searchMatchFn: (item, searchValue) {
-                  return item.value
-                      .toString()
-                      .toLowerCase()
-                      .startsWith(searchValue.toLowerCase());
+                  return item.value.toString().toLowerCase().startsWith(
+                    searchValue.toLowerCase(),
+                  );
                 },
               ),
               onMenuStateChange: (isOpen) {
@@ -136,17 +133,19 @@ class _PathCommandWidgetState extends State<PathCommandWidget> {
                 }
 
                 if (value != null) {
-                  widget.undoStack.add(Change(
-                    widget.command.pathName,
-                    () {
-                      widget.command.pathName = value;
-                      widget.onUpdated?.call();
-                    },
-                    (oldValue) {
-                      widget.command.pathName = oldValue;
-                      widget.onUpdated?.call();
-                    },
-                  ));
+                  widget.undoStack.add(
+                    Change(
+                      widget.command.pathName,
+                      () {
+                        widget.command.pathName = value;
+                        widget.onUpdated?.call();
+                      },
+                      (oldValue) {
+                        widget.command.pathName = oldValue;
+                        widget.onUpdated?.call();
+                      },
+                    ),
+                  );
                 } else if (widget.command.pathName != null) {
                   _controller.text = widget.command.pathName!;
                 }
@@ -180,17 +179,16 @@ class _PathCommandWidgetState extends State<PathCommandWidget> {
             ),
           ),
         ),
-        DuplicateCommandButton(
-          onPressed: widget.onDuplicateCommand,
-        ),
+        DuplicateCommandButton(onPressed: widget.onDuplicateCommand),
         Tooltip(
           message: 'Remove Command',
           waitDuration: const Duration(milliseconds: 500),
           child: IconButton(
             onPressed: widget.onRemoved,
             visualDensity: const VisualDensity(
-                horizontal: VisualDensity.minimumDensity,
-                vertical: VisualDensity.minimumDensity),
+              horizontal: VisualDensity.minimumDensity,
+              vertical: VisualDensity.minimumDensity,
+            ),
             icon: Icon(Icons.delete, color: colorScheme.error),
           ),
         ),
