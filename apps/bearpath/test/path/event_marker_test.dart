@@ -1,0 +1,57 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:bearpath/commands/command_groups.dart';
+import 'package:bearpath/commands/wait_command.dart';
+import 'package:bearpath/path/event_marker.dart';
+
+void main() {
+  test('toJson/fromJson interoperability', () {
+    EventMarker m = EventMarker(
+      name: 'test',
+      waypointRelativePos: 1.0,
+      command: null,
+    );
+
+    Map<String, dynamic> json = m.toJson();
+    EventMarker fromJson = EventMarker.fromJson(json);
+
+    expect(fromJson, m);
+  });
+
+  test('Proper cloning', () {
+    EventMarker m = EventMarker();
+    EventMarker cloned = m.clone();
+
+    expect(cloned, m);
+
+    cloned.waypointRelativePos += 0.5;
+
+    expect(m, isNot(cloned));
+
+    cloned.command = WaitCommand();
+
+    expect(m.command, isNot(cloned.command));
+  });
+
+  test('equals/hashCode', () {
+    EventMarker m1 = EventMarker(
+      name: 'test',
+      waypointRelativePos: 1.0,
+      command: ParallelCommandGroup(commands: []),
+    );
+    EventMarker m2 = EventMarker(
+      name: 'test',
+      waypointRelativePos: 1.0,
+      command: ParallelCommandGroup(commands: []),
+    );
+    EventMarker m3 = EventMarker(
+      name: 'test2',
+      waypointRelativePos: 1.2,
+      command: ParallelCommandGroup(commands: []),
+    );
+
+    expect(m2, m1);
+    expect(m3, isNot(m1));
+
+    expect(m3.hashCode, isNot(m1.hashCode));
+  });
+}
