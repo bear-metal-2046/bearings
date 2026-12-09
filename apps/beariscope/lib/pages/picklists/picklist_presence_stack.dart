@@ -1,5 +1,6 @@
 import 'package:beariscope/pages/picklists/picklist_presence.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:ui/widgets/bearings_modal.dart';
 
 class PicklistPresenceStack extends StatelessWidget {
   final PicklistPresence presence;
@@ -100,47 +101,42 @@ String _peerInitial(Map<String, dynamic> peer) {
   return name?.isNotEmpty == true ? name!.characters.first.toUpperCase() : '?';
 }
 
-void _showPeerList(BuildContext context, List<Map<String, dynamic>> peers) {
-  showDialog<void>(
-    context: context,
-    builder: (dialogContext) => AlertDialog(
-      title: const Text('People online'),
-      content: SizedBox(
-        width: double.maxFinite,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(dialogContext).height * 0.6,
-          ),
-          child: ListView.separated(
-            shrinkWrap: true,
-            itemCount: peers.length,
-            separatorBuilder: (context, index) => const SizedBox(height: 4),
-            itemBuilder: (context, index) {
-              final peer = peers[index];
-              final avatarUrl = peer['avatarUrl'] as String?;
-              final hasAvatar = avatarUrl?.isNotEmpty == true;
-              return Card(
-                child: ListTile(
-                  leading: CircleAvatar(
-                    backgroundImage: hasAvatar
-                        ? NetworkImage(avatarUrl!)
-                        : null,
-                    onBackgroundImageError: hasAvatar ? (_, _) {} : null,
-                    child: hasAvatar ? null : Text(_peerInitial(peer)),
-                  ),
-                  title: Text(_peerTooltipName(peer)),
+Future<void> _showPeerList(
+  BuildContext context,
+  List<Map<String, dynamic>> peers,
+) async {
+  await BearingsModal.show<void>(
+    context,
+    builder: (modalContext) => BearingsModal(
+      title: 'People online',
+      actions: const [],
+      size: BearingsModalSize.compact,
+      scrolling: BearingsModalScrolling.content,
+      content: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(modalContext).height * 0.6,
+        ),
+        child: ListView.separated(
+          shrinkWrap: true,
+          itemCount: peers.length,
+          separatorBuilder: (context, index) => const SizedBox(height: 4),
+          itemBuilder: (context, index) {
+            final peer = peers[index];
+            final avatarUrl = peer['avatarUrl'] as String?;
+            final hasAvatar = avatarUrl?.isNotEmpty == true;
+            return Card(
+              child: ListTile(
+                leading: CircleAvatar(
+                  backgroundImage: hasAvatar ? NetworkImage(avatarUrl!) : null,
+                  onBackgroundImageError: hasAvatar ? (_, _) {} : null,
+                  child: hasAvatar ? null : Text(_peerInitial(peer)),
                 ),
-              );
-            },
-          ),
+                title: Text(_peerTooltipName(peer)),
+              ),
+            );
+          },
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(dialogContext).pop(),
-          child: const Text('Close'),
-        ),
-      ],
     ),
   );
 }
