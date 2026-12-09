@@ -1,4 +1,4 @@
-import 'package:beariscope/providers/shared_preferences_provider.dart';
+import 'package:services/providers/shared_preferences_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 const double kDefaultIncorrectDataThreshold = 0.25;

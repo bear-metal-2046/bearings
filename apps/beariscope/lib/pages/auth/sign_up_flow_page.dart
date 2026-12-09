@@ -1,4 +1,4 @@
-import 'package:beariscope/providers/post_sign_in_flow_provider.dart';
+import 'package:services/providers/post_sign_in_flow_provider.dart';
 import 'package:ui/widgets/bearings_step_flow.dart';
 import 'package:ui/widgets/bearings_step_layout.dart';
 import 'package:flutter/gestures.dart';

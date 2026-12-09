@@ -7,7 +7,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:services/providers/competition_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'shared_preferences_provider.dart';
+import 'package:services/providers/shared_preferences_provider.dart';
 
 part 'current_event_provider.g.dart';
 

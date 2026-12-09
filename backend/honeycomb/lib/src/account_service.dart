@@ -58,6 +58,7 @@ CREATE TABLE IF NOT EXISTS auth0_user_profiles (
   final http.Client _client;
   ({String token, DateTime expires})? _managementToken;
   Future<String>? _loadingToken;
+  Map<String, String>? _clientNames;
   final _accountWrites = <String, Future<void>>{};
 
   static const _profileFields = {
@@ -102,6 +103,572 @@ CREATE TABLE IF NOT EXISTS auth0_user_profiles (
     return _serialize(actor.id, () => _run(actor, action, args));
   }
 
+  /// Runs an admin operation against Auth0 and Grove after authorization.
+  Future<Json> runAdmin(
+    AuthenticatedActor actor,
+    String action,
+    Json args, {
+    required void Function({
+      String? targetUserId,
+      Iterable<String> roles,
+      bool requireMutate,
+    })
+    authorize,
+  }) async {
+    if (!managementEnabled) {
+      throw const GroveException(
+        'unavailable',
+        'Auth0 management is not configured',
+      );
+    }
+    switch (action) {
+      case 'adminGetUserDetails':
+        final userId = _requireUserId(args);
+        authorize(targetUserId: userId, requireMutate: false);
+        final profile = await _user('GET', userId);
+        final identities = (profile['identities'] as List? ?? const [])
+            .whereType<Json>()
+            .map(
+              (item) => <String, dynamic>{
+                'provider': item['provider'],
+                'connection': item['connection'],
+                'isSocial': item['isSocial'] == true,
+              },
+            )
+            .toList();
+        return {
+          'userId': profile['user_id'] ?? userId,
+          'blocked': profile['blocked'] == true,
+          'emailVerified': profile['email_verified'] == true,
+          'createdAt': profile['created_at'],
+          'updatedAt': profile['updated_at'],
+          'lastLogin': profile['last_login'],
+          'loginsCount': profile['logins_count'],
+          'identities': identities,
+        };
+      case 'adminRefreshUser':
+        final userId = _requireUserId(args);
+        authorize(targetUserId: userId, requireMutate: false);
+        _managementToken = null;
+        await refreshUser(userId);
+        return {'userId': userId};
+      case 'adminGetUserLogins':
+        final userId = _requireUserId(args);
+        authorize(targetUserId: userId, requireMutate: false);
+        return _getUserLogins(userId);
+      case 'adminGetUserDevices':
+        final userId = _requireUserId(args);
+        authorize(targetUserId: userId, requireMutate: false);
+        return _getUserDevices(userId);
+      case 'adminRevokeDeviceCredentials':
+        final userId = _requireUserId(args);
+        authorize(targetUserId: userId, requireMutate: true);
+        final ids = (args['credentialIds'] as List? ?? const [])
+            .whereType<String>()
+            .map((id) => id.trim())
+            .where((id) => id.isNotEmpty)
+            .toList();
+        if (ids.isEmpty) {
+          throw ArgumentError('credentialIds required');
+        }
+        await _revokeDeviceCredentials(
+          actor: actor,
+          userId: userId,
+          credentialIds: ids,
+          device: args['device'] as String?,
+          client: args['client'] as String?,
+          all: args['all'] == true,
+        );
+        return {'userId': userId};
+      case 'adminCreateUser':
+        final email = _requireValidEmail(args['email']);
+        final name = _requireValidName(args['name']);
+        final rawPassword = args['password'] as String?;
+        final hasPassword = rawPassword != null && rawPassword.isNotEmpty;
+        final password = hasPassword ? rawPassword : _generateTempPassword();
+        final connection =
+            (args['connection'] as String?)?.trim().isNotEmpty == true
+            ? (args['connection'] as String).trim()
+            : 'Username-Password-Authentication';
+        final emailVerified = args['emailVerified'] == true;
+        final verifyEmail = args.containsKey('verifyEmail')
+            ? args['verifyEmail'] == true
+            : !emailVerified;
+        final sendPasswordReset = args.containsKey('sendPasswordReset')
+            ? args['sendPasswordReset'] == true
+            : !hasPassword;
+        final roles = _parseRoleIds(args['roles']);
+        authorize(roles: roles);
+
+        final created = await _request(
+          'POST',
+          issuer.resolve('api/v2/users'),
+          token: await _token(),
+          body: {
+            'connection': connection,
+            'email': email,
+            'name': name,
+            'password': password,
+            'email_verified': emailVerified,
+            'verify_email': verifyEmail,
+          },
+        );
+        final userId = created['user_id'] as String?;
+        if (userId == null || userId.isEmpty) {
+          throw const GroveException(
+            'unavailable',
+            'Auth0 did not return a user ID',
+          );
+        }
+        await _serialize(userId, () async {
+          final record = _mergeProfile(
+            userId,
+            {for (final field in _profileFields.keys) field: created[field]},
+            actor: actor.id,
+            updatedAt: created['updated_at'] as String?,
+            explicit: _profileFields.keys.toSet(),
+            extraChanges: roles.isEmpty
+                ? const []
+                : [
+                    FieldChange(['roles'], roles),
+                  ],
+          );
+          if (record == null) {
+            throw const GroveException('unavailable', 'Account is unavailable');
+          }
+        });
+        var passwordResetSent = false;
+        if (sendPasswordReset && actor.clientId != null) {
+          try {
+            await _request(
+              'POST',
+              issuer.resolve('dbconnections/change_password'),
+              body: {
+                'client_id': actor.clientId,
+                'email': email,
+                'connection': connection,
+              },
+              decode: false,
+            );
+            passwordResetSent = true;
+          } catch (_) {
+            // User was already created in Auth0; report reset status back.
+          }
+        }
+        if (passwordResetSent) {
+          _auditAccountAction(actor, userId, 'password_setup_sent');
+        }
+        return {
+          'userId': userId,
+          'email': created['email'] ?? email,
+          'name': created['name'] ?? name,
+          'passwordResetSent': passwordResetSent,
+        };
+      case 'adminUpdateUser':
+        final userId = _requireUserId(args);
+        final hasRoles = args.containsKey('roles') && args['roles'] != null;
+        final roles = hasRoles
+            ? _parseRoleIds(args['roles'])
+            : const <String>[];
+        return _serialize(userId, () async {
+          authorize(targetUserId: userId, roles: roles);
+          final patch = <String, dynamic>{};
+          if (args.containsKey('name') && args['name'] != null) {
+            patch['name'] = _requireValidName(args['name']);
+          }
+          if (args.containsKey('email') && args['email'] != null) {
+            patch['email'] = _requireValidEmail(args['email']);
+          }
+          if (args.containsKey('emailVerified') &&
+              args['emailVerified'] != null) {
+            patch['email_verified'] = args['emailVerified'] == true;
+          }
+          if (args.containsKey('verifyEmail') && args['verifyEmail'] != null) {
+            patch['verify_email'] = args['verifyEmail'] == true;
+          }
+          if (args.containsKey('blocked') && args['blocked'] != null) {
+            patch['blocked'] = args['blocked'] == true;
+          }
+          Json? updatedAuth0;
+          if (patch.isNotEmpty) {
+            updatedAuth0 = await _user('PATCH', userId, patch);
+          }
+          final profileUpdates = <String, dynamic>{
+            if (updatedAuth0 != null)
+              for (final key in _profileFields.keys)
+                if (patch.containsKey(key) && updatedAuth0.containsKey(key))
+                  key: updatedAuth0[key],
+          };
+          final extraChanges = <FieldChange>[
+            if (hasRoles) FieldChange(['roles'], roles),
+          ];
+          if (profileUpdates.isNotEmpty || extraChanges.isNotEmpty) {
+            _mergeProfile(
+              userId,
+              profileUpdates,
+              actor: actor.id,
+              updatedAt: updatedAuth0?['updated_at'] as String?,
+              explicit: profileUpdates.keys.toSet(),
+              extraChanges: extraChanges,
+            );
+          }
+          if (updatedAuth0 != null && patch['blocked'] is bool) {
+            _auditAccountAction(
+              actor,
+              userId,
+              (updatedAuth0['blocked'] ?? patch['blocked']) == true
+                  ? 'block'
+                  : 'unblock',
+            );
+          }
+          return {
+            'userId': userId,
+            if (updatedAuth0 != null && updatedAuth0.containsKey('blocked'))
+              'blocked': updatedAuth0['blocked'] == true,
+          };
+        });
+      case 'adminResetPassword':
+        final userId = _requireUserId(args);
+        return _serialize(userId, () async {
+          authorize(targetUserId: userId);
+          await _triggerPasswordReset(userId, actor.clientId);
+          _auditAccountAction(actor, userId, 'password_reset_sent');
+          return {'userId': userId};
+        });
+      case 'adminDeleteUser':
+        final userId = _requireUserId(args);
+        if (userId == actor.id) {
+          throw ArgumentError(
+            'Use Account Settings to delete your own account',
+          );
+        }
+        return _serialize(userId, () async {
+          authorize(targetUserId: userId);
+          await _user('DELETE', userId);
+          _retire(userId, actor.id);
+          return {'userId': userId};
+        });
+      default:
+        throw ArgumentError('Unknown admin account action');
+    }
+  }
+
+  void _auditAccountAction(
+    AuthenticatedActor actor,
+    String userId,
+    String action,
+  ) {
+    store.audit.record(
+      revision: store.revision + 1,
+      actor: actor.id,
+      type: groveUserEntity.type,
+      id: userId,
+      action: action,
+    );
+  }
+
+  Future<Map<String, String>> _loadClientNames() async {
+    final cached = _clientNames;
+    if (cached != null) return cached;
+    try {
+      final token = await _token();
+      final result = await _requestJson(
+        'GET',
+        issuer.resolve(
+          'api/v2/clients?fields=client_id,name&include_fields=true',
+        ),
+        token: token,
+      );
+      if (result is List) {
+        final names = <String, String>{};
+        for (final item in result.whereType<Json>()) {
+          final id = item['client_id'];
+          final name = item['name'];
+          if (id is String && name is String && name.isNotEmpty) {
+            names[id] = name;
+          }
+        }
+        return _clientNames = names;
+      }
+    } on GroveException {
+      // Missing read:clients scope falls back to raw IDs or log client_name.
+    }
+    return const {};
+  }
+
+  Future<Json> _getUserLogins(String userId) async {
+    final encoded = Uri.encodeComponent(userId);
+    final token = await _token();
+
+    Future<List<Json>> fetchLogs() async {
+      final payload = await _requestJson(
+        'GET',
+        issuer.resolve(
+          'api/v2/users/$encoded/logs?per_page=25&page=0&sort=date:-1',
+        ),
+        token: token,
+      );
+      return (payload is List ? payload : const []).whereType<Json>().toList();
+    }
+
+    final results = await Future.wait([fetchLogs(), _loadClientNames()]);
+    final rawLogs = results[0] as List<Json>;
+    final clients = results[1] as Map<String, String>;
+
+    final logins = <Json>[];
+    for (final log in rawLogs) {
+      final type = log['type'] as String? ?? '';
+      if (!_loginLogTypes.containsKey(type)) continue;
+      final clientId = log['client_id'] as String?;
+      final clientName =
+          (log['client_name'] as String?)?.trim().isNotEmpty == true
+          ? log['client_name'] as String
+          : (clientId != null ? clients[clientId] : null);
+      logins.add({
+        'date': log['date'],
+        'type': type,
+        'success': _loginLogTypes[type]!,
+        if (log['description'] is String) 'description': log['description'],
+        if (clientName != null) 'client': clientName,
+        if (log['ip'] is String) 'ip': log['ip'],
+        if (log['user_agent'] is String) 'userAgent': log['user_agent'],
+      });
+    }
+
+    return {'userId': userId, 'logins': logins};
+  }
+
+  String? _userLabel(String userId) {
+    final record = store.get(groveUserEntity.type, userId);
+    if (record == null) return null;
+    final name = record.data['name'] as String?;
+    return (name != null && name.isNotEmpty)
+        ? name
+        : record.data['email'] as String?;
+  }
+
+  Future<Json> _getUserDevices(String userId) async {
+    final encoded = Uri.encodeQueryComponent(userId);
+    final token = await _token();
+
+    Future<List<Json>> fetchType(String type) async {
+      final payload = await _requestJson(
+        'GET',
+        issuer.resolve('api/v2/device-credentials?user_id=$encoded&type=$type'),
+        token: token,
+      );
+      return (payload is List ? payload : const []).whereType<Json>().toList();
+    }
+
+    try {
+      final results = await Future.wait([
+        fetchType('refresh_token'),
+        fetchType('rotating_refresh_token'),
+        _loadClientNames(),
+      ]);
+      final raw = [
+        ...(results[0] as List<Json>),
+        ...(results[1] as List<Json>),
+      ];
+      final clients = results[2] as Map<String, String>;
+
+      // Group tokens by (client_id, device_name) to match Auth0's Devices tab.
+      final grouped =
+          <
+            (String, String),
+            ({String client, String device, List<String> ids})
+          >{};
+      for (final item in raw) {
+        final id = item['id'];
+        if (id is! String || id.isEmpty) continue;
+        final clientId = item['client_id'] as String? ?? '';
+        final clientName =
+            clients[clientId] ?? (clientId.isEmpty ? 'Auth0' : clientId);
+        final deviceName = (item['device_name'] as String?)?.trim() ?? '';
+        final key = (clientId, deviceName);
+        final entry = grouped.putIfAbsent(
+          key,
+          () => (
+            client: clientName,
+            device: deviceName.isEmpty ? 'Unknown device' : deviceName,
+            ids: <String>[],
+          ),
+        );
+        entry.ids.add(id);
+      }
+
+      final devices =
+          [
+            for (final entry in grouped.values)
+              {
+                'credentialIds': entry.ids,
+                'client': entry.client,
+                'device': entry.device,
+                'tokenCount': entry.ids.length,
+              },
+          ]..sort(
+            (a, b) =>
+                (b['tokenCount'] as int).compareTo(a['tokenCount'] as int),
+          );
+
+      return {
+        'userId': userId,
+        'supported': true,
+        'devices': devices,
+      };
+    } on _Auth0HttpError catch (error) {
+      if (error.statusCode == 402 ||
+          error.statusCode == 403 ||
+          error.statusCode == 404) {
+        if (error.statusCode == 403) _managementToken = null;
+        return {
+          'userId': userId,
+          'supported': false,
+          'error': error.message,
+          'devices': const <Json>[],
+        };
+      }
+      rethrow;
+    }
+  }
+
+  Future<void> _revokeDeviceCredentials({
+    required AuthenticatedActor actor,
+    required String userId,
+    required List<String> credentialIds,
+    String? device,
+    String? client,
+    bool all = false,
+  }) async {
+    final token = await _token();
+    await Future.wait([
+      for (final id in credentialIds)
+        _request(
+          'DELETE',
+          issuer.resolve(
+            'api/v2/device-credentials/${Uri.encodeComponent(id)}',
+          ),
+          token: token,
+          decode: false,
+          allowMissing: true,
+        ),
+    ]);
+    final label = _userLabel(userId);
+    store.audit.record(
+      revision: store.revision + 1,
+      actor: actor.id,
+      type: groveUserEntity.type,
+      id: userId,
+      action: all ? 'all_devices_revoked' : 'device_revoked',
+      details: {
+        if (label != null) 'label': label,
+        if (device != null && device.isNotEmpty) 'device': device,
+        if (client != null && client.isNotEmpty) 'client': client,
+        'count': credentialIds.length,
+      },
+    );
+  }
+
+  static const _loginLogTypes = <String, bool>{
+    's': true, // Success Login
+    'seacft': true, // Success Exchange (Authorization Code for Access Token)
+    'sepft': true, // Success Exchange (Password for Access Token)
+    'sercft': true, // Success Exchange (Refresh Token)
+    'ssa': true, // Success Silent Auth
+    'slo': true, // Success Logout
+    'f': false, // Failed Login
+    'fp': false, // Failed Login (Incorrect Password)
+    'fu': false, // Failed Login (Invalid Email/Username)
+    'feacft': false, // Failed Exchange
+    'fercft': false, // Failed Refresh Token Exchange
+    'limit_wc': false, // Blocked Account / Too many logins
+  };
+
+  String _requireUserId(Json args) {
+    final userId = args['userId'];
+    if (userId is! String || userId.isEmpty || userId.length > 256) {
+      throw ArgumentError('Valid userId required');
+    }
+    return userId;
+  }
+
+  String _requireValidEmail(Object? raw) {
+    if (raw is! String) throw ArgumentError('Invalid email address');
+    final email = raw.trim();
+    if (email.isEmpty ||
+        email.length > 254 ||
+        !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
+      throw ArgumentError('Invalid email address');
+    }
+    return email;
+  }
+
+  String _requireValidName(Object? raw) {
+    if (raw is! String || raw.trim().isEmpty) {
+      throw ArgumentError('Enter a display name');
+    }
+    return raw.trim();
+  }
+
+  List<String> _parseRoleIds(Object? raw) {
+    if (raw == null) return const [];
+    if (raw is! List) throw ArgumentError('Roles must be a list of role IDs');
+    final ids = <String>[];
+    for (final item in raw) {
+      if (item is! String || item.isEmpty) {
+        throw ArgumentError('Invalid role ID');
+      }
+      if (!ids.contains(item)) ids.add(item);
+    }
+    return ids;
+  }
+
+  String _generateTempPassword() {
+    const lower = 'abcdefghijkmnopqrstuvwxyz';
+    const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+    const digits = '23456789';
+    const symbols = '!@#\$%^&*-_+=';
+    const all = '$lower$upper$digits$symbols';
+    final rng = Random.secure();
+    final chars = <String>[
+      lower[rng.nextInt(lower.length)],
+      upper[rng.nextInt(upper.length)],
+      digits[rng.nextInt(digits.length)],
+      symbols[rng.nextInt(symbols.length)],
+      for (var i = 0; i < 20; i++) all[rng.nextInt(all.length)],
+    ]..shuffle(rng);
+    return chars.join();
+  }
+
+  Future<void> _triggerPasswordReset(String userId, String? clientId) async {
+    final profile = await _user('GET', userId);
+    final email = profile['email'] as String?;
+    final identities = (profile['identities'] as List? ?? const [])
+        .whereType<Json>();
+    final identity = identities
+        .where(
+          (item) => item['provider'] == 'auth0' && item['isSocial'] == false,
+        )
+        .firstOrNull;
+    final connection = identity?['connection'] as String?;
+    if (email == null || connection == null || clientId == null) {
+      throw const GroveException(
+        'invalid_request',
+        'This account uses an external sign-in provider',
+      );
+    }
+    await _request(
+      'POST',
+      issuer.resolve('dbconnections/change_password'),
+      body: {
+        'client_id': clientId,
+        'email': email,
+        'connection': connection,
+      },
+      decode: false,
+    );
+  }
+
   Future<Json> _run(AuthenticatedActor actor, String action, Json args) async {
     _requireLiveAccount(actor.id, actor);
     switch (action) {
@@ -128,34 +695,8 @@ CREATE TABLE IF NOT EXISTS auth0_user_profiles (
         );
         return {'email': updated};
       case 'resetPassword':
-        final profile = await _user('GET', actor.id);
-        final email = profile['email'] as String?;
-        final identities = (profile['identities'] as List? ?? const [])
-            .whereType<Json>();
-        final identity = identities
-            .where(
-              (item) =>
-                  item['provider'] == 'auth0' && item['isSocial'] == false,
-            )
-            .firstOrNull;
-        final connection = identity?['connection'] as String?;
-        final clientId = actor.clientId;
-        if (email == null || connection == null || clientId == null) {
-          throw const GroveException(
-            'invalid_request',
-            'This account uses an external sign-in provider',
-          );
-        }
-        await _request(
-          'POST',
-          issuer.resolve('dbconnections/change_password'),
-          body: {
-            'client_id': clientId,
-            'email': email,
-            'connection': connection,
-          },
-          decode: false,
-        );
+        await _triggerPasswordReset(actor.id, actor.clientId);
+        _auditAccountAction(actor, actor.id, 'password_reset_sent');
         return {};
       case 'deleteAccount':
         await _user('DELETE', actor.id);
@@ -327,6 +868,7 @@ CREATE TABLE IF NOT EXISTS auth0_user_profiles (
     required String actor,
     String? updatedAt,
     Set<String> explicit = const {},
+    List<FieldChange> extraChanges = const [],
     EntityMutation? mutation,
     void Function()? authorize,
   }) {
@@ -343,6 +885,7 @@ CREATE TABLE IF NOT EXISTS auth0_user_profiles (
         : jsonDecode(saved) as Json;
     final pendingPhoto = _pendingPhotoId(id, profile['picture'] as String?);
     final changes = <FieldChange>[
+      ...extraChanges,
       ...?mutation?.changes.where(
         (change) => !profile.keys.any(
           (key) => _profileFields[key] == change.path.first,
@@ -623,6 +1166,27 @@ SELECT photo FROM profile_photos WHERE id = ?
     bool allowMissing = false,
     bool missingIsNotFound = false,
   }) async {
+    final result = await _requestJson(
+      method,
+      uri,
+      body: body,
+      token: token,
+      decode: decode,
+      allowMissing: allowMissing,
+      missingIsNotFound: missingIsNotFound,
+    );
+    return result is Json ? result : {};
+  }
+
+  Future<Object?> _requestJson(
+    String method,
+    Uri uri, {
+    Json? body,
+    String? token,
+    bool decode = true,
+    bool allowMissing = false,
+    bool missingIsNotFound = false,
+  }) async {
     final abort = Completer<void>();
     final timeout = Timer(const Duration(seconds: 10), abort.complete);
     try {
@@ -654,11 +1218,22 @@ SELECT photo FROM profile_photos WHERE id = ?
             'Email address is already in use',
           );
         }
-        throw _Auth0HttpError(response.statusCode);
+        String? detail;
+        if (response.statusCode >= 400 &&
+            response.statusCode < 500 &&
+            response.body.isNotEmpty) {
+          try {
+            final parsed = jsonDecode(response.body);
+            if (parsed is Json && parsed['message'] is String) {
+              detail = (parsed['message'] as String).trim();
+            }
+          } catch (_) {}
+        }
+        throw _Auth0HttpError(response.statusCode, detail: detail);
       }
       return decode && response.body.isNotEmpty
-          ? jsonDecode(response.body) as Json
-          : {};
+          ? jsonDecode(response.body)
+          : <String, dynamic>{};
     } on TimeoutException {
       throw const GroveException('unavailable', 'Auth0 did not respond');
     } on http.ClientException catch (error) {
@@ -673,10 +1248,12 @@ SELECT photo FROM profile_photos WHERE id = ?
 }
 
 class _Auth0HttpError extends GroveException {
-  _Auth0HttpError(this.statusCode)
+  _Auth0HttpError(this.statusCode, {String? detail})
     : super(
-        'unavailable',
-        'Auth0 could not complete the account operation (HTTP $statusCode)',
+        statusCode == 400 ? 'invalid_request' : 'unavailable',
+        detail != null && detail.isNotEmpty
+            ? detail
+            : 'Auth0 could not complete the account operation (HTTP $statusCode)',
       );
 
   final int statusCode;

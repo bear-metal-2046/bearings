@@ -442,6 +442,10 @@ class WebSocketGroveTransport
         'arguments': arguments,
       }, timeout: const Duration(seconds: 75)))['data'];
 
+  /// Reads a page of Honeycomb's committed audit history.
+  Future<Json> audit(Json filters) =>
+      _request({'op': 'audit', 'filters': filters});
+
   /// Runs an authenticated Honeycomb account action.
   Future<Json> account(String action, [Json arguments = const {}]) => _request({
     'op': 'account',

@@ -1,12 +1,19 @@
 library;
 
+export 'theme/bearings_theme.dart' show createBearingsTheme;
+export 'utils/platform_utils.dart' show PlatformUtils;
+export 'utils/window_size.dart'
+    show setWindowMaxSize, setWindowMinSize, setWindowTitle;
 export 'widgets/bearings_alert_dialog.dart'
     show BearingsAlertAction, BearingsAlertActionRole, BearingsAlertDialog;
+export 'widgets/bearings_app_shell.dart'
+    show BearingsAppShell, BearingsAppShellScope;
 export 'widgets/bearings_capsule_bar.dart'
     show
         BearingsCapsuleBar,
         BearingsCapsuleBarVariant,
         BearingsCapsuleDestination;
+export 'widgets/bearings_capsule_rail.dart' show BearingsCapsuleRail;
 export 'widgets/bearings_capsule_selector.dart'
     show BearingsCapsuleSegment, BearingsCapsuleSelector, BearingsCapsuleTarget;
 export 'widgets/bearings_card.dart' show BearingsCard, BearingsCardList;

@@ -12,7 +12,7 @@ import 'package:beariscope/pages/flash_cards/study/flash_card_progress.dart';
 import 'package:beariscope/pages/main_view.dart';
 import 'package:beariscope/pages/picklists/picklist_emoji.dart';
 import 'package:beariscope/providers/current_event_provider.dart';
-import 'package:beariscope/providers/shared_preferences_provider.dart';
+import 'package:services/providers/shared_preferences_provider.dart';
 import 'package:ui/widgets/bearings_status_view.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';

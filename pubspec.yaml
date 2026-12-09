@@ -11,6 +11,7 @@ hooks:
       local_build: true
 
 workspace:
+  - apps/admin_control
   - apps/beariscope
   - apps/bearimetric
   - packages/core
@@ -32,6 +33,7 @@ dev_dependencies:
 
 melos:
   packages:
+    - apps/admin_control
     - apps/beariscope
     - apps/bearimetric
     - packages/core

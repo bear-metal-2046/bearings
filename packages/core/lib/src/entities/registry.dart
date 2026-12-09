@@ -10,10 +10,12 @@ import 'strategy/picklist.dart';
 
 const competitionReadPermission = 'external.read';
 const deviceProvisionPermission = 'device.provision';
+const groveAuditReadPermission = 'audit.read';
 
 Iterable<String> bearingsPermissions(EntityRegistry registry) sync* {
   yield competitionReadPermission;
   yield deviceProvisionPermission;
+  yield groveAuditReadPermission;
   yield gamePackReadPermission;
   yield gamePackManagePermission;
   yield gamePackReportReadPermission;

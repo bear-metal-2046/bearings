@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:core/core.dart';
 import 'package:grove/grove.dart';
+import 'package:honeycomb/src/audit_log.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 /// One transaction atomically commits state, tombstones, audit and the durable
@@ -74,6 +75,7 @@ CREATE TABLE IF NOT EXISTS external_revision (
         revision
       )
     ''');
+    audit = AuditLog(database);
   }
   static const _indexedFields = {
     'event',
@@ -88,6 +90,9 @@ CREATE TABLE IF NOT EXISTS external_revision (
 
   final Database database;
   final EntityRegistry registry;
+
+  /// Committed change history and additional account or system events.
+  late final AuditLog audit;
   final _changes = StreamController<EntityChange>.broadcast(sync: true);
   Stream<EntityChange> get changes => _changes.stream;
   final _externalChanges = StreamController<ExternalDatasetChange>.broadcast(
@@ -100,7 +105,8 @@ CREATE TABLE IF NOT EXISTS external_revision (
             '''
 SELECT MAX(
                   COALESCE((SELECT MAX(revision) FROM mutations), 0),
-                  COALESCE((SELECT revision FROM external_revision WHERE id = 1), 0)
+                  COALESCE((SELECT revision FROM external_revision WHERE id = 1), 0),
+                  COALESCE((SELECT MAX(revision) FROM audit_events), 0)
                 ) AS value''',
           ).single['value']
           as int;
@@ -188,6 +194,7 @@ SELECT MAX(
     database.execute('BEGIN IMMEDIATE');
     try {
       final nextRevision = revision + 1;
+      final actor = 'honeycomb:$dataset';
       final previous = {
         for (final row in database.select(
           'SELECT type,id FROM external_records WHERE source = ?',
@@ -223,6 +230,14 @@ SELECT MAX(
         );
         if (old != null && !old.deleted) changes.add(old);
         changes.add(record);
+        audit.recordChange(
+          revision: nextRevision,
+          actor: actor,
+          type: type,
+          id: id,
+          before: old?.deleted == false ? old?.data : null,
+          after: record.data,
+        );
         if (type == competitionMatchEntity.type) {
           _removeMatchTeams(type, id);
           for (final team
@@ -240,7 +255,17 @@ SELECT MAX(
       }
       for (final (type, id) in previous) {
         final old = get(type, id);
-        if (old != null) changes.add(old);
+        if (old != null) {
+          changes.add(old);
+          audit.recordChange(
+            revision: nextRevision,
+            actor: actor,
+            type: type,
+            id: id,
+            before: old.data,
+            after: null,
+          );
+        }
         _removeMatchTeams(type, id);
         database.execute(
           'DELETE FROM external_records WHERE type = ? AND id = ?',
@@ -258,7 +283,17 @@ SELECT MAX(
         for (final sample in tbaSamples) sample.match.id: sample,
       }.values) {
         final archived = _archiveTbaMatch(sample, nextRevision);
-        if (archived != null) changes.add(archived);
+        if (archived != null) {
+          changes.add(archived);
+          audit.recordChange(
+            revision: nextRevision,
+            actor: actor,
+            type: archived.type,
+            id: archived.id,
+            before: null,
+            after: archived.data,
+          );
+        }
       }
       if (changes.isNotEmpty) {
         database.execute(
@@ -545,6 +580,18 @@ INSERT INTO entities (type,id,version,revision,deleted,data) VALUES (?,?,?,?,?,?
         writeRelatedRows?.call();
         if (writeRelatedChanges != null) {
           relatedChanges.addAll(writeRelatedChanges(result.revision));
+          for (final change in relatedChanges) {
+            audit.recordChange(
+              revision: result.revision,
+              actor: actor,
+              type: change.type,
+              id: change.id,
+              before: change.previous?.data,
+              after: change.current?.deleted == false
+                  ? change.current?.data
+                  : null,
+            );
+          }
         }
       }
       database.execute('COMMIT');

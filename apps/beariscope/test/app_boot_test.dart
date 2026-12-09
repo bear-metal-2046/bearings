@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:beariscope/providers/app_boot_provider.dart';
-import 'package:beariscope/providers/app_phase_provider.dart';
+import 'package:services/providers/app_boot_provider.dart';
+import 'package:services/providers/app_phase_provider.dart';
 import 'package:core/core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

@@ -575,6 +575,18 @@ void main() {
         isNull,
       );
 
+      final fixtureAudit =
+          await (publisher.transport as WebSocketGroveTransport).audit({
+            'entityId': disposable.id,
+            'type': gamePackFixtureEntity.type,
+          });
+      final fixtureEvents = (fixtureAudit['entries'] as List).cast<Json>();
+      expect(fixtureEvents.map((event) => event['action']), [
+        'delete',
+        'create',
+      ]);
+      expect(fixtureEvents.first['actor'], 'publisher');
+
       // Pit scouts can supersede another user's pit report without reason.
       final pitInitial = await publisher.create(
         GamePackReport(

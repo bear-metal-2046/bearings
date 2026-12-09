@@ -1,7 +1,6 @@
 import 'dart:async';
 
-import 'package:beariscope/utils/platform_utils_stub.dart'
-    if (dart.library.io) 'package:beariscope/utils/platform_utils.dart';
+import 'package:ui/ui.dart' show PlatformUtils;
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:screen_protector/screen_protector.dart';

@@ -1,10 +1,7 @@
 import 'dart:ui' show ViewFocusEvent, ViewFocusState;
 
 import 'package:services/providers/grove_provider.dart';
-import 'package:beariscope/pages/auth/post_sign_in_onboarding_page.dart';
 import 'package:beariscope/pages/auth/sign_up_flow_page.dart';
-import 'package:beariscope/pages/auth/splash_screen.dart';
-import 'package:beariscope/pages/auth/welcome_page.dart';
 import 'package:beariscope/pages/device_provisioning/device_provisioning_page.dart';
 import 'package:beariscope/pages/export/export_page.dart';
 import 'package:beariscope/pages/main_view.dart';
@@ -23,13 +20,11 @@ import 'package:beariscope/pages/picklists/picklists_page.dart';
 import 'package:beariscope/pages/pits_scouting/pits_scouting_home_page.dart';
 import 'package:beariscope/pages/scout_audit/scout_audit_page.dart';
 import 'package:beariscope/pages/settings/about_settings_page.dart';
-import 'package:beariscope/pages/settings/account_settings_page.dart';
 import 'package:beariscope/pages/settings/advanced_settings_page.dart';
 import 'package:beariscope/pages/settings/appearance_settings_page.dart';
 import 'package:beariscope/pages/settings/practice_settings_page.dart';
 import 'package:beariscope/pages/settings/scout_selection_page.dart';
 import 'package:beariscope/pages/settings/settings_page.dart';
-import 'package:beariscope/pages/settings/team_role_settings_page.dart';
 import 'package:beariscope/pages/team_lookup/team_lookup_page.dart';
 import 'package:beariscope/pages/up_next/match_preview_page.dart';
 import 'package:beariscope/pages/up_next/up_next_page.dart';
@@ -40,28 +35,15 @@ import 'package:beariscope/pages/flash_cards/decks/flash_card_deck_editor_page.d
 import 'package:beariscope/pages/flash_cards/sharing/flash_card_deck_import_page.dart';
 import 'package:beariscope/pages/flash_cards/decks/flash_card_deck_model.dart';
 import 'package:beariscope/pages/flash_cards/sharing/flash_card_deck_share_page.dart';
-import 'package:beariscope/providers/app_boot_provider.dart';
-import 'package:beariscope/providers/app_phase_provider.dart';
-import 'package:beariscope/providers/appearance_provider.dart';
-import 'package:beariscope/providers/shared_preferences_provider.dart';
-import 'package:beariscope/utils/platform_utils_stub.dart'
-    if (dart.library.io) 'package:beariscope/utils/platform_utils.dart';
-import 'package:beariscope/utils/hive_storage.dart';
-import 'package:beariscope/utils/window_size_stub.dart'
-    if (dart.library.io) 'package:window_size/window_size.dart';
 import 'package:core/providers/device_info_provider.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/svg.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:go_router/go_router.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:package_info_plus/package_info_plus.dart';
-import 'package:services/providers/auth_provider.dart';
-import 'package:services/providers/connectivity_provider.dart';
-import 'package:services/providers/permissions_provider.dart';
-import 'package:services/release/release_info.dart';
+import 'package:services/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ui/ui.dart';
 
@@ -70,7 +52,7 @@ Future<void> main() async {
   final sharedPreferences = await SharedPreferences.getInstance();
   setUrlStrategy(PathUrlStrategy());
 
-  await initializeHiveStorage();
+  await initializeHiveStorage(migrateLegacyDocuments: true);
   await initializeGroveStorage();
 
   if (PlatformUtils.isDesktop()) {
@@ -132,18 +114,24 @@ final routerProvider = Provider<GoRouter>((ref) {
     routes: [
       GoRoute(
         path: '/splash',
-        builder: (context, state) => const SplashScreen(),
+        builder: (context, state) => BearingsSplashScreen(
+          logo: _BeariscopeLogo(color: Theme.of(context).colorScheme.primary),
+        ),
       ),
       GoRoute(
         path: '/welcome',
-        builder: (_, _) => const WelcomePage(),
+        builder: (context, _) => BearingsWelcomePage(
+          logo: _BeariscopeLogo(color: Theme.of(context).colorScheme.primary),
+          title: 'Welcome to Beariscope!',
+        ),
         routes: [
           GoRoute(path: 'sign_up', builder: (_, _) => const SignUpFlowPage()),
         ],
       ),
       GoRoute(
         path: '/post_sign_in_onboarding',
-        builder: (_, _) => const PostSignInOnboardingPage(),
+        builder: (_, _) =>
+            const PostSignInOnboardingPage(completeRoute: '/up_next'),
       ),
       ShellRoute(
         builder: (_, _, child) => MainView(child: child),
@@ -323,10 +311,6 @@ final routerProvider = Provider<GoRouter>((ref) {
             builder: (_, _) => const ScoutSelectionPage(),
           ),
           GoRoute(
-            path: 'roles',
-            builder: (_, _) => const TeamRoleSettingsPage(),
-          ),
-          GoRoute(
             path: 'practice',
             builder: (_, _) => const PracticeSettingsPage(),
           ),
@@ -390,13 +374,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (deckRedirect != null) return deckRedirect;
 
       // 2. AppPhase.ready — permission guards for protected routes
-      final isRoleManagementRoute = location == '/settings/roles';
       final isScoutManagementRoute = location == '/settings/user_selection';
       final isDeviceProvisioningRoute = location == '/device_provisioning';
       final needsPermissions =
-          isRoleManagementRoute ||
-          isScoutManagementRoute ||
-          isDeviceProvisioningRoute;
+          isScoutManagementRoute || isDeviceProvisioningRoute;
 
       if (needsPermissions) {
         final access = ref.read(groveAccessProvider);
@@ -406,10 +387,6 @@ final routerProvider = Provider<GoRouter>((ref) {
         }
 
         final checker = ref.read(permissionCheckerProvider);
-
-        if (isRoleManagementRoute) {
-          if (checker?.canOpenUsersAndRoles != true) return '/settings';
-        }
 
         if (isScoutManagementRoute) {
           final canViewScouts =
@@ -534,8 +511,8 @@ class _BeariscopeState extends ConsumerState<Beariscope>
 
     final app = MaterialApp.router(
       routerConfig: router,
-      theme: _createTheme(colorSchemes.light),
-      darkTheme: _createTheme(colorSchemes.dark),
+      theme: createBearingsTheme(colorSchemes.light),
+      darkTheme: createBearingsTheme(colorSchemes.dark),
       themeMode: themeMode,
       debugShowCheckedModeBanner: false,
       builder: (context, child) =>
@@ -550,75 +527,19 @@ class _BeariscopeState extends ConsumerState<Beariscope>
   }
 }
 
-ThemeData _createTheme(ColorScheme colorScheme) {
-  final brightness = colorScheme.brightness;
+class _BeariscopeLogo extends StatelessWidget {
+  const _BeariscopeLogo({required this.color});
 
-  final baseTheme = ThemeData(
-    brightness: brightness,
-    useMaterial3: true,
-    colorScheme: colorScheme,
-    splashFactory: NoSplash.splashFactory,
-    actionIconTheme: ActionIconThemeData(
-      backButtonIconBuilder: (BuildContext context) =>
-          const Icon(LucideIcons.chevronLeft),
-      closeButtonIconBuilder: (BuildContext context) =>
-          const Icon(LucideIcons.x),
-      drawerButtonIconBuilder: (BuildContext context) =>
-          const Icon(LucideIcons.menu),
-      endDrawerButtonIconBuilder: (BuildContext context) =>
-          const Icon(LucideIcons.ellipsisVertical),
-    ),
-    iconButtonTheme: IconButtonThemeData(
-      style: IconButton.styleFrom(iconSize: 20),
-    ),
-    iconTheme: IconThemeData(
-      weight: 600,
-      size: 22,
-      color: colorScheme.onSurface,
-    ),
-    textTheme: _outfitTextTheme(
-      ThemeData(brightness: brightness, colorScheme: colorScheme).textTheme,
-    ),
-  );
+  final Color color;
 
-  return baseTheme.copyWith(
-    appBarTheme: baseTheme.appBarTheme.copyWith(
-      centerTitle: false,
-      actionsPadding: EdgeInsets.symmetric(horizontal: 8),
-      scrolledUnderElevation: 1,
-      //   titleTextStyle: baseTheme.textTheme.titleLarge!.copyWith(
-      //     fontFamily: 'Xolonium',
-      //     fontSize: 20,
-      //   ),
-      // ),
-      // dialogTheme: baseTheme.dialogTheme.copyWith(
-      //   titleTextStyle: baseTheme.textTheme.headlineSmall!.copyWith(
-      //     fontFamily: 'Xolonium',
-      //     fontSize: 20,
-      //   ),
-    ),
-  );
-}
-
-// TEMP STUFF UNTIL GOOGLE_FONTS UPDATES TO BE COMPATIBLE WITH MATERIAL_UI
-TextTheme _outfitTextTheme(TextTheme textTheme) {
-  return TextTheme(
-    displayLarge: GoogleFonts.outfit(textStyle: textTheme.displayLarge),
-    displayMedium: GoogleFonts.outfit(textStyle: textTheme.displayMedium),
-    displaySmall: GoogleFonts.outfit(textStyle: textTheme.displaySmall),
-    headlineLarge: GoogleFonts.outfit(textStyle: textTheme.headlineLarge),
-    headlineMedium: GoogleFonts.outfit(textStyle: textTheme.headlineMedium),
-    headlineSmall: GoogleFonts.outfit(textStyle: textTheme.headlineSmall),
-    titleLarge: GoogleFonts.outfit(textStyle: textTheme.titleLarge),
-    titleMedium: GoogleFonts.outfit(textStyle: textTheme.titleMedium),
-    titleSmall: GoogleFonts.outfit(textStyle: textTheme.titleSmall),
-    bodyLarge: GoogleFonts.outfit(textStyle: textTheme.bodyLarge),
-    bodyMedium: GoogleFonts.outfit(textStyle: textTheme.bodyMedium),
-    bodySmall: GoogleFonts.outfit(textStyle: textTheme.bodySmall),
-    labelLarge: GoogleFonts.outfit(textStyle: textTheme.labelLarge),
-    labelMedium: GoogleFonts.outfit(textStyle: textTheme.labelMedium),
-    labelSmall: GoogleFonts.outfit(textStyle: textTheme.labelSmall),
-  );
+  @override
+  Widget build(BuildContext context) {
+    return SvgPicture.asset(
+      'assets/beariscope_head.svg',
+      height: 128,
+      colorFilter: ColorFilter.mode(color, BlendMode.srcATop),
+    );
+  }
 }
 
 List<PlatformMenu> _buildMacMenus(GoRouter router) {

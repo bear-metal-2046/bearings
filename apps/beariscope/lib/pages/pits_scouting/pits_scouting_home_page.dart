@@ -8,7 +8,7 @@ import 'package:core/core.dart'
         gamePackSubmitPermission,
         gamePackCorrectPermission;
 import 'package:grove/grove.dart' show QueryResult;
-import 'package:beariscope/widgets/grove_load_message.dart';
+import 'package:services/utils/grove_load_message.dart';
 import 'package:services/providers/competition_provider.dart';
 import 'package:services/providers/gamepack_analysis_provider.dart';
 import 'package:services/providers/gamepack_provider.dart';

@@ -42,18 +42,33 @@ class EntityAuthorization {
     return result;
   }
 
+  String _readCapability(String type) => switch (type) {
+    'gamepack' || 'gamepack.assignment' => gamePackReadPermission,
+    'gamepack.fixture' => gamePackManagePermission,
+    'gamepack.report' => gamePackReportReadPermission,
+    _ when store.registry.isServerManaged(type) => competitionReadPermission,
+    _ => '$type.read',
+  };
+
+  /// Restricts the audit feed to human auditors and readable entity types.
+  Json auditPage(AuthenticatedActor actor, Json filters) {
+    final allowed = permissions(actor);
+    if (actor.id.endsWith('@clients') ||
+        !allowed.contains(groveAuditReadPermission)) {
+      throw const GroveException('forbidden', 'Audit capability required');
+    }
+    return store.audit.page(filters, {
+      for (final descriptor in store.registry.descriptors)
+        if (descriptor.type != groveAccessEntity.type &&
+            allowed.contains(_readCapability(descriptor.type)))
+          descriptor.type,
+    });
+  }
+
   void read(AuthenticatedActor actor, QueryDescription query) {
     final allowed = permissions(actor);
     _requireLiveEntity(query.type);
-    final capability = switch (query.type) {
-      'gamepack' || 'gamepack.assignment' => gamePackReadPermission,
-      'gamepack.fixture' => gamePackManagePermission,
-      'gamepack.report' => gamePackReportReadPermission,
-      _ when store.registry.isServerManaged(query.type) =>
-        competitionReadPermission,
-      _ => '${query.type}.read',
-    };
-    if (allowed.contains(capability)) return;
+    if (allowed.contains(_readCapability(query.type))) return;
     if (query.type == gamePackReportEntity.type &&
         allowed.contains(gamePackManagePermission) &&
         query.limit == 1 &&
@@ -352,6 +367,70 @@ class EntityAuthorization {
             'Cannot assign a missing or more privileged role',
           );
         }
+      }
+    }
+  }
+
+  /// Authorizes admin operations against another user's Auth0 account.
+  void authorizeUserAdmin(
+    AuthenticatedActor actor, {
+    String? targetUserId,
+    Iterable<String> roles = const [],
+    bool requireMutate = true,
+  }) {
+    if (actor.id.endsWith('@clients')) {
+      throw const GroveException('forbidden', 'A user account is required');
+    }
+    final allowed = permissions(actor);
+    if (!allowed.contains('identity.user.read') ||
+        (requireMutate && !allowed.contains('identity.user.mutate'))) {
+      throw const GroveException(
+        'forbidden',
+        'User management capability required',
+      );
+    }
+    if (targetUserId != null) {
+      if (targetUserId.isEmpty ||
+          targetUserId.length > 256 ||
+          targetUserId.endsWith('@clients')) {
+        throw ArgumentError('Invalid target user ID');
+      }
+      final current = store.get('identity.user', targetUserId);
+      if (current == null || current.deleted) {
+        throw const GroveException('not_found', 'User does not exist');
+      }
+      if (requireMutate) {
+        if (bootstrapSubject != null &&
+            targetUserId == bootstrapSubject &&
+            !allowed.containsAll(capabilities)) {
+          throw const GroveException(
+            'forbidden',
+            'Cannot edit a more privileged user',
+          );
+        }
+        final existingRoles = GroveUser.fromJson(current.data).roles;
+        for (final ref in existingRoles) {
+          final role = store.get('authorization.role', ref.id);
+          if (role != null &&
+              !role.deleted &&
+              !allowed.containsAll(GroveRole.fromJson(role.data).permissions)) {
+            throw const GroveException(
+              'forbidden',
+              'Cannot edit a more privileged user',
+            );
+          }
+        }
+      }
+    }
+    for (final roleId in roles) {
+      final role = store.get('authorization.role', roleId);
+      if (role == null ||
+          role.deleted ||
+          !allowed.containsAll(GroveRole.fromJson(role.data).permissions)) {
+        throw const GroveException(
+          'forbidden',
+          'Cannot assign a missing or more privileged role',
+        );
       }
     }
   }

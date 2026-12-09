@@ -6,7 +6,7 @@ import 'package:beariscope/pages/scout_audit/gamepack_audit_logic.dart';
 import 'package:beariscope/pages/scout_audit/gamepack_audit_provider.dart';
 import 'package:beariscope/pages/scout_audit/scout_audit_preferences_provider.dart';
 import 'package:beariscope/utils/match_video_opener.dart';
-import 'package:beariscope/widgets/grove_load_message.dart';
+import 'package:services/utils/grove_load_message.dart';
 import 'package:core/core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:grove/grove.dart';

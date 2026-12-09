@@ -17,7 +17,9 @@ dependencies:
   material_ui: ^1.11.0
   motor: ^1.1.0
   cupertino_ui: ^1.1.6
+  google_fonts: ^9.0.0
   stupid_simple_sheet: ^0.9.1+1
+  window_size: ^0.2.0
 
 dev_dependencies:
   flutter_test:

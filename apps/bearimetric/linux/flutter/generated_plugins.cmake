@@ -3,9 +3,11 @@
 #
 
 list(APPEND FLUTTER_PLUGIN_LIST
+  dynamic_color
   flutter_secure_storage_linux
   oidc_linux
   url_launcher_linux
+  window_size
   window_to_front
 )
 

@@ -378,6 +378,12 @@ class EntityService {
                 sent.remove(id);
                 queries[id] = query;
                 snapshot(id, query, refresh: true);
+              case 'audit':
+                final result = authorization.auditPage(
+                  actor!,
+                  message['filters'] as Json,
+                );
+                send({'op': 'result', 'id': id, 'result': result});
               case 'account':
                 final service = accounts;
                 if (service == null) {
@@ -406,6 +412,23 @@ class EntityService {
                     );
                   }
                   result = credentials;
+                } else if (action.startsWith('admin')) {
+                  result = await service.runAdmin(
+                    actor!,
+                    action,
+                    message['arguments'] as Json,
+                    authorize:
+                        ({
+                          String? targetUserId,
+                          Iterable<String> roles = const [],
+                          bool requireMutate = true,
+                        }) => authorization.authorizeUserAdmin(
+                          actor!,
+                          targetUserId: targetUserId,
+                          roles: roles,
+                          requireMutate: requireMutate,
+                        ),
+                  );
                 } else {
                   result = await service.run(
                     actor!,

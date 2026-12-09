@@ -14,6 +14,7 @@ class PermissionKey {
   static const picklistsRead = 'strategy.picklist.read';
   static const picklistsManage = 'strategy.picklist.mutate';
   static const deviceProvision = deviceProvisionPermission;
+  static const auditRead = groveAuditReadPermission;
 }
 
 class PermissionMetadata {
@@ -100,6 +101,11 @@ const _permissionLabels = <String, (String, String, String)>{
     'Users & Roles',
     'Manage roles',
     'Create, edit, and remove roles you can delegate.',
+  ),
+  groveAuditReadPermission: (
+    'Audit',
+    'View Grove audit history',
+    'Review committed changes to entity types you can read.',
   ),
   deviceProvisionPermission: (
     'Device Setup',

@@ -1,6 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'shared_preferences_provider.dart';
+import 'package:services/providers/shared_preferences_provider.dart';
 
 const _matchPreviewLayoutKey = 'matchPreviewLayout';
 

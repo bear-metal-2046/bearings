@@ -3,7 +3,7 @@ import 'dart:ui' show PointerDeviceKind;
 import 'package:beariscope/pages/picklists/picklist_editor_page.dart';
 import 'package:beariscope/pages/picklists/picklist_provider.dart';
 import 'package:beariscope/providers/current_event_provider.dart';
-import 'package:beariscope/providers/shared_preferences_provider.dart';
+import 'package:services/providers/shared_preferences_provider.dart';
 import 'package:core/core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

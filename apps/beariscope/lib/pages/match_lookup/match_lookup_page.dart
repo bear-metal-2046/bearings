@@ -1,4 +1,4 @@
-import 'package:beariscope/widgets/grove_load_message.dart';
+import 'package:services/utils/grove_load_message.dart';
 import 'package:beariscope/providers/current_event_provider.dart';
 import 'package:services/providers/competition_provider.dart';
 import 'package:beariscope/pages/main_view.dart';

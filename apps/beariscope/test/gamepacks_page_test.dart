@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:beariscope/main.dart' show routerProvider;
 import 'package:beariscope/pages/gamepacks/gamepacks_page.dart';
-import 'package:beariscope/providers/app_phase_provider.dart';
+import 'package:services/providers/app_phase_provider.dart';
 import 'package:beariscope/providers/current_event_provider.dart';
 import 'package:core/core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

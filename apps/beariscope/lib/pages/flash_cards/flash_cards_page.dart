@@ -10,7 +10,7 @@ import 'package:beariscope/pages/main_view.dart';
 import 'package:beariscope/pages/picklists/picklist_emoji.dart';
 import 'package:beariscope/pages/picklists/picklist_emoji_colors.dart';
 import 'package:beariscope/providers/current_event_provider.dart';
-import 'package:beariscope/providers/shared_preferences_provider.dart';
+import 'package:services/providers/shared_preferences_provider.dart';
 import 'package:ui/widgets/bearings_scaffold.dart';
 import 'package:ui/widgets/bearings_status_view.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

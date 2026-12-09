@@ -7,7 +7,7 @@ import 'package:beariscope/pages/flash_cards/study/flash_card_progress.dart';
 import 'package:beariscope/pages/team_lookup/team_model.dart';
 import 'package:beariscope/utils/competition_media_display.dart';
 import 'package:beariscope/providers/current_event_provider.dart';
-import 'package:beariscope/providers/shared_preferences_provider.dart';
+import 'package:services/providers/shared_preferences_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:grove/grove.dart';
 import 'package:services/providers/competition_provider.dart';

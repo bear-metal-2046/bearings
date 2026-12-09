@@ -5,10 +5,10 @@ import 'package:core/core.dart'
         gamePackReportReadPermission,
         gamePackSubmitPermission;
 import 'package:beariscope/pages/scout_audit/gamepack_audit_provider.dart';
-import 'package:beariscope/providers/appearance_provider.dart';
+import 'package:services/providers/appearance_provider.dart';
 import 'package:beariscope/providers/current_event_provider.dart';
 import 'package:ui/widgets/bearings_navigation_motion.dart';
-import 'package:beariscope/widgets/server_connection_button.dart';
+import 'package:services/widgets/server_connection_button.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

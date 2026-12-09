@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:beariscope/providers/current_event_provider.dart';
 import 'package:services/providers/gamepack_analysis_provider.dart';
-import 'package:beariscope/widgets/server_connection_button.dart';
+import 'package:services/widgets/server_connection_button.dart';
 import 'package:core/core.dart';
 import 'package:dart_frog/dart_frog.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

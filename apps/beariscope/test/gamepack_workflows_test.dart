@@ -13,7 +13,7 @@ import 'package:beariscope/pages/team_lookup/team_sorting.dart';
 import 'package:beariscope/pages/up_next/match_preview_page.dart';
 import 'package:beariscope/providers/current_event_provider.dart';
 import 'package:beariscope/providers/match_preview_layout_provider.dart';
-import 'package:beariscope/providers/shared_preferences_provider.dart';
+import 'package:services/providers/shared_preferences_provider.dart';
 import 'package:beariscope/widgets/team_card.dart';
 import 'package:core/core.dart';
 import 'package:excel/excel.dart';

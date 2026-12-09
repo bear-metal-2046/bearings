@@ -1,0 +1,38 @@
+name: admin_control
+description: "User and permission management for Bearings"
+resolution: workspace
+publish_to: none
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.0
+  flutter: ^3.50.0
+
+dependencies:
+  core:
+    path: ../../packages/core
+  flutter:
+    sdk: flutter
+  flutter_riverpod: ^3.5.0
+  flutter_web_plugins:
+    sdk: flutter
+  go_router: ^18.0.0
+  grove:
+    path: ../../packages/grove
+  intl: ^0.20.3
+  lucide_icons_flutter: ^4.0.3
+  material_ui: ^1.11.0
+  package_info_plus: ^10.2.1
+  services:
+    path: ../../packages/services
+  shared_preferences: ^2.5.5
+  ui:
+    path: ../../packages/ui
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true

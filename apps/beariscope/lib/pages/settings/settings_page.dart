@@ -24,17 +24,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         false;
     final canEditScouts =
         permissionChecker?.hasPermission(PermissionKey.scoutsManage) ?? false;
-    final canOpenUsersAndRoles =
-        permissionChecker?.canOpenUsersAndRoles ?? false;
 
     final canManagePractice =
         permissionChecker?.hasPermission(gamePackReadPermission) == true &&
         permissionChecker?.hasPermission(gamePackManagePermission) == true;
     final showTeamSettings =
-        canViewScouts ||
-        canEditScouts ||
-        canOpenUsersAndRoles ||
-        canManagePractice;
+        canViewScouts || canEditScouts || canManagePractice;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
@@ -87,15 +82,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                       canEditScouts ? 'Add, Remove Scouts' : 'View Scouts',
                     ),
                     onTap: () => context.push('/settings/user_selection'),
-                  ),
-                if (canOpenUsersAndRoles)
-                  ListTile(
-                    leading: const Icon(LucideIcons.users),
-                    title: const Text('Users & Roles'),
-                    subtitle: const Text(
-                      'User profiles, role assignments, and permissions',
-                    ),
-                    onTap: () => context.push('/settings/roles'),
                   ),
               ],
             ),
