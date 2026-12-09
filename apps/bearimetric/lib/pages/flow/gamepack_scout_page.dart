@@ -15,6 +15,7 @@ import 'package:services/providers/gamepack_provider.dart';
 import 'package:services/providers/grove_provider.dart';
 import 'package:ui/widgets/bearings_popup_menu.dart';
 import 'package:ui/widgets/forms/gamepack_form_view.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 
 class GamePackScoutPage extends ConsumerStatefulWidget {
   const GamePackScoutPage({
@@ -568,7 +569,14 @@ class _GamePackReportFormState extends ConsumerState<_GamePackReportForm> {
   @override
   void initState() {
     super.initState();
+    WakelockPlus.enable(); //hi
     unawaited(_restore());
+  }
+
+  @override
+  void dispose() {
+    WakelockPlus.disable();
+    super.dispose();
   }
 
   @override
