@@ -34,18 +34,33 @@ final upNextProvider = Provider.autoDispose<AsyncValue<UpNextList>>((ref) {
           )
         : const <String, PlayoffOutcome>{};
 
-    final matches = feed.matches.map((match) {
-      int? allianceOf(List<String> teams) =>
-          match.level == 'qm' ? null : allianceNumberFor(teams, alliances);
+    final matches =
+        feed.matches.map((match) {
+          int? allianceOf(List<String> teams) =>
+              match.level == 'qm' ? null : allianceNumberFor(teams, alliances);
 
-      return UpNextMatch(
-        match: match,
-        bracket: feed.doubleElimination ? bracketFor(match) : null,
-        redAllianceNumber: allianceOf(match.redTeamKeys),
-        blueAllianceNumber: allianceOf(match.blueTeamKeys),
-        possibleOutcome: possible[match.key],
-      );
-    }).toList()..sort((a, b) => compareMatchesForUpNext(a.match, b.match));
+          return UpNextMatch(
+            match: match,
+            bracket: feed.doubleElimination ? bracketFor(match) : null,
+            redAllianceNumber: allianceOf(match.redTeamKeys),
+            blueAllianceNumber: allianceOf(match.blueTeamKeys),
+            possibleOutcome: possible[match.key],
+          );
+        }).toList()..sort((a, b) {
+          final aTime = a.displayTime;
+          final bTime = b.displayTime;
+
+          if (aTime != null && bTime != null) {
+            final byTime = aTime.compareTo(bTime);
+            if (byTime != 0) return byTime;
+          } else if (aTime != null) {
+            return -1;
+          } else if (bTime != null) {
+            return 1;
+          }
+
+          return compareMatchesForUpNext(a.match, b.match);
+        });
 
     return UpNextList(
       matches: matches,
