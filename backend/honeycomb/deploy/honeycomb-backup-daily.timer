@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily Honeycomb SQLite backup
+
+[Timer]
+OnCalendar=*-*-* 00:05:00 UTC
+AccuracySec=1s
+Persistent=true
+Unit=honeycomb-backup@daily.service
+
+[Install]
+WantedBy=timers.target

@@ -20,6 +20,14 @@ Pass `--uploaded` if you already copied the compiled bundle to `~/bundle` on the
 - Routine updates build, upload, switch `/opt/honeycomb/current`, restart the service, and roll back automatically if the Grove WebSocket health check fails.
 - SQLite lives at `/var/lib/honeycomb/honeycomb.sqlite` outside the release directory. Run a single Honeycomb process per SQLite database, and configure off-VM backups before live events.
 
+### SQLite backups
+
+Local snapshots live in `/var/backups/honeycomb/`. The `hourly/` directory retains 24 hours, and `daily/` retains 14 days. The daily timer runs at 00:05 UTC. The `deployment/` directory retains the latest 10 pre-deployment snapshots. An update stops before switching releases if its snapshot fails.
+
+Check the timers with `systemctl list-timers 'honeycomb-backup-*'` and backup logs with `sudo journalctl -u 'honeycomb-backup@*'`. To take an on-demand snapshot in the daily tier, run `sudo systemctl start honeycomb-backup@daily.service`.
+
+To inspect a backup, copy the `.sqlite` snapshot to a private temporary directory and run `sqlite3 -readonly /path/to/copied.sqlite 'PRAGMA quick_check;'`. To restore to the live path, stop Honeycomb first, move the current database and any `-wal` and `-shm` sidecar files aside, and install the selected snapshot at `HONEYCOMB_DATABASE` with owner and group `honeycomb` and mode `0600`. Start Honeycomb and verify the API before removing the old files.
+
 ## Configuration
 
 | Variable | Purpose |
