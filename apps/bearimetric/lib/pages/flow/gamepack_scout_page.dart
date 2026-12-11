@@ -15,6 +15,7 @@ import 'package:services/providers/gamepack_provider.dart';
 import 'package:services/providers/grove_provider.dart';
 import 'package:ui/widgets/bearings_popup_menu.dart';
 import 'package:ui/widgets/forms/gamepack_form_view.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 
 class GamePackScoutPage extends ConsumerStatefulWidget {
   const GamePackScoutPage({
@@ -69,6 +70,19 @@ class _GamePackScoutPageState extends ConsumerState<GamePackScoutPage> {
         ),
       ) ??
       false;
+
+  //void dispose and void initState are here to keep the screen on while scouting
+  @override
+  void initState() {
+    super.initState();
+    WakelockPlus.enable();
+  }
+
+  @override
+  void dispose() {
+    WakelockPlus.disable();
+    super.dispose();
+  }
 
   Future<void> _handleExit() async {
     if (_navigating || widget.onBack == null) return;
