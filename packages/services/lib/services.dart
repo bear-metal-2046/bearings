@@ -1,6 +1,6 @@
 library;
 
-export 'models/up_next_feed_match.dart' show UpNextFeedMatch;
+export 'models/schedule_feed_match.dart' show ScheduleFeedMatch;
 export 'providers/competition_provider.dart'
     show
         competitionProvider,
@@ -71,15 +71,14 @@ export 'providers/permissions_provider.dart'
         permissionMetadataFor;
 export 'providers/rbac_management_provider.dart'
     show rbacManagementServiceProvider, RbacManagementService;
-export 'providers/secure_storage_provider.dart';
-export 'providers/up_next_feed_provider.dart'
+export 'providers/schedule_feed_provider.dart'
     show
-        upNextFeedProvider,
+        scheduleFeedProvider,
         needsScheduleFallback,
-        selectUpNextFeed,
-        UpNextFeed,
-        UpNextSource;
-export 'providers/up_next_playoffs.dart'
+        selectScheduleFeed,
+        ScheduleFeed,
+        ScheduleSource;
+export 'providers/schedule_playoffs.dart'
     show
         allianceNumberFor,
         bracketFor,
@@ -87,6 +86,7 @@ export 'providers/up_next_playoffs.dart'
         playoffAllianceNumbers,
         possiblePlayoffMatches,
         PlayoffOutcome;
+export 'providers/secure_storage_provider.dart';
 export 'providers/user_profile_provider.dart'
     show
         userInfoProvider,

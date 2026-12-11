@@ -48,7 +48,7 @@ class MatchCard extends StatelessWidget {
           child: InkWell(
             borderRadius: BorderRadius.circular(8),
             onTap: mKey.isNotEmpty
-                ? () => context.push('/up_next/$mKey')
+                ? () => context.push('/schedule/$mKey')
                 : null,
             child: Padding(
               padding: const EdgeInsets.all(16.0),

@@ -1,4 +1,4 @@
-import 'package:beariscope/models/up_next_match.dart';
+import 'package:beariscope/models/schedule_match.dart';
 import 'package:beariscope/providers/tba_preferences_provider.dart';
 import 'package:ui/widgets/bearings_card.dart';
 import 'package:core/core.dart';
@@ -12,10 +12,10 @@ import 'package:url_launcher/url_launcher.dart';
 
 /// A plain schedule card for after the event: name and time, tap to open the
 /// match preview.
-class UpNextScheduleCard extends StatelessWidget {
-  const UpNextScheduleCard({super.key, required this.match});
+class ScheduleCard extends StatelessWidget {
+  const ScheduleCard({super.key, required this.match});
 
-  final UpNextMatch match;
+  final ScheduleMatch match;
 
   static final _timeFormat = DateFormat("EEEE, MMM d 'at' h:mm a");
 
@@ -25,15 +25,15 @@ class UpNextScheduleCard extends StatelessWidget {
     return BearingsCard(
       title: match.displayName,
       subtitle: time == null ? 'Time TBD' : _timeFormat.format(time),
-      onTap: () => context.push('/up_next/${match.key}'),
+      onTap: () => context.push('/schedule/${match.key}'),
     );
   }
 }
 
-/// An Up Next match that expands, like FRC Nexus, to show queue times,
+/// A Schedule match that expands, like FRC Nexus, to show queue times,
 /// bracket details, and teams, with a button to open the match preview.
-class UpNextMatchCard extends StatefulWidget {
-  const UpNextMatchCard({
+class ScheduleMatchCard extends StatefulWidget {
+  const ScheduleMatchCard({
     super.key,
     required this.match,
     required this.now,
@@ -41,7 +41,7 @@ class UpNextMatchCard extends StatefulWidget {
     this.initiallyExpanded = false,
   });
 
-  final UpNextMatch match;
+  final ScheduleMatch match;
   final DateTime now;
 
   /// Shows the collapsed card as "X is on field now".
@@ -49,13 +49,13 @@ class UpNextMatchCard extends StatefulWidget {
   final bool initiallyExpanded;
 
   @override
-  State<UpNextMatchCard> createState() => _UpNextMatchCardState();
+  State<ScheduleMatchCard> createState() => _ScheduleMatchCardState();
 }
 
-class _UpNextMatchCardState extends State<UpNextMatchCard> {
+class _ScheduleMatchCardState extends State<ScheduleMatchCard> {
   late bool _expanded;
 
-  String get _storageId => 'up_next_expanded_${widget.match.key}';
+  String get _storageId => 'schedule_expanded_${widget.match.key}';
 
   @override
   void didChangeDependencies() {
@@ -164,7 +164,7 @@ class _UpNextMatchCardState extends State<UpNextMatchCard> {
 class _Summary extends StatelessWidget {
   const _Summary({required this.match, required this.now});
 
-  final UpNextMatch match;
+  final ScheduleMatch match;
   final DateTime now;
 
   @override
@@ -198,7 +198,7 @@ class _Summary extends StatelessWidget {
 class _MatchDetails extends StatelessWidget {
   const _MatchDetails({required this.match, required this.now});
 
-  final UpNextMatch match;
+  final ScheduleMatch match;
   final DateTime now;
 
   @override
@@ -267,7 +267,7 @@ class _MatchDetails extends StatelessWidget {
           Align(
             alignment: Alignment.centerRight,
             child: FilledButton.tonalIcon(
-              onPressed: () => context.push('/up_next/${match.key}'),
+              onPressed: () => context.push('/schedule/${match.key}'),
               icon: const Icon(LucideIcons.eye, size: 18),
               label: const Text('Match preview'),
             ),
@@ -305,7 +305,7 @@ class _MatchDetails extends StatelessWidget {
 class _AllianceGrid extends StatelessWidget {
   const _AllianceGrid({required this.match});
 
-  final UpNextMatch match;
+  final ScheduleMatch match;
 
   @override
   Widget build(BuildContext context) {
@@ -369,8 +369,8 @@ class _AllianceGrid extends StatelessWidget {
 }
 
 /// A break between matches, from Nexus's `breakAfter`.
-class UpNextBreakRow extends StatelessWidget {
-  const UpNextBreakRow({super.key, required this.name, required this.after});
+class ScheduleBreakRow extends StatelessWidget {
+  const ScheduleBreakRow({super.key, required this.name, required this.after});
 
   final String name;
   final String after;
@@ -485,12 +485,12 @@ class _MatchStatusChip extends StatelessWidget {
   }
 }
 
-class UpNextEventCard extends ConsumerWidget {
+class ScheduleEventCard extends ConsumerWidget {
   final String eventKey;
   final String name;
   final String dateLabel;
 
-  const UpNextEventCard({
+  const ScheduleEventCard({
     super.key,
     required this.eventKey,
     required this.name,

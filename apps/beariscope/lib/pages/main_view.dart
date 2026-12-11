@@ -87,9 +87,9 @@ class _MainViewState extends ConsumerState<MainView> {
 
   static final List<_NavItem> _navItems = [
     const _NavItem(
-      route: '/up_next',
+      route: '/schedule',
       icon: LucideIcons.calendar,
-      label: 'Up Next',
+      label: 'Schedule',
       group: 'General',
     ),
     const _NavItem(

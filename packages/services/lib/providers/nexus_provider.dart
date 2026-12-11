@@ -44,7 +44,7 @@ final class NexusFailed extends NexusFetchResult {
 }
 
 /// Observe the direct Nexus feed for a TBA event. Re-evaluate locally when the
-/// snapshot ages out so Up Next falls back even if Grove has gone quiet.
+/// snapshot ages out so Schedule falls back even if Grove has gone quiet.
 final nexusEventStatusProvider = Provider.autoDispose
     .family<AsyncValue<NexusFetchResult>, String>((ref, eventKey) {
       final event = ref.watch(competitionEventProvider(eventKey));

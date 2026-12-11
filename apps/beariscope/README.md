@@ -6,7 +6,7 @@ Beariscope is Bear Metal's FRC strategy app.
 
 - **Team Lookup** - view any team's scouting data across averages, hardware capabilities, match-by-match breakdowns, and written notes
 - **Match previews** - swipe through all 6 robots in an upcoming match
-- **Up Next** - a full event schedule with current and past matches
+- **Schedule** - a full event schedule with current and past matches
 - **Pits scouting** - fill out pit forms directly in the app, with both a list view and an interactive pit map pulled from Nexus
 - **Cloud sync** - all scouting data lives in the cloud
 - **Role-based access** - different permissions for scouts, strategists, and drive team
