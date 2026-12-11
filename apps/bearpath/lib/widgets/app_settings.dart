@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_colorpicker/flutter_colorpicker.dart';
+import 'package:flex_color_picker/flex_color_picker.dart';
 import 'package:path/path.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:bearpath/util/prefs.dart';
@@ -219,7 +219,7 @@ class _AppSettingsState extends State<AppSettings> {
             children: [
               Expanded(child: _buildFieldImageDropdown(context)),
               const SizedBox(width: 8),
-              Expanded(child: _buildThemeColorPicker(context)),
+              Expanded(child: _buildThemeColorPicker()),
             ],
           ),
           const SizedBox(height: 2),
@@ -487,7 +487,7 @@ class _AppSettingsState extends State<AppSettings> {
     );
   }
 
-  Widget _buildThemeColorPicker(BuildContext context) {
+  Widget _buildThemeColorPicker() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -498,51 +498,7 @@ class _AppSettingsState extends State<AppSettings> {
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 4),
             child: ElevatedButton(
-              onPressed: () {
-                showDialog(
-                  context: context,
-                  barrierColor: Colors.transparent,
-                  builder: (BuildContext context) {
-                    ColorScheme colorScheme = Theme.of(context).colorScheme;
-                    return AlertDialog(
-                      backgroundColor: colorScheme.surface,
-                      surfaceTintColor: colorScheme.surfaceTint,
-                      title: const Text('Pick Theme Color'),
-                      content: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 4.0),
-                        child: SingleChildScrollView(
-                          child: ColorPicker(
-                            pickerColor: _teamColor,
-                            enableAlpha: false,
-                            hexInputBar: true,
-                            onColorChanged: (Color color) {
-                              setState(() {
-                                _teamColor = color;
-                              });
-                              widget.onTeamColorChanged(_teamColor);
-                            },
-                          ),
-                        ),
-                      ),
-                      actions: [
-                        TextButton(
-                          onPressed: () {
-                            setState(() {
-                              _teamColor = const Color(Defaults.teamColor);
-                              widget.onTeamColorChanged(_teamColor);
-                            });
-                          },
-                          child: const Text('Reset'),
-                        ),
-                        TextButton(
-                          onPressed: Navigator.of(context).pop,
-                          child: const Text('Close'),
-                        ),
-                      ],
-                    );
-                  },
-                );
-              },
+              onPressed: _showThemeColorPicker,
               style: ElevatedButton.styleFrom(
                 backgroundColor: _teamColor,
                 shape: RoundedRectangleBorder(
@@ -554,6 +510,55 @@ class _AppSettingsState extends State<AppSettings> {
           ),
         ),
       ],
+    );
+  }
+
+  void _showThemeColorPicker() {
+    Color selectedColor = _teamColor;
+    showDialog<void>(
+      context: this.context,
+      barrierColor: Colors.transparent,
+      builder: (context) {
+        final colorScheme = Theme.of(context).colorScheme;
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            void updateColor(Color color) {
+              setDialogState(() => selectedColor = color);
+              setState(() => _teamColor = color);
+              widget.onTeamColorChanged(color);
+            }
+
+            return AlertDialog(
+              backgroundColor: colorScheme.surface,
+              surfaceTintColor: colorScheme.surfaceTint,
+              title: const Text('Pick Theme Color'),
+              content: SingleChildScrollView(
+                child: ColorPicker(
+                  color: selectedColor,
+                  onColorChanged: updateColor,
+                  enableOpacity: false,
+                  showColorCode: true,
+                  pickersEnabled: const {
+                    ColorPickerType.primary: false,
+                    ColorPickerType.accent: false,
+                    ColorPickerType.wheel: true,
+                  },
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => updateColor(const Color(Defaults.teamColor)),
+                  child: const Text('Reset'),
+                ),
+                TextButton(
+                  onPressed: Navigator.of(context).pop,
+                  child: const Text('Close'),
+                ),
+              ],
+            );
+          },
+        );
+      },
     );
   }
 

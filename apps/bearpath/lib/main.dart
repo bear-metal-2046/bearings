@@ -5,7 +5,6 @@ import 'package:file/file.dart';
 import 'package:file/local.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_animate/flutter_animate.dart';
-import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:bearpath/services/log.dart';
 import 'package:bearpath/services/pplib_telemetry.dart';
@@ -172,10 +171,7 @@ class _PathPlannerState extends State<PathPlanner> {
         onTeamColorChanged: (Color color) {
           setState(() {
             _teamColor = color;
-            widget.prefs.setInt(
-              PrefsKeys.teamColor,
-              int.parse(_teamColor.toHexString(), radix: 16),
-            );
+            widget.prefs.setInt(PrefsKeys.teamColor, color.toARGB32());
           });
         },
       ),

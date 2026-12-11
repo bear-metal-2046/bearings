@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:bearpath/util/prefs.dart';
 import 'package:bearpath/widgets/app_settings.dart';
@@ -19,10 +18,7 @@ void main() {
     SharedPreferences.setMockInitialValues({
       PrefsKeys.holonomicMode: true,
       PrefsKeys.hotReloadEnabled: true,
-      PrefsKeys.teamColor: int.parse(
-        Colors.black.toHexString(),
-        radix: 16,
-      ), // deprecating 'value' is so dumb
+      PrefsKeys.teamColor: Colors.black.toARGB32(),
       PrefsKeys.ntServerAddress: '10.30.15.2',
       PrefsKeys.defaultMaxVel: 1.0,
       PrefsKeys.defaultMaxAccel: 2.0,
@@ -289,6 +285,14 @@ void main() {
 
     expect(teamColor, Colors.black);
 
+    final colorCode = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(TextField),
+    );
+    await widgetTester.enterText(colorCode, '123456');
+    await widgetTester.pumpAndSettle();
+    expect(teamColor.toARGB32(), 0xff123456);
+
     final resetButton = find.text('Reset');
 
     expect(resetButton, findsOneWidget);
@@ -296,10 +300,15 @@ void main() {
     await widgetTester.tap(resetButton);
     await widgetTester.pumpAndSettle();
 
+    expect(teamColor.toARGB32(), Defaults.teamColor);
+    final defaultHex = (Defaults.teamColor & 0xffffff)
+        .toRadixString(16)
+        .padLeft(6, '0')
+        .toUpperCase();
     expect(
-      int.parse(teamColor.toHexString(), radix: 16),
-      Defaults.teamColor,
-    ); // deprecating 'value' is so dumb
+      widgetTester.widget<TextField>(colorCode).controller!.text,
+      defaultHex,
+    );
   });
 
   testWidgets('telemetry host text field', (widgetTester) async {
