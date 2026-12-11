@@ -7,7 +7,9 @@ import 'package:services/providers/gamepack_analysis_provider.dart';
 import 'package:services/providers/grove_provider.dart';
 import 'package:ui/ui.dart';
 
-class GamePackTeamReports extends ConsumerWidget {
+enum _ReportSortOrder { oldestToNewest, newestToOldest }
+
+class GamePackTeamReports extends ConsumerStatefulWidget {
   const GamePackTeamReports({
     super.key,
     required this.event,
@@ -24,18 +26,30 @@ class GamePackTeamReports extends ConsumerWidget {
   final bool notesOnly;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final definition = release.definition;
+  ConsumerState<GamePackTeamReports> createState() =>
+      _GamePackTeamReportsState();
+}
+
+class _GamePackTeamReportsState extends ConsumerState<GamePackTeamReports> {
+  // Lets users choose which note sources to see
+  GamePackFormKind? _sourceFilter;
+
+  // Controls whether notes appear oldest or newest first
+  var _sortOrder = _ReportSortOrder.newestToOldest;
+
+  @override
+  Widget build(BuildContext context) {
+    final definition = widget.release.definition;
     final forms = {
       for (final form in definition.forms.where(
-        (form) => kinds.contains(form.kind),
+        (form) => widget.kinds.contains(form.kind),
       ))
         form.id: form,
     };
     final scouts = ref.watch(scoutRosterProvider).value ?? const <Scout>[];
     final scoutNames = {for (final scout in scouts) scout.uuid: scout.name};
     return ref
-        .watch(activeGamePackReportsProvider(event))
+        .watch(activeGamePackReportsProvider(widget.event))
         .when(
           loading: () => const Center(child: BearingsSpinner()),
           error: (error, _) => BearingsStatusView(
@@ -48,17 +62,29 @@ class GamePackTeamReports extends ConsumerWidget {
                 active
                     .where(
                       (row) =>
-                          row.team?.id == team &&
-                          row.gamePack.id == release.id &&
+                          row.team?.id == widget.team &&
+                          row.gamePack.id == widget.release.id &&
                           forms.containsKey(row.formId),
                     )
+                    /* Hides note sources the user did not select. */
+                    .where(
+                      (row) =>
+                          _sourceFilter == null ||
+                          forms[row.formId]?.kind == _sourceFilter,
+                    )
                     .toList()
-                  ..sort((a, b) => b.capturedAt.compareTo(a.capturedAt));
+                  ..sort((a, b) {
+                    final chronological = a.capturedAt.compareTo(b.capturedAt);
+                    return switch (_sortOrder) {
+                      _ReportSortOrder.oldestToNewest => chronological,
+                      _ReportSortOrder.newestToOldest => -chronological,
+                    };
+                  });
             final cards = <Widget>[];
             for (final row in matching) {
               final form = forms[row.formId]!;
               final noteFields =
-                  notesOnly &&
+                  widget.notesOnly &&
                       (form.kind == GamePackFormKind.match ||
                           form.kind == GamePackFormKind.pit)
                   ? form.controls
@@ -80,7 +106,7 @@ class GamePackTeamReports extends ConsumerWidget {
               cards.add(
                 GamePackReportCard(
                   report: row,
-                  release: release,
+                  release: widget.release,
                   fields: noteFields,
                   scoutName: row.scout == null
                       ? null
@@ -88,15 +114,79 @@ class GamePackTeamReports extends ConsumerWidget {
                 ),
               );
             }
-            if (cards.isEmpty) {
-              return const BearingsStatusView(
-                icon: LucideIcons.fileText,
-                title: 'No reports recorded',
-              );
-            }
-            return BearingsCardList(children: cards);
+            final result = cards.isEmpty
+                ? BearingsStatusView(
+                    icon: LucideIcons.fileText,
+                    title: _sourceFilter == null
+                        ? 'No reports recorded'
+                        : 'No notes for this source',
+                  )
+                : BearingsCardList(children: cards);
+            if (!widget.notesOnly) return result;
+
+            final availableSources = forms.values
+                .map((form) => form.kind)
+                .toSet();
+            return Column(
+              children: [
+                _noteControls(availableSources),
+                Expanded(child: result),
+              ],
+            );
           },
         );
+  }
+
+  /* Shows source choices and chronological sorting. */
+  Widget _noteControls(Set<GamePackFormKind> availableSources) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: Wrap(
+        spacing: 12,
+        runSpacing: 8,
+        children: [
+          SizedBox(
+            width: 220,
+            child: BearingsSelect<GamePackFormKind>(
+              value: _sourceFilter,
+              decoration: const InputDecoration(labelText: 'Source'),
+              items: [
+                const BearingsSelectItem<GamePackFormKind>(
+                  value: null,
+                  child: Text('All sources'),
+                ),
+                for (final source in availableSources)
+                  BearingsSelectItem<GamePackFormKind>(
+                    value: source,
+                    child: Text(source.label),
+                  ),
+              ],
+              onChanged: (value) => setState(() => _sourceFilter = value),
+            ),
+          ),
+          SizedBox(
+            width: 220,
+            child: BearingsSelect<_ReportSortOrder>(
+              value: _sortOrder,
+              decoration: const InputDecoration(labelText: 'Sort'),
+              items: const [
+                BearingsSelectItem<_ReportSortOrder>(
+                  value: _ReportSortOrder.oldestToNewest,
+                  child: Text('Oldest to newest'),
+                ),
+                BearingsSelectItem<_ReportSortOrder>(
+                  value: _ReportSortOrder.newestToOldest,
+                  child: Text('Newest to oldest'),
+                ),
+              ],
+              onChanged: (value) => setState(
+                () => _sortOrder = value ?? _ReportSortOrder.newestToOldest,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 
