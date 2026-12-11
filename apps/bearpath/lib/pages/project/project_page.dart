@@ -1228,7 +1228,7 @@ class _ProjectPageState extends State<ProjectPage> {
                       ),
                       items: [
                         PopupMenuItem(
-                          child: const Text('New PathPlanner Auto'),
+                          child: const Text('New Bearpath Auto'),
                           onTap: () => _createNewAuto(),
                         ),
                         PopupMenuItem(
@@ -1784,7 +1784,7 @@ class _ProjectPageState extends State<ProjectPage> {
                 ),
                 items: [
                   PopupMenuItem(
-                    child: const Text('New PathPlanner Auto'),
+                    child: const Text('New Bearpath Auto'),
                     onTap: () => _createNewAuto(),
                   ),
                   PopupMenuItem(

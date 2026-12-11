@@ -33,7 +33,6 @@ dependencies:
   file_selector: ^1.0.3
   undo: ^1.5.0
   visibility_detector: ^0.4.0+2
-  github: ^9.24.0
   version: ^3.0.2
   url_launcher: ^6.3.0
   macos_secure_bookmarks: ^0.2.1
@@ -55,12 +54,13 @@ dependencies:
   watcher: ^1.1.0
   matrices: ^1.2.7
   scidart: ^0.0.2-dev.12
-  dropdown_button2: ^2.3.9
   isolate_manager: ^6.3.2
   widgets_to_image: ^1.0.0
   image: ^4.3.0
 
   material_ui: any
+  ui:
+    path: ../../packages/ui
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -114,10 +114,9 @@ flutter:
   # see https://flutter.dev/custom-fonts/#from-packages
 
 msix_config:
-  display_name: FRC PathPlanner
-  publisher_display_name: Michael Jansen
-  identity_name: 39956MichaelJansen.FRCPathPlanner
-  publisher: CN=2DF9861F-6D68-40A5-BCD2-A0BC837334E3
+  display_name: Bearpath
+  publisher_display_name: Bear Metal
+  identity_name: org.tahomarobotics.bearpath
   logo_path: windows/icon.png
   languages: en-us
   icons_background_color: transparent

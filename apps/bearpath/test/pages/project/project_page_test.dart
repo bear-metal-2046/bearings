@@ -390,7 +390,7 @@ void main() {
     await widgetTester.tap(addButton);
     await widgetTester.pumpAndSettle();
 
-    expect(find.text('New PathPlanner Auto'), findsWidgets);
+    expect(find.text('New Bearpath Auto'), findsWidgets);
     expect(find.text('New Choreo Auto'), findsWidgets);
 
     await widgetTester.tap(find.text('New Choreo Auto'));

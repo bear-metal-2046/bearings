@@ -181,7 +181,7 @@ class _TrajectoryRenderDialogState extends State<TrajectoryRenderDialog> {
                           acceptedTypeGroups: [
                             const XTypeGroup(label: 'PNG', extensions: ['png']),
                           ],
-                          suggestedName: 'pathplanner.png',
+                          suggestedName: 'bearpath.png',
                         );
 
                         if (saveLocation != null) {
@@ -249,7 +249,7 @@ class _TrajectoryRenderDialogState extends State<TrajectoryRenderDialog> {
             acceptedTypeGroups: [
               const XTypeGroup(label: 'GIF', extensions: ['gif']),
             ],
-            suggestedName: 'pathplanner.gif',
+            suggestedName: 'bearpath.gif',
           );
 
           if (saveLocation != null) {

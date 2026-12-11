@@ -20,7 +20,6 @@ import 'package:bearpath/widgets/custom_appbar.dart';
 import 'package:bearpath/widgets/field_image.dart';
 import 'package:bearpath/widgets/dialogs/settings_dialog.dart';
 import 'package:bearpath/widgets/pplib_update_card.dart';
-import 'package:bearpath/widgets/update_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:undo/undo.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -234,7 +233,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
       key: _key,
       appBar: CustomAppBar(
         titleWidget: Text(
-          _projectDir == null ? 'PathPlanner' : basename(_projectDir!.path),
+          _projectDir == null ? 'Bearpath' : basename(_projectDir!.path),
           style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w500),
         ),
       ),
@@ -323,7 +322,9 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
         child: Row(
           children: [
             _buildButton(
-              onPressed: () => launchUrl(Uri.parse('https://pathplanner.dev')),
+              onPressed: () => launchUrl(
+                Uri.parse('https://github.com/bear-metal-2046/bearings#readme'),
+              ),
               icon: const Icon(Icons.description),
               label: 'Docs',
               backgroundColor: colorScheme.primaryContainer,
@@ -462,20 +463,10 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
             alignment: FractionalOffset.bottomCenter,
             child: Padding(
               padding: const EdgeInsets.all(8.0),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  UpdateCard(
-                    currentVersion: widget.appVersion,
-                    updateChecker: widget.updateChecker,
-                  ),
-                  PPLibUpdateCard(
-                    projectDir: _projectDir!,
-                    fs: widget.fs,
-                    updateChecker: widget.updateChecker,
-                  ),
-                ],
+              child: PPLibUpdateCard(
+                projectDir: _projectDir!,
+                fs: widget.fs,
+                updateChecker: widget.updateChecker,
               ),
             ),
           ),

@@ -8,7 +8,7 @@ class CustomAppBar extends AppBar {
   final Widget titleWidget;
 
   CustomAppBar({
-    this.titleWidget = const Text('PathPlanner'),
+    this.titleWidget = const Text('Bearpath'),
     super.key,
     super.leading,
     super.automaticallyImplyLeading,

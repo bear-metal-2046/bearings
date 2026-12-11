@@ -1,4 +1,3 @@
-import 'package:dropdown_button2/dropdown_button2.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:bearpath/commands/command.dart';
 import 'package:bearpath/commands/command_groups.dart';
@@ -16,6 +15,7 @@ import 'package:bearpath/widgets/editor/tree_widgets/item_count.dart';
 import 'package:bearpath/widgets/editor/tree_widgets/tree_card_node.dart';
 import 'package:bearpath/widgets/number_text_field.dart';
 import 'package:undo/undo.dart';
+import 'package:ui/widgets/bearings_select.dart';
 
 class EventMarkersTree extends StatefulWidget {
   final PathPlannerPath path;
@@ -40,9 +40,6 @@ class EventMarkersTree extends StatefulWidget {
 }
 
 class _EventMarkersTreeState extends State<EventMarkersTree> {
-  final TextEditingController _controller = TextEditingController();
-  final FocusNode _focusNode = FocusNode();
-
   List<EventMarker> get markers => widget.path.eventMarkers;
   List<Waypoint> get waypoints => widget.path.waypoints;
 
@@ -61,13 +58,6 @@ class _EventMarkersTreeState extends State<EventMarkersTree> {
       markers.length,
       (index) => ExpansibleController(),
     );
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    _focusNode.dispose();
-    super.dispose();
   }
 
   @override
@@ -123,6 +113,23 @@ class _EventMarkersTreeState extends State<EventMarkersTree> {
   Widget _buildMarkerCard(int markerIdx) {
     ColorScheme colorScheme = Theme.of(context).colorScheme;
 
+    void updateName(String? value) {
+      if (value == null) return;
+      widget.undoStack.add(
+        Change(
+          markers[markerIdx].name,
+          () {
+            markers[markerIdx].name = value;
+            widget.onPathChangedNoSim?.call();
+          },
+          (oldValue) {
+            markers[markerIdx].name = oldValue;
+            widget.onPathChangedNoSim?.call();
+          },
+        ),
+      );
+    }
+
     return TreeCardNode(
       leading: const Icon(Icons.pin_drop_rounded),
       controller: _controllers[markerIdx],
@@ -145,134 +152,24 @@ class _EventMarkersTreeState extends State<EventMarkersTree> {
       title: Row(
         children: [
           Expanded(
-            child: DropdownButtonHideUnderline(
-              child: DropdownButton2<String>(
-                hint: const Text('Event Name'),
-                value: markers[markerIdx].name.isEmpty
-                    ? null
-                    : markers[markerIdx].name,
-                items: ProjectPage.events.isEmpty
-                    ? [
-                        // Workaround to prevent menu from disabling itself with empty items list
-                        DropdownMenuItem(
-                          value: '',
-                          enabled: false,
-                          child: Text(
-                            '',
-                            style: TextStyle(
-                              fontWeight: FontWeight.normal,
-                              color: colorScheme.onSurface,
-                            ),
-                          ),
-                        ),
-                      ]
-                    : [
-                        for (String event in ProjectPage.events)
-                          if (event.isNotEmpty)
-                            DropdownMenuItem(
-                              value: event,
-                              child: Text(
-                                event,
-                                style: TextStyle(
-                                  fontWeight: FontWeight.normal,
-                                  color: colorScheme.onSurface,
-                                ),
-                              ),
-                            ),
-                      ],
-                buttonStyleData: ButtonStyleData(
-                  padding: const EdgeInsets.only(right: 12),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: colorScheme.onSurface),
-                  ),
-                  height: 42,
-                ),
-                dropdownStyleData: DropdownStyleData(
-                  maxHeight: 300,
-                  isOverButton: true,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                ),
-                menuItemStyleData: const MenuItemStyleData(),
-                dropdownSearchData: DropdownSearchData(
-                  searchController: _controller,
-                  searchInnerWidgetHeight: 42,
-                  searchInnerWidget: Container(
-                    height: 46,
-                    padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
-                    child: TextFormField(
-                      focusNode: _focusNode,
-                      autofocus: true,
-                      controller: _controller,
-                      decoration: InputDecoration(
-                        isDense: true,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 8,
-                        ),
-                        hintText: 'Search or add new...',
-                        hintStyle: const TextStyle(fontSize: 14),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                      ),
-                      onFieldSubmitted: (value) {
-                        Navigator.of(context).pop();
-
-                        if (value.isNotEmpty) {
-                          widget.undoStack.add(
-                            Change(
-                              markers[markerIdx].name,
-                              () {
-                                markers[markerIdx].name = value;
-                                ProjectPage.events.add(value);
-                                widget.onPathChangedNoSim?.call();
-                              },
-                              (oldValue) {
-                                markers[markerIdx].name = oldValue;
-                                widget.onPathChangedNoSim?.call();
-                              },
-                            ),
-                          );
-                        }
-                      },
-                    ),
-                  ),
-                  searchMatchFn: (item, searchValue) {
-                    return item.value.toString().toLowerCase().startsWith(
-                      searchValue.toLowerCase(),
-                    );
-                  },
-                ),
-                onMenuStateChange: (isOpen) {
-                  if (!isOpen) {
-                    _controller.clear();
-                  } else {
-                    // Request focus after a delay to wait for the menu to open
-                    Future.delayed(const Duration(milliseconds: 50))
-                        .then((_) => _focusNode.requestFocus());
-                  }
-                },
-                onChanged: (value) {
-                  if (value != null && value.isNotEmpty) {
-                    widget.undoStack.add(
-                      Change(
-                        markers[markerIdx].name,
-                        () {
-                          markers[markerIdx].name = value;
-                          widget.onPathChangedNoSim?.call();
-                        },
-                        (oldValue) {
-                          markers[markerIdx].name = oldValue;
-                          widget.onPathChangedNoSim?.call();
-                        },
-                      ),
-                    );
-                  }
-                },
+            child: BearingsSelect<String>(
+              hint: const Text('Event Name'),
+              value: markers[markerIdx].name,
+              decoration: const InputDecoration(
+                isDense: true,
+                border: OutlineInputBorder(),
               ),
+              searchHint: 'Search or add new...',
+              items: [
+                for (final name in ProjectPage.events)
+                  if (name.isNotEmpty)
+                    BearingsSelectItem(value: name, child: Text(name)),
+              ],
+              onChanged: updateName,
+              onCreate: (name) {
+                ProjectPage.events.add(name);
+                updateName(name);
+              },
             ),
           ),
           const SizedBox(width: 12),

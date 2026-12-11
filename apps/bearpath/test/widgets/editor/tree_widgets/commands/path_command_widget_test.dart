@@ -1,4 +1,4 @@
-import 'package:dropdown_button2/dropdown_button2.dart';
+import 'package:ui/widgets/bearings_select.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:bearpath/commands/path_command.dart';
@@ -33,7 +33,7 @@ void main() {
       ),
     );
 
-    final dropdown = find.byType(DropdownButton2<String>);
+    final dropdown = find.byType(BearingsSelect<String>);
 
     expect(dropdown, findsOneWidget);
 

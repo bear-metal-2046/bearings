@@ -1,8 +1,8 @@
 cmake_minimum_required(VERSION 3.10)
 project(runner LANGUAGES CXX)
 
-set(BINARY_NAME "pathplanner")
-set(APPLICATION_ID "com.mjansen4857.pathplanner")
+set(BINARY_NAME "bearpath")
+set(APPLICATION_ID "org.tahomarobotics.bearpath")
 
 cmake_policy(SET CMP0063 NEW)
 

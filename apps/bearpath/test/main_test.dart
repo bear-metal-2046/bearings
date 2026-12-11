@@ -25,8 +25,6 @@ void main() {
     when(telemetry.connectionStatusStream())
         .thenAnswer((_) => Stream.value(true));
 
-    when(updateChecker.isGuiUpdateAvailable(any))
-        .thenAnswer((_) => Future.value(false));
     when(
       updateChecker.isPPLibUpdateAvailable(
         projectDir: anyNamed('projectDir'),

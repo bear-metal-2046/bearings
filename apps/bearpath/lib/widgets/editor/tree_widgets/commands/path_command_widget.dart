@@ -1,11 +1,11 @@
-import 'package:dropdown_button2/dropdown_button2.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:bearpath/commands/path_command.dart';
 import 'package:bearpath/widgets/conditional_widget.dart';
 import 'package:bearpath/widgets/editor/tree_widgets/commands/duplicate_command_button.dart';
 import 'package:undo/undo.dart';
+import 'package:ui/widgets/bearings_select.dart';
 
-class PathCommandWidget extends StatefulWidget {
+class PathCommandWidget extends StatelessWidget {
   final PathCommand command;
   final List<String> allPathNames;
   final VoidCallback? onUpdated;
@@ -28,134 +28,51 @@ class PathCommandWidget extends StatefulWidget {
   });
 
   @override
-  State<PathCommandWidget> createState() => _PathCommandWidgetState();
-}
-
-class _PathCommandWidgetState extends State<PathCommandWidget> {
-  final TextEditingController _controller = TextEditingController();
-  final FocusNode _focusNode = FocusNode();
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    _focusNode.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     ColorScheme colorScheme = Theme.of(context).colorScheme;
 
     return Row(
       children: [
         Expanded(
-          child: DropdownButtonHideUnderline(
-            child: DropdownButton2<String>(
-              isExpanded: true,
-              hint: const Text('Path Name'),
-              value: widget.command.pathName,
-              items: List.generate(
-                widget.allPathNames.length,
-                (index) => DropdownMenuItem(
-                  value: widget.allPathNames[index],
-                  child: Tooltip(
-                    message: widget.allPathNames[index],
-                    child: Text(
-                      widget.allPathNames[index],
-                      style: TextStyle(
-                        fontWeight: FontWeight.normal,
-                        color: colorScheme.onPrimaryContainer,
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ),
-              ),
-              buttonStyleData: ButtonStyleData(
-                padding: const EdgeInsets.only(right: 12),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: colorScheme.onPrimaryContainer),
-                ),
-                height: 42,
-              ),
-              dropdownStyleData: DropdownStyleData(
-                maxHeight: 300,
-                isOverButton: true,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-              ),
-              menuItemStyleData: const MenuItemStyleData(),
-              dropdownSearchData: DropdownSearchData(
-                searchController: _controller,
-                searchInnerWidgetHeight: 42,
-                searchInnerWidget: Container(
-                  height: 46,
-                  padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
-                  child: TextFormField(
-                    focusNode: _focusNode,
-                    autofocus: true,
-                    controller: _controller,
-                    decoration: InputDecoration(
-                      isDense: true,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 8,
-                      ),
-                      hintText: 'Search...',
-                      hintStyle: const TextStyle(fontSize: 14),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                    ),
-                  ),
-                ),
-                searchMatchFn: (item, searchValue) {
-                  return item.value.toString().toLowerCase().startsWith(
-                    searchValue.toLowerCase(),
-                  );
-                },
-              ),
-              onMenuStateChange: (isOpen) {
-                if (!isOpen) {
-                  _controller.clear();
-                } else {
-                  // Request focus after a delay to wait for the menu to open
-                  Future.delayed(const Duration(milliseconds: 50))
-                      .then((_) => _focusNode.requestFocus());
-                }
-              },
-              onChanged: (value) {
-                FocusScopeNode currentScope = FocusScope.of(context);
-                if (!currentScope.hasPrimaryFocus && currentScope.hasFocus) {
-                  FocusManager.instance.primaryFocus!.unfocus();
-                }
-
-                if (value != null) {
-                  widget.undoStack.add(
-                    Change(
-                      widget.command.pathName,
-                      () {
-                        widget.command.pathName = value;
-                        widget.onUpdated?.call();
-                      },
-                      (oldValue) {
-                        widget.command.pathName = oldValue;
-                        widget.onUpdated?.call();
-                      },
-                    ),
-                  );
-                } else if (widget.command.pathName != null) {
-                  _controller.text = widget.command.pathName!;
-                }
-              },
+          child: BearingsSelect<String>(
+            hint: const Text('Path Name'),
+            value: command.pathName,
+            decoration: const InputDecoration(
+              isDense: true,
+              border: OutlineInputBorder(),
             ),
+            searchHint: 'Search...',
+            items: [
+              for (final name in allPathNames)
+                BearingsSelectItem(
+                  value: name,
+                  child: Tooltip(
+                    message: name,
+                    child: Text(name, overflow: TextOverflow.ellipsis),
+                  ),
+                ),
+            ],
+            onChanged: (value) {
+              if (value == null) return;
+              undoStack.add(
+                Change(
+                  command.pathName,
+                  () {
+                    command.pathName = value;
+                    onUpdated?.call();
+                  },
+                  (oldValue) {
+                    command.pathName = oldValue;
+                    onUpdated?.call();
+                  },
+                ),
+              );
+            },
           ),
         ),
         const SizedBox(width: 8),
         ConditionalWidget(
-          condition: widget.command.pathName == null,
+          condition: command.pathName == null,
           trueChild: Tooltip(
             message: 'Missing path name',
             child: Padding(
@@ -168,23 +85,22 @@ class _PathCommandWidgetState extends State<PathCommandWidget> {
             ),
           ),
           falseChild: Visibility(
-            visible: widget.showEditButton,
+            visible: showEditButton,
             child: Tooltip(
               message: 'Edit Path',
               child: IconButton(
-                onPressed: () =>
-                    widget.onEditPathPressed?.call(widget.command.pathName),
+                onPressed: () => onEditPathPressed?.call(command.pathName),
                 icon: const Icon(Icons.edit),
               ),
             ),
           ),
         ),
-        DuplicateCommandButton(onPressed: widget.onDuplicateCommand),
+        DuplicateCommandButton(onPressed: onDuplicateCommand),
         Tooltip(
           message: 'Remove Command',
           waitDuration: const Duration(milliseconds: 500),
           child: IconButton(
-            onPressed: widget.onRemoved,
+            onPressed: onRemoved,
             visualDensity: const VisualDensity(
               horizontal: VisualDensity.minimumDensity,
               vertical: VisualDensity.minimumDensity,

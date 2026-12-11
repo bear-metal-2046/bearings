@@ -1,4 +1,4 @@
-import 'package:dropdown_button2/dropdown_button2.dart';
+import 'package:ui/widgets/bearings_select.dart';
 import 'package:file/memory.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
@@ -62,7 +62,7 @@ void main() {
       ),
     );
 
-    final dropdown = find.widgetWithText(DropdownButton2<String>, '0');
+    final dropdown = find.widgetWithText(BearingsSelect<String>, '0');
 
     expect(dropdown, findsOneWidget);
 
