@@ -127,6 +127,12 @@ class PitsScoutingHomePageState extends ConsumerState<PitsScoutingHomePage> {
     }
 
     final pitLayout = ref.watch(pitsMapProvider);
+    final pitLayoutAsync = pitLayout.whenData(
+      (snapshot) => snapshot?.requireAvailable().items.singleOrNull,
+    );
+    final showMapTab =
+        pitLayoutAsync.isLoading ||
+        (pitLayoutAsync.hasValue && pitLayoutAsync.value?.map != null);
     final teamNameMap = {
       for (final team in teamsAsync.value ?? const <Team>[])
         team.number: team.name,
@@ -184,20 +190,21 @@ class PitsScoutingHomePageState extends ConsumerState<PitsScoutingHomePage> {
       ],
       content: BearingsTabs(
         tabs: [
-          BearingsTab(
-            id: 'map',
-            label: const Text('Map'),
-            swipeEnabled: false,
-            page: BearingsPage(
-              bodyBuilder: (context, layout) => _buildMapView(
-                context,
-                result: pitLayout,
-                scoutedNums: scoutedNums,
-                teamNameMap: teamNameMap,
-                openTeam: canOpen ? openTeam : null,
+          if (showMapTab)
+            BearingsTab(
+              id: 'map',
+              label: const Text('Map'),
+              swipeEnabled: false,
+              page: BearingsPage(
+                bodyBuilder: (context, layout) => _buildMapView(
+                  context,
+                  result: pitLayout,
+                  scoutedNums: scoutedNums,
+                  teamNameMap: teamNameMap,
+                  openTeam: canOpen ? openTeam : null,
+                ),
               ),
             ),
-          ),
           BearingsTab(
             id: 'list',
             label: const Text('List'),
