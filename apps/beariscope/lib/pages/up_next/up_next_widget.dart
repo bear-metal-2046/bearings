@@ -24,7 +24,7 @@ class UpNextScheduleCard extends StatelessWidget {
     final time = match.displayTime;
     return BearingsCard(
       title: match.displayName,
-      subtitle: time == null ? 'Time TBD' : _timeFormat.format(time),
+      subtitle: time == null ? null : _timeFormat.format(time),
       onTap: () => context.push('/up_next/${match.key}'),
     );
   }
@@ -183,10 +183,10 @@ class _Summary extends StatelessWidget {
         : switch (match.displayTime) {
             final time? when time.isAfter(now) => _fromNow(time, now),
             final time? => _clock(time),
-            null => 'Time TBD',
+            null => null,
           };
     return Text(
-      text,
+      text!,
       style: Theme.of(context).textTheme.bodyMedium,
       textAlign: TextAlign.end,
       maxLines: 2,
