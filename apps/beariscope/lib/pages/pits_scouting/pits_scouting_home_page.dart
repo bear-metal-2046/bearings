@@ -236,6 +236,35 @@ class PitsScoutingHomePageState extends ConsumerState<PitsScoutingHomePage> {
             ),
           ),
         ],
+        belowTabs:
+            // Loads all the team data outside of _buildListTab()
+            teamsAsync.when(
+              // Padding prevents "Failed to update ui" error
+              loading: () => const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
+                child: Center(child: LinearProgressIndicator()),
+              ),
+              error: (err, stack) => BearingsStatusView(
+                icon: LucideIcons.circleAlert,
+                iconColor: Theme.of(context).colorScheme.error,
+                title: 'Teams unavailable',
+                subtitle: 'Error loading teams: $err',
+                action: FilledButton.icon(
+                  onPressed: () => ref.invalidate(pitsTeamsProvider),
+                  icon: const Icon(LucideIcons.rotateCw),
+                  label: const Text('Retry'),
+                ),
+              ),
+              data: (teams) {
+                // Progress bar at the top of the Pits Scouting Page
+                return PitsProgressBar(
+                  numberOfTeams: teams.length,
+                  currentScoutedTeams: teams
+                      .where((t) => scoutedNums?.contains(t.number) ?? false)
+                      .length,
+                );
+              },
+            ),
       ),
     );
   }

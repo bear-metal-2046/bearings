@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:ui/widgets/bearings_card.dart';
+import 'package:linear_progress_bar/linear_progress_bar.dart';
 
 class PitsScoutingTeamCard extends StatelessWidget {
   final String teamName;
@@ -50,6 +51,42 @@ class PitsScoutingTeamCard extends StatelessWidget {
         ],
       ),
       onTap: onTap,
+    );
+  }
+}
+
+// Progress bar that appears at the top of the Pits Scouting page
+class PitsProgressBar extends StatefulWidget {
+  final int _numberOfTeams;
+  final int _currentScoutedTeams;
+
+  const PitsProgressBar({
+    super.key,
+    required this._numberOfTeams,
+    required this._currentScoutedTeams,
+  });
+
+  @override
+  State<PitsProgressBar> createState() => PitsProgressBarState();
+}
+
+class PitsProgressBarState extends State<PitsProgressBar> {
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsetsGeometry.all(4),
+      child: TitledProgressBar(
+        progressColor: Theme.of(context).colorScheme.primary,
+        backgroundColor: Theme.of(context).colorScheme.primaryContainer,
+        maxSteps: widget._numberOfTeams <= 0 ? 1 : widget._numberOfTeams,
+        currentStep: widget._currentScoutedTeams,
+        labelType: LabelType.percentage,
+        labelColor: Theme.of(context).colorScheme.onPrimary,
+        labelFontWeight: FontWeight.bold,
+        borderRadius: BorderRadiusGeometry.all(Radius.circular(14)),
+        minHeight: 24,
+        percentageDecimals: 2,
+      ),
     );
   }
 }

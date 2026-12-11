@@ -56,6 +56,7 @@ dependencies:
   flex_seed_scheme: ^5.0.1
   material_ui: ^1.11.0
   cupertino_ui: ^1.1.6
+  linear_progress_bar: ^3.0.0
   dynamic_color: ^2.1.0
   screen_protector: ^1.5.3
 
