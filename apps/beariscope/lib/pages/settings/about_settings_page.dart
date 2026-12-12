@@ -1,4 +1,5 @@
 import 'package:beariscope/providers/tba_preferences_provider.dart';
+import 'package:ui/bearings_icons.dart';
 import 'package:ui/widgets/bearings_setting_group.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -103,7 +104,7 @@ class AboutSettingsPage extends ConsumerWidget {
               ListTile(
                 title: const Text('The Blue Alliance'),
                 subtitle: const Text('Match schedule & team data'),
-                trailing: const Icon(LucideIcons.externalLink),
+                trailing: const Icon(BearingsIcons.tbaArrowUpRight),
                 onTap: () {
                   _launchUrl(
                     context,
@@ -115,7 +116,7 @@ class AboutSettingsPage extends ConsumerWidget {
               ListTile(
                 title: const Text('FRC Nexus'),
                 subtitle: const Text('Event pit & queue information'),
-                trailing: const Icon(LucideIcons.externalLink),
+                trailing: const Icon(BearingsIcons.nexusArrowUpRight),
                 onTap: () => _launchUrl(
                   context,
                   Uri.parse('https://frc.nexus'),

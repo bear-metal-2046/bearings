@@ -25,6 +25,7 @@ enum _TeamAction {
   copyStrategyMessage,
   openTba,
   openStatbotics,
+  openMatch13,
   openYouTube,
 }
 
@@ -184,6 +185,11 @@ class _MatchPreviewPageState extends ConsumerState<MatchPreviewPage> {
                 Uri.parse('https://www.statbotics.io/match/${widget.matchKey}'),
                 mode: LaunchMode.externalApplication,
               );
+            case _TeamAction.openMatch13:
+              launchUrl(
+                Uri.parse('https://www.match13.com/match/${widget.matchKey}'),
+                mode: LaunchMode.externalApplication,
+              );
             case _TeamAction.openYouTube:
               openMatchVideo(context, match: match, matchTitle: matchTitle);
           }
@@ -200,7 +206,7 @@ class _MatchPreviewPageState extends ConsumerState<MatchPreviewPage> {
                   onPressed: addNotes,
                 ),
               BearingsPopupMenu.overflow(
-                tooltip: 'More options',
+                tooltip: 'Match actions',
                 menuChildren: [
                   if (!wideLayout) ...[
                     BearingsMenuItem(
@@ -234,14 +240,20 @@ class _MatchPreviewPageState extends ConsumerState<MatchPreviewPage> {
                   const Divider(height: 16),
                   BearingsMenuItem(
                     onPressed: () => handleAction(context, _TeamAction.openTba),
-                    leadingIcon: const Icon(LucideIcons.externalLink),
+                    leadingIcon: const Icon(BearingsIcons.tbaArrowUpRight),
                     child: const Text('Open in TBA'),
                   ),
                   BearingsMenuItem(
                     onPressed: () =>
                         handleAction(context, _TeamAction.openStatbotics),
-                    leadingIcon: const Icon(LucideIcons.externalLink),
+                    leadingIcon: const Icon(BearingsIcons.statboticsArrowUpRight),
                     child: const Text('Open in Statbotics'),
+                  ),
+                  BearingsMenuItem(
+                    onPressed: () =>
+                        handleAction(context, _TeamAction.openMatch13),
+                    leadingIcon: const Icon(BearingsIcons.match13ArrowUpRight),
+                    child: const Text('Open in match13'),
                   ),
                 ],
               ),

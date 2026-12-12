@@ -5,6 +5,7 @@ import 'package:beariscope/pages/up_next/up_next_widget.dart';
 import 'package:beariscope/providers/current_event_provider.dart';
 import 'package:beariscope/providers/nexus_event_key_provider.dart';
 import 'package:beariscope/providers/tba_preferences_provider.dart';
+import 'package:ui/bearings_icons.dart';
 import 'package:ui/widgets/bearings_card.dart';
 import 'package:ui/widgets/bearings_popup_menu.dart';
 import 'package:ui/widgets/bearings_status_view.dart';
@@ -23,7 +24,7 @@ enum _MatchFilter { all, bearMetal }
 Object _rootError(Object error) =>
     error is ProviderException ? _rootError(error.exception) : error;
 
-enum _EventAction { openTba, openStatbotics, openNexus, openFrcEvents }
+enum _EventAction { openTba, openStatbotics, openMatch13, openNexus, openFrcEvents }
 
 class UpNextPage extends ConsumerStatefulWidget {
   const UpNextPage({super.key});
@@ -86,37 +87,46 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
             ],
           ),
           BearingsPopupMenu.overflow(
-            tooltip: 'More options',
+            tooltip: 'Event links',
             menuChildren: [
               BearingsMenuItem(
-                leadingIcon: const Icon(LucideIcons.externalLink),
+                leadingIcon: const Icon(BearingsIcons.tbaArrowUpRight),
                 onPressed: () =>
                     _handleAction(_EventAction.openTba, currentEventKey, ref),
-                child: const Text('View Event in TBA'),
+                child: const Text('Open in TBA'),
               ),
               BearingsMenuItem(
-                leadingIcon: const Icon(LucideIcons.externalLink),
-                onPressed: () => _handleAction(
-                  _EventAction.openStatbotics,
-                  currentEventKey,
-                  ref,
-                ),
-                child: const Text('View Event in Statbotics'),
-              ),
-              BearingsMenuItem(
-                leadingIcon: const Icon(LucideIcons.externalLink),
+                leadingIcon: const Icon(BearingsIcons.firstArrowUpRight),
                 onPressed: () => _handleAction(
                   _EventAction.openFrcEvents,
                   currentEventKey,
                   ref,
                 ),
-                child: const Text('View Event in FIRST Events'),
+                child: const Text('Open in FIRST Events'),
               ),
               BearingsMenuItem(
-                leadingIcon: const Icon(LucideIcons.externalLink),
+                leadingIcon: const Icon(BearingsIcons.statboticsArrowUpRight),
+                onPressed: () => _handleAction(
+                  _EventAction.openStatbotics,
+                  currentEventKey,
+                  ref,
+                ),
+                child: const Text('Open in Statbotics'),
+              ),
+              BearingsMenuItem(
+                leadingIcon: const Icon(BearingsIcons.match13ArrowUpRight),
+                onPressed: () => _handleAction(
+                  _EventAction.openMatch13,
+                  currentEventKey,
+                  ref,
+                ),
+                child: const Text('Open in match13'),
+              ),
+              BearingsMenuItem(
+                leadingIcon: const Icon(BearingsIcons.nexusArrowUpRight),
                 onPressed: () =>
                     _handleAction(_EventAction.openNexus, currentEventKey, ref),
-                child: const Text('Open Schedule in Nexus'),
+                child: const Text('Open schedule in Nexus'),
               ),
             ],
           ),
@@ -171,6 +181,11 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
       case _EventAction.openStatbotics:
         launchUrl(
           Uri.parse('https://www.statbotics.io/event/$eventKey'),
+          mode: LaunchMode.externalApplication,
+        );
+      case _EventAction.openMatch13:
+        launchUrl(
+          Uri.parse('https://www.match13.com/event/$eventKey'),
           mode: LaunchMode.externalApplication,
         );
       case _EventAction.openNexus:
@@ -337,7 +352,7 @@ class _SourceLine extends StatelessWidget {
         spacing: 6,
         children: [
           Icon(
-            isNexus ? LucideIcons.radio : LucideIcons.calendar,
+            isNexus ? BearingsIcons.nexus : LucideIcons.calendar,
             size: 14,
             color: colorScheme.onSurfaceVariant,
           ),

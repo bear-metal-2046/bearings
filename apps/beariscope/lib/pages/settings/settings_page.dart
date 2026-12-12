@@ -1,6 +1,7 @@
 import 'package:core/core.dart'
     show gamePackReadPermission, gamePackManagePermission;
 
+import 'package:ui/bearings_icons.dart';
 import 'package:ui/widgets/bearings_setting_group.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -105,7 +106,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               children: [
                 if (canManagePractice)
                   ListTile(
-                    leading: const Icon(LucideIcons.flaskConical),
+                    leading: const Icon(BearingsIcons.bearimetric),
                     title: const Text('Bearimetric Practice'),
                     subtitle: const Text('Practice event and GamePack'),
                     onTap: () => context.push('/settings/practice'),

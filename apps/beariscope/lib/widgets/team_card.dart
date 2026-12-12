@@ -1,5 +1,6 @@
 import 'package:beariscope/providers/current_event_provider.dart';
 import 'package:services/providers/competition_provider.dart';
+import 'package:ui/bearings_icons.dart';
 import 'package:ui/widgets/bearings_popup_menu.dart';
 import 'package:beariscope/pages/gamepacks/team_card_content.dart';
 import 'package:beariscope/pages/gamepacks/report_list.dart';
@@ -332,22 +333,13 @@ class TeamDetailsPage extends ConsumerWidget {
                   title: Text('$teamName — $teamNumber'),
                   actions: [
                     BearingsPopupMenu.overflow(
-                      tooltip: 'More options',
+                      tooltip: 'Team actions',
                       menuChildren: [
                         BearingsMenuItem(
                           onPressed: () =>
                               _handleAction(context, _TeamAction.openTba, ref),
-                          leadingIcon: const Icon(LucideIcons.externalLink),
+                          leadingIcon: const Icon(BearingsIcons.tbaArrowUpRight),
                           child: const Text('Open in TBA'),
-                        ),
-                        BearingsMenuItem(
-                          onPressed: () => _handleAction(
-                            context,
-                            _TeamAction.openStatbotics,
-                            ref,
-                          ),
-                          leadingIcon: const Icon(LucideIcons.externalLink),
-                          child: const Text('Open in Statbotics'),
                         ),
                         BearingsMenuItem(
                           onPressed: () => _handleAction(
@@ -355,8 +347,28 @@ class TeamDetailsPage extends ConsumerWidget {
                             _TeamAction.openFrcEvents,
                             ref,
                           ),
-                          leadingIcon: const Icon(LucideIcons.externalLink),
-                          child: const Text('Open in FRC Events'),
+                          leadingIcon: const Icon(BearingsIcons.firstArrowUpRight),
+                          child: const Text('Open in FIRST Events'),
+                        ),
+                        BearingsMenuItem(
+                          onPressed: () => _handleAction(
+                            context,
+                            _TeamAction.openStatbotics,
+                            ref,
+                          ),
+                          leadingIcon: const Icon(BearingsIcons.statboticsArrowUpRight),
+                          child: const Text('Open in Statbotics'),
+                        ),
+                        BearingsMenuItem(
+                          onPressed: () => _handleAction(
+                            context,
+                            _TeamAction.openMatch13,
+                            ref,
+                          ),
+                          leadingIcon: const Icon(
+                            BearingsIcons.match13ArrowUpRight,
+                          ),
+                          child: const Text('Open in match13'),
                         ),
                         const Divider(height: 16),
                         BearingsMenuItem(
@@ -451,6 +463,11 @@ class TeamDetailsPage extends ConsumerWidget {
           Uri.parse('https://frc-events.firstinspires.org/team/$teamNumber'),
           mode: LaunchMode.externalApplication,
         );
+      case _TeamAction.openMatch13:
+        launchUrl(
+          Uri.parse('https://www.match13.com/team/$teamNumber'),
+          mode: LaunchMode.externalApplication,
+        );
       case _TeamAction.copyNumber:
         Clipboard.setData(ClipboardData(text: teamNumber.toString()));
         ScaffoldMessenger.of(context).showSnackBar(
@@ -463,4 +480,10 @@ class TeamDetailsPage extends ConsumerWidget {
   }
 }
 
-enum _TeamAction { openTba, openStatbotics, openFrcEvents, copyNumber }
+enum _TeamAction {
+  openTba,
+  openStatbotics,
+  openFrcEvents,
+  openMatch13,
+  copyNumber,
+}

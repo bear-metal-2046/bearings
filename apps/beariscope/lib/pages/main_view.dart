@@ -1,3 +1,5 @@
+import 'package:ui/bearings_app_colors.dart';
+import 'package:ui/bearings_icons.dart';
 import 'package:ui/widgets/bearings_alert_dialog.dart';
 import 'package:core/core.dart'
     show
@@ -12,7 +14,6 @@ import 'package:beariscope/widgets/server_connection_button.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_svg/svg.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:motor/motor.dart';
@@ -319,24 +320,24 @@ class _MainViewState extends ConsumerState<MainView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 4, 12, 0),
+              Container(
+                height: AppBarTheme.of(context).toolbarHeight ?? kToolbarHeight,
+                padding: const EdgeInsets.only(left: 20, right: 12),
                 child: Row(
                   children: [
-                    SvgPicture.asset(
-                      'assets/beariscope_head.svg',
-                      width: 24,
-                      colorFilter: ColorFilter.mode(
-                        colorScheme.primary,
-                        BlendMode.srcATop,
-                      ),
+                    const Icon(
+                      BearingsIcons.beariscope,
+                      size: 18,
+                      color: BearingsAppColors.beariscope,
                     ),
-
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
                         'Beariscope',
-                        style: Theme.of(context).textTheme.titleLarge,
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
                     ),
                     const ServerConnectionButton(),
@@ -345,7 +346,7 @@ class _MainViewState extends ConsumerState<MainView> {
               ),
               Expanded(
                 child: ListView(
-                  padding: const EdgeInsets.fromLTRB(14, 6, 14, 16),
+                  padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
                   children: [
                     _buildNavDestinations(
                       visibleNavItems,
@@ -402,7 +403,7 @@ class _MainViewState extends ConsumerState<MainView> {
           SizedBox(
             height: headingHeight,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: Text(currentGroup, style: labelStyle),
@@ -429,7 +430,7 @@ class _MainViewState extends ConsumerState<MainView> {
                 customBorder: shape,
                 onTap: () => _onDestinationSelected(index, isDesktop, items),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
                   child: Row(
                     spacing: 12,
                     children: [
@@ -477,7 +478,7 @@ class _MainViewState extends ConsumerState<MainView> {
     }
 
     return Padding(
-      padding: const EdgeInsets.all(5),
+      padding: const EdgeInsets.only(top: 3, bottom: 5),
       child: Stack(
         children: [
           if (selectedIndex >= 0)

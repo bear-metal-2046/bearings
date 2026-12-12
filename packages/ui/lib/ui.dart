@@ -1,5 +1,7 @@
 library;
 
+export 'bearings_app_colors.dart' show BearingsAppColors;
+export 'bearings_icons.dart' show BearingsIcons;
 export 'widgets/bearings_alert_dialog.dart'
     show BearingsAlertAction, BearingsAlertActionRole, BearingsAlertDialog;
 export 'widgets/bearings_capsule_bar.dart'
