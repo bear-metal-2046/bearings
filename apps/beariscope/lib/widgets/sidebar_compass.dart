@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' show DisplayFeatureType;
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/gestures.dart' show DragStartBehavior;
@@ -9,6 +10,7 @@ import 'package:sensors_plus/sensors_plus.dart';
 import 'package:ui/bearings_app_colors.dart';
 import 'package:ui/bearings_icons.dart';
 
+const _gravityScale = 350.0;
 const _launch = .3;
 const _recall = _launch + 10;
 const _land = _recall + .85;
@@ -46,7 +48,7 @@ class _SidebarCompassState extends State<SidebarCompass>
   double _elapsed = 0;
   Offset? _grab;
   Offset _menu = Offset.zero;
-  Rect _bounds = Rect.zero;
+  _DisplayBounds? _bounds;
 
   bool get _flying => _taps.length == 7;
 
@@ -65,7 +67,9 @@ class _SidebarCompassState extends State<SidebarCompass>
             // The accelerometer includes gravity. A quick flick also gives the
             // compass inertia in the opposite direction to the phone's motion.
             final force = Offset(-event.x, event.y);
-            _flight?.gravity = force.distance < .35 ? Offset.zero : force * 175;
+            _flight?.gravity = force.distance < .35
+                ? Offset.zero
+                : force * _gravityScale;
           },
           onError: (Object error) {
             _flight?.gravity = _Flight.fallback;
@@ -112,11 +116,13 @@ class _SidebarCompassState extends State<SidebarCompass>
       _stopMotion();
       _grab = null;
     }
+    final bounds = _bounds;
+    if (bounds == null) return;
     final open = _buttonKey.currentContext != null;
     final landed = flight.landed;
     final impact = flight.advance(
       _elapsed,
-      _bounds,
+      bounds,
       open ? _home : _menu,
       _grab != null,
     );
@@ -230,12 +236,20 @@ class _SidebarCompassState extends State<SidebarCompass>
       padding.left + (bar.leadingWidth ?? kToolbarHeight) / 2,
       padding.top + (bar.toolbarHeight ?? kToolbarHeight) / 2,
     );
-    _bounds = Rect.fromLTRB(
-      padding.left,
-      padding.top,
-      size.width - padding.right,
-      size.height - padding.bottom,
-    ).deflate(23);
+    final screen = Offset.zero & size;
+    final safe = padding
+        .deflateRect(screen)
+        .intersect(
+          MediaQuery.systemGestureInsetsOf(context).deflateRect(screen),
+        )
+        .intersect(MediaQuery.viewInsetsOf(context).deflateRect(screen));
+    if (safe.isEmpty) {
+      _bounds = null;
+      return const SizedBox.shrink();
+    }
+    final bounds = _DisplayBounds(context, screen, safe);
+    _bounds = bounds;
+    final grabSize = math.min(128.0, safe.shortestSide);
     return AnimatedBuilder(
       animation: _spin,
       child: _logo,
@@ -272,7 +286,19 @@ class _SidebarCompassState extends State<SidebarCompass>
             ),
             if (loose)
               Positioned.fromRect(
-                rect: Rect.fromCenter(center: center, width: 128, height: 128),
+                // Slide the grab area inward at walls so it stays usable.
+                rect: Rect.fromLTWH(
+                  (center.dx - grabSize / 2).clamp(
+                    safe.left,
+                    safe.right - grabSize,
+                  ),
+                  (center.dy - grabSize / 2).clamp(
+                    safe.top,
+                    safe.bottom - grabSize,
+                  ),
+                  grabSize,
+                  grabSize,
+                ),
                 child: GestureDetector(
                   behavior: HitTestBehavior.translucent,
                   dragStartBehavior: DragStartBehavior.down,
@@ -282,7 +308,9 @@ class _SidebarCompassState extends State<SidebarCompass>
                   },
                   onPanUpdate: (details) {
                     if (_grab != null) {
-                      flight.move(details.globalPosition - _grab!, _bounds);
+                      flight.position = bounds.constrain(
+                        details.globalPosition - _grab!,
+                      );
                     }
                   },
                   onPanEnd: (details) {
@@ -299,10 +327,100 @@ class _SidebarCompassState extends State<SidebarCompass>
   }
 }
 
+class _DisplayBounds {
+  _DisplayBounds(BuildContext context, Rect screen, Rect safe) {
+    final insets = MediaQuery.viewInsetsOf(context);
+    final padding = MediaQuery.paddingOf(context);
+    var corners = MediaQuery.displayCornerRadiiOf(context);
+    final cutouts = [
+      for (final feature in MediaQuery.displayFeaturesOf(context))
+        if (feature.type == DisplayFeatureType.cutout &&
+            !feature.bounds.isEmpty)
+          feature.bounds,
+    ];
+
+    // Flutter doesn't report iPhone hardware geometry. In portrait the top
+    // inset approximates the corner radius and the clearance below the camera.
+    if (!kIsWeb &&
+        defaultTargetPlatform == TargetPlatform.iOS &&
+        screen.width < 600 &&
+        screen.height > screen.width &&
+        padding.top >= 40) {
+      corners ??= BorderRadius.circular(padding.top);
+      if (cutouts.isEmpty) {
+        final island = padding.top >= 54;
+        final width = math.min(screen.width * .6, island ? 128.0 : 200.0);
+        cutouts.add(
+          Rect.fromLTWH((screen.width - width) / 2, 0, width, padding.top - 8),
+        );
+      }
+    }
+
+    final physical = corners != null || cutouts.isNotEmpty;
+    final area = physical ? insets.deflateRect(screen) : safe;
+    final radius = math.min(physical ? 24.0 : 30.0, area.shortestSide / 2);
+    edges = area.deflate(radius);
+    obstacles = [for (final cutout in cutouts) cutout.inflate(radius)];
+    final shape = (corners ?? BorderRadius.zero)
+        .toRRect(screen)
+        .scaleRadii()
+        .deflate(radius);
+    arcs = [
+      (shape.outerRect.topLeft, shape.tlRadiusX, const Offset(1, 1)),
+      (shape.outerRect.topRight, shape.trRadiusX, const Offset(-1, 1)),
+      (shape.outerRect.bottomLeft, shape.blRadiusX, const Offset(1, -1)),
+      (shape.outerRect.bottomRight, shape.brRadiusX, const Offset(-1, -1)),
+    ]..removeWhere((arc) => arc.$2 <= 0);
+  }
+
+  late final Rect edges;
+  late final List<Rect> obstacles;
+  late final List<(Offset, double, Offset)> arcs;
+
+  Offset constrain(Offset point, {Offset? target}) {
+    final limits = target == null
+        ? edges
+        : edges.expandToInclude(target & Size.zero);
+    var p = Offset(
+      point.dx.clamp(limits.left, limits.right),
+      point.dy.clamp(limits.top, limits.bottom),
+    );
+    // Project onto the nearest exposed face, skipping sides hidden offscreen.
+    for (final block in obstacles) {
+      if (!block.contains(p)) continue;
+      var distance = double.infinity;
+      var nearest = p;
+      for (final edge in [
+        if (block.left >= limits.left) Offset(block.left, p.dy),
+        if (block.right <= limits.right) Offset(block.right, p.dy),
+        if (block.top >= limits.top) Offset(p.dx, block.top),
+        if (block.bottom <= limits.bottom) Offset(p.dx, block.bottom),
+      ]) {
+        final d = (p - edge).distanceSquared;
+        if (d < distance) {
+          distance = d;
+          nearest = edge;
+        }
+      }
+      p = nearest;
+    }
+    for (final (corner, radius, inward) in arcs) {
+      final center = corner + inward * radius;
+      final delta = p - center;
+      if (delta.dx * inward.dx < 0 &&
+          delta.dy * inward.dy < 0 &&
+          delta.distanceSquared > radius * radius) {
+        return center + delta * (radius / delta.distance);
+      }
+    }
+    return p;
+  }
+}
+
 class _Flight {
   _Flight(this.position, this.velocity, this.turns) : impactPoint = position;
 
-  static const fallback = Offset(0, 1650);
+  static const fallback = Offset(0, 9.81 * _gravityScale);
   Offset gravity = fallback;
   Offset position;
   Offset velocity;
@@ -315,14 +433,12 @@ class _Flight {
   bool landed = false;
   final trail = <Offset>[];
 
-  void move(Offset point, Rect bounds) {
-    position = Offset(
-      point.dx.clamp(bounds.left, bounds.right),
-      point.dy.clamp(bounds.top, bounds.bottom),
-    );
-  }
-
-  double advance(double elapsed, Rect bounds, Offset target, bool held) {
+  double advance(
+    double elapsed,
+    _DisplayBounds bounds,
+    Offset target,
+    bool held,
+  ) {
     var impact = 0.0;
     // Fixed substeps keep fast throws and the return spring stable on slow frames.
     const dt = 1 / 120;
@@ -333,7 +449,7 @@ class _Flight {
       if (_time >= _recall) {
         final delta = target - position;
         velocity += (delta * 235 - velocity * 24) * dt;
-        position += velocity * dt;
+        position = bounds.constrain(position + velocity * dt, target: target);
         turns += (turns.roundToDouble() - turns) * 12 * dt;
         if (_time >= _land - dt / 2) {
           position = target;
@@ -347,32 +463,31 @@ class _Flight {
         }
         continue;
       }
-      if (held) continue;
+      if (held) {
+        position = bounds.constrain(position);
+        continue;
+      }
       velocity += (gravity - velocity * .55) * dt;
       if (velocity.distance > 3000) {
         velocity = Offset.fromDirection(velocity.direction, 3000);
       }
       final next = position + velocity * dt;
-      move(next, bounds);
-      final hitX = next.dx != position.dx;
-      final hitY = next.dy != position.dy;
-      if (hitX || hitY) {
-        final speed = math.max(
-          hitX ? velocity.dx.abs() : 0.0,
-          hitY ? velocity.dy.abs() : 0.0,
-        );
+      position = bounds.constrain(next);
+      final correction = position - next;
+      if (correction.distanceSquared > 1e-12) {
+        // Reflect only the velocity into the surface so glancing hits slide.
+        final normal = correction / correction.distance;
+        final speed = -(velocity.dx * normal.dx + velocity.dy * normal.dy);
         if (speed > 200) {
           impact = math.max(impact, speed);
           impactTime = _time;
           impactPoint = position;
-          _squash = hitX ? -.25 : .25;
-          _spin = _spin * -.7 + (hitX ? velocity.dy : -velocity.dx) / 700;
+          _squash = normal.dx.abs() > normal.dy.abs() ? -.25 : .25;
+          _spin =
+              _spin * -.7 +
+              (normal.dx * velocity.dy - normal.dy * velocity.dx) / 700;
         }
-        final rebound = speed < 70 ? 0.0 : -.78;
-        velocity = Offset(
-          hitX ? velocity.dx * rebound : velocity.dx,
-          hitY ? velocity.dy * rebound : velocity.dy,
-        );
+        if (speed > 0) velocity += normal * (speed < 70 ? speed : 1.78 * speed);
       }
       _spin *= 1 - dt * .45;
       turns += _spin * dt;
