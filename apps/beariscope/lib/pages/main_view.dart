@@ -1,5 +1,6 @@
-import 'package:ui/bearings_app_colors.dart';
-import 'package:ui/bearings_icons.dart';
+import 'dart:math' as math;
+
+import 'package:beariscope/widgets/sidebar_compass.dart';
 import 'package:ui/widgets/bearings_alert_dialog.dart';
 import 'package:core/core.dart'
     show
@@ -81,10 +82,22 @@ class MainView extends ConsumerStatefulWidget {
   ConsumerState<MainView> createState() => _MainViewState();
 }
 
-class _MainViewState extends ConsumerState<MainView> {
+class _MainViewState extends ConsumerState<MainView>
+    with SingleTickerProviderStateMixin {
   static const _desktopBreakpoint = 700.0;
 
   final _scaffoldKey = GlobalKey<ScaffoldState>();
+
+  late final _impact = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 320),
+  );
+
+  @override
+  void dispose() {
+    _impact.dispose();
+    super.dispose();
+  }
 
   static final List<_NavItem> _navItems = [
     const _NavItem(
@@ -188,6 +201,13 @@ class _MainViewState extends ConsumerState<MainView> {
 
   @override
   Widget build(BuildContext context) {
+    return SidebarCompass(
+      onLand: () => _impact.forward(from: 0),
+      builder: _buildLayout,
+    );
+  }
+
+  Widget _buildLayout(Widget compass) {
     return LayoutBuilder(
       builder: (context, constraints) {
         final isDesktop = constraints.maxWidth >= _desktopBreakpoint;
@@ -205,10 +225,21 @@ class _MainViewState extends ConsumerState<MainView> {
             isAtTopLevel &&
             ModalRoute.of(context)?.isCurrent == true;
 
-        final drawerContent = _buildSidebar(
-          visibleNavItems: visibleNavItems,
-          selectedIndex: selectedIndex,
-          isDesktop: isDesktop,
+        final drawerContent = AnimatedBuilder(
+          animation: _impact,
+          builder: (context, child) {
+            final t = _impact.value;
+            return Transform.translate(
+              offset: Offset(-4 * math.sin(6 * math.pi * t) * (1 - t), 0),
+              child: child,
+            );
+          },
+          child: _buildSidebar(
+            compass: compass,
+            visibleNavItems: visibleNavItems,
+            selectedIndex: selectedIndex,
+            isDesktop: isDesktop,
+          ),
         );
 
         final childContent = isDesktop
@@ -304,6 +335,7 @@ class _MainViewState extends ConsumerState<MainView> {
   }
 
   Widget _buildSidebar({
+    required Widget compass,
     required List<_NavItem> visibleNavItems,
     required int selectedIndex,
     required bool isDesktop,
@@ -322,15 +354,10 @@ class _MainViewState extends ConsumerState<MainView> {
             children: [
               Container(
                 height: AppBarTheme.of(context).toolbarHeight ?? kToolbarHeight,
-                padding: const EdgeInsets.only(left: 20, right: 12),
+                padding: const EdgeInsets.only(left: 8, right: 12),
                 child: Row(
                   children: [
-                    const Icon(
-                      BearingsIcons.beariscope,
-                      size: 18,
-                      color: BearingsAppColors.beariscope,
-                    ),
-                    const SizedBox(width: 12),
+                    compass,
                     Expanded(
                       child: Text(
                         'Beariscope',
