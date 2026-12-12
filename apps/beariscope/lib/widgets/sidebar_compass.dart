@@ -1,14 +1,18 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:material_ui/material_ui.dart';
+import 'package:sensors_plus/sensors_plus.dart';
 import 'package:ui/bearings_app_colors.dart';
 import 'package:ui/bearings_icons.dart';
 
-const _launch = .075;
-const _bounces = [.22, .32, .47, .59, .73];
-const _land = .89;
+const _launch = .3;
+const _recall = _launch + 10;
+const _land = _recall + .85;
+const _duration = _land + .35;
 const _gold = BearingsAppColors.beariscope;
 const _logo = Icon(BearingsIcons.beariscope, size: 18, color: _gold);
 
@@ -27,20 +31,22 @@ class SidebarCompass extends StatefulWidget {
 }
 
 class _SidebarCompassState extends State<SidebarCompass>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   final _buttonKey = GlobalKey();
   late Offset _home;
   final _taps = <Duration>[];
   final _clock = Stopwatch()..start();
-  late final _spin = AnimationController(vsync: this)
-    ..addListener(_checkImpacts);
+  late final _spin = AnimationController(vsync: this)..addListener(_tick);
   double _start = 0;
   double _end = 0;
   double _speed = 0;
   final _random = math.Random();
-  List<Alignment> _route = const [];
-  Alignment? _secondWall;
-  double _previousFlight = 0;
+  _Flight? _flight;
+  StreamSubscription<AccelerometerEvent>? _motion;
+  double _elapsed = 0;
+  Offset? _grab;
+  Offset _menu = Offset.zero;
+  Rect _bounds = Rect.zero;
 
   bool get _flying => _taps.length == 7;
 
@@ -49,33 +55,86 @@ class _SidebarCompassState extends State<SidebarCompass>
       (defaultTargetPlatform == TargetPlatform.android ||
           defaultTargetPlatform == TargetPlatform.iOS);
 
-  void _checkImpacts() {
-    if (!_flying) return;
-    final previous = _previousFlight;
-    final now = _spin.value;
-    _previousFlight = now;
-    if (MediaQuery.disableAnimationsOf(context)) return;
+  void _listen() {
+    if (!_mobile || _motion != null || !_flying || _elapsed >= _recall) return;
+    _motion =
+        accelerometerEventStream(
+          samplingPeriod: SensorInterval.gameInterval,
+        ).listen(
+          (event) {
+            // The accelerometer includes gravity. A quick flick also gives the
+            // compass inertia in the opposite direction to the phone's motion.
+            final force = Offset(-event.x, event.y);
+            _flight?.gravity = force.distance < .35 ? Offset.zero : force * 175;
+          },
+          onError: (Object error) {
+            _flight?.gravity = _Flight.fallback;
+          },
+          cancelOnError: true,
+        );
+  }
 
-    // Only play the latest impact if a frame skips multiple contacts.
-    bool crossed(double time) => previous < time && time <= now;
-    if (crossed(_land)) {
-      if (_buttonKey.currentContext != null) widget.onLand();
+  void _stopMotion() {
+    _motion?.cancel();
+    _motion = null;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _listen();
+    } else {
+      _stopMotion();
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context) && _spin.isAnimating) {
+      if (_flying) WidgetsBinding.instance.removeObserver(this);
+      _spin.stop();
+      _stopMotion();
+      _flight = null;
+      _grab = null;
+      _taps.clear();
+    }
+  }
+
+  void _tick() {
+    final flight = _flight;
+    if (flight == null) return;
+    final previous = _elapsed;
+    _elapsed = _spin.value * _duration;
+    if (_elapsed < _launch) return;
+    if (previous < _launch && _mobile) HapticFeedback.heavyImpact();
+    if (previous < _recall && _elapsed >= _recall) {
+      _stopMotion();
+      _grab = null;
+    }
+    final open = _buttonKey.currentContext != null;
+    final landed = flight.landed;
+    final impact = flight.advance(
+      _elapsed,
+      _bounds,
+      open ? _home : _menu,
+      _grab != null,
+    );
+    if (!landed && flight.landed) {
+      if (open) widget.onLand();
       if (_mobile) HapticFeedback.mediumImpact();
-    } else if (_mobile && _bounces.any(crossed)) {
-      HapticFeedback.lightImpact();
-    } else if (_mobile && crossed(_launch)) {
-      HapticFeedback.heavyImpact();
+    } else if (_mobile && impact > 200) {
+      if (impact > 1100) {
+        HapticFeedback.heavyImpact();
+      } else if (impact > 600) {
+        HapticFeedback.mediumImpact();
+      } else {
+        HapticFeedback.lightImpact();
+      }
     }
   }
 
   double _turns(double t) {
-    if (_flying) {
-      final u = (t / _land).clamp(0.0, 1.0);
-      return _start +
-          (_end - _start) * (u + .12 * math.sin(math.pi * u)) +
-          .18 * math.sin(6 * math.pi * u) +
-          .12 * _rebound(t);
-    }
     // A cubic with the incoming spin velocity at the start and zero at rest.
     final coast = t * (1 - t) * (1 - t);
     final turns =
@@ -99,52 +158,41 @@ class _SidebarCompassState extends State<SidebarCompass>
     _taps.add(now);
     _start = _spin.isAnimating ? turns : 0;
     _speed = _spin.isAnimating ? (velocity + 1.5).clamp(1.5, 5.5) : 0;
-    _end = _start.roundToDouble() + (_flying ? 16 : 1 + (_speed / 3).floor());
-    if (_flying) {
-      // Pick the route once so resizing or closing the drawer keeps the same flight.
-      _route = _nextRoute();
-      _previousFlight = 0;
-    }
-    _spin.duration = Duration(milliseconds: _flying ? 4000 : 720);
+    _end = _start.roundToDouble() + 1 + (_speed / 3).floor();
+    _spin.duration = _flying
+        ? Duration(milliseconds: (_duration * 1000).round())
+        : const Duration(milliseconds: 720);
     final button = _buttonKey.currentContext!.findRenderObject()! as RenderBox;
     _home = button.localToGlobal(
       button.size.center(Offset.zero),
       ancestor: context.findRenderObject(),
     );
+    if (_flying) {
+      _elapsed = 0;
+      final speed = 650 + 95 * _speed;
+      _flight = _Flight(
+        _home,
+        Offset.fromDirection(.15 + _random.nextDouble() * .95, speed),
+        _start,
+      );
+      WidgetsBinding.instance.addObserver(this);
+      _listen();
+    }
     final spin = _spin.forward(from: 0);
     setState(() {});
     await spin;
     if (_flying) {
+      WidgetsBinding.instance.removeObserver(this);
+      _flight = null;
       _taps.clear();
     }
     setState(() {});
   }
 
-  List<Alignment> _nextRoute() {
-    const farWalls = [Alignment.centerRight, Alignment.bottomCenter];
-    const walls = [...farWalls, Alignment.centerLeft, Alignment.topCenter];
-    final route = <Alignment>[];
-    Alignment? previous;
-    for (var i = 0; i < _bounces.length; i++) {
-      final outerLeg = i == 0 || i == _bounces.length - 1;
-      final choices = (outerLeg ? farWalls : walls).toList()..remove(previous);
-      // Change the opening sequence and keep rebounds clear of the home corner.
-      if (i == 1) choices.remove(_secondWall);
-      final wall = choices[_random.nextInt(choices.length)];
-      if (i == 1) _secondWall = wall;
-      final along = farWalls.contains(wall)
-          ? _random.nextDouble() * 1.2 - .6
-          : _random.nextDouble() * .8 - .2;
-      route.add(
-        wall.x == 0 ? Alignment(along, wall.y) : Alignment(wall.x, along),
-      );
-      previous = wall;
-    }
-    return route;
-  }
-
   @override
   void dispose() {
+    if (_flying) WidgetsBinding.instance.removeObserver(this);
+    _stopMotion();
     _spin.dispose();
     super.dispose();
   }
@@ -169,11 +217,7 @@ class _SidebarCompassState extends State<SidebarCompass>
       children: [
         widget.builder(button),
         if (active)
-          IgnorePointer(
-            child: ExcludeSemantics(
-              child: LayoutBuilder(builder: _buildFlight),
-            ),
-          ),
+          ExcludeSemantics(child: LayoutBuilder(builder: _buildFlight)),
       ],
     );
   }
@@ -182,149 +226,221 @@ class _SidebarCompassState extends State<SidebarCompass>
     final size = constraints.biggest;
     final padding = MediaQuery.paddingOf(context);
     final bar = AppBarTheme.of(context);
-    final menu = Offset(
+    _menu = Offset(
       padding.left + (bar.leadingWidth ?? kToolbarHeight) / 2,
       padding.top + (bar.toolbarHeight ?? kToolbarHeight) / 2,
     );
-    final openPath = _Flight(_home, size, _route, _home);
-    final closedPath = _Flight(_home, size, _route, menu);
+    _bounds = Rect.fromLTRB(
+      padding.left,
+      padding.top,
+      size.width - padding.right,
+      size.height - padding.bottom,
+    ).deflate(23);
     return AnimatedBuilder(
       animation: _spin,
+      child: _logo,
       builder: (context, child) {
-        final t = _spin.value;
-        final flight = _flying ? t : 0.0;
-        final closed = _buttonKey.currentContext == null;
-        final path = closed ? closedPath : openPath;
-        final heat = (_taps.length - 1) / 6 * (1 - t);
-        final center = path.position(flight);
-        final dive = closed
-            ? const Interval(_land, 1, curve: Curves.easeIn).transform(flight)
-            : 0.0;
-        final scale = path.scale(flight) * (1 - dive);
-        return CustomPaint(
-          painter: _Trail(path, center, flight, heat),
-          child: Align(
-            alignment: Alignment.topLeft,
-            child: Transform(
-              transform: Matrix4.translationValues(center.dx, center.dy, 0)
-                ..scaleByDouble(scale.dx, scale.dy, 1, 1)
-                ..rotateZ(_turns(t) * 2 * math.pi)
-                ..translateByDouble(-9, -9, 0, 1),
-              child: child,
+        final flight = _flight;
+        final center = flight?.position ?? _home;
+        final heat = (_taps.length - 1) / 6 * (1 - _spin.value);
+        final loose =
+            flight != null && _elapsed >= _launch && _elapsed < _recall;
+        final scale =
+            flight?.scale(_elapsed, _buttonKey.currentContext == null) ??
+            const Offset(1, 1);
+        final turns = flight == null
+            ? _turns(_spin.value)
+            : flight.turns + 2 * math.min(1.0, _elapsed / _launch);
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            IgnorePointer(
+              child: CustomPaint(
+                painter: _Trail(flight, center, heat),
+                child: Align(
+                  alignment: Alignment.topLeft,
+                  child: Transform(
+                    transform:
+                        Matrix4.translationValues(center.dx, center.dy, 0)
+                          ..scaleByDouble(scale.dx, scale.dy, 1, 1)
+                          ..rotateZ(turns * 2 * math.pi)
+                          ..translateByDouble(-9, -9, 0, 1),
+                    child: child,
+                  ),
+                ),
+              ),
             ),
-          ),
+            if (loose)
+              Positioned.fromRect(
+                rect: Rect.fromCenter(center: center, width: 128, height: 128),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  dragStartBehavior: DragStartBehavior.down,
+                  onPanDown: (details) {
+                    _grab = details.globalPosition - flight.position;
+                    flight.velocity = Offset.zero;
+                  },
+                  onPanUpdate: (details) {
+                    if (_grab != null) {
+                      flight.move(details.globalPosition - _grab!, _bounds);
+                    }
+                  },
+                  onPanEnd: (details) {
+                    _grab = null;
+                    flight.velocity = details.velocity.pixelsPerSecond;
+                  },
+                  onPanCancel: () => _grab = null,
+                ),
+              ),
+          ],
         );
       },
-      child: _logo,
     );
   }
 }
 
-// One shared timeline keeps the trail, impacts and icon together at any frame rate.
-double _rebound(double t) {
-  final u = ((t - _land) / (1 - _land)).clamp(0.0, 1.0);
-  return math.sin(u * 4 * math.pi) * math.pow(1 - u, 3);
-}
-
 class _Flight {
-  _Flight(this.home, Size size, this.route, this.target) {
-    final bounds = (Offset.zero & size).deflate(22);
-    stops = [
-      (_launch, home),
-      for (final (i, hit) in route.indexed)
-        (_bounces[i], hit.withinRect(bounds)),
-      (_land, target),
-    ];
+  _Flight(this.position, this.velocity, this.turns) : impactPoint = position;
+
+  static const fallback = Offset(0, 1650);
+  Offset gravity = fallback;
+  Offset position;
+  Offset velocity;
+  double turns;
+  double _spin = 5;
+  double _time = _launch;
+  double impactTime = _launch;
+  Offset impactPoint;
+  double _squash = 0;
+  bool landed = false;
+  final trail = <Offset>[];
+
+  void move(Offset point, Rect bounds) {
+    position = Offset(
+      point.dx.clamp(bounds.left, bounds.right),
+      point.dy.clamp(bounds.top, bounds.bottom),
+    );
   }
 
-  final List<Alignment> route;
-  final Offset home;
-  final Offset target;
-  late final List<(double, Offset)> stops;
-
-  Offset position(double t) {
-    if (t <= _launch) return home;
-    if (t >= _land) return target - const Offset(13, 7) * _rebound(t);
-    for (var i = 1; i < stops.length; i++) {
-      final (end, to) = stops[i];
-      if (t > end) continue;
-      final (start, from) = stops[i - 1];
-      var u = (t - start) / (end - start);
-      if (i == 1) u += .4 * u * (1 - u);
-      if (end == _land) u = u * u * (2.7 - 1.7 * u);
-      // Bend each leg under gravity. The last turn sweeps up toward the logo.
-      final bend = end == _land
-          ? Offset(-(from.dx - target.dx) * .18, (from.dy - target.dy) * .19)
-          : Offset(0, -(to.dy - from.dy).abs() * .2);
-      return Offset.lerp(from, to, u)! + bend * (4 * u * (1 - u));
+  double advance(double elapsed, Rect bounds, Offset target, bool held) {
+    var impact = 0.0;
+    // Fixed substeps keep fast throws and the return spring stable on slow frames.
+    const dt = 1 / 120;
+    while (_time + dt <= elapsed) {
+      _time += dt;
+      trail.add(position);
+      if (trail.length > 20) trail.removeAt(0);
+      if (_time >= _recall) {
+        final delta = target - position;
+        velocity += (delta * 235 - velocity * 24) * dt;
+        position += velocity * dt;
+        turns += (turns.roundToDouble() - turns) * 12 * dt;
+        if (_time >= _land - dt / 2) {
+          position = target;
+          turns = turns.roundToDouble();
+        }
+        if (!landed && (target - position).distance < 10) {
+          landed = true;
+          impactTime = _time;
+          impactPoint = target;
+          _squash = .22;
+        }
+        continue;
+      }
+      if (held) continue;
+      velocity += (gravity - velocity * .55) * dt;
+      if (velocity.distance > 3000) {
+        velocity = Offset.fromDirection(velocity.direction, 3000);
+      }
+      final next = position + velocity * dt;
+      move(next, bounds);
+      final hitX = next.dx != position.dx;
+      final hitY = next.dy != position.dy;
+      if (hitX || hitY) {
+        final speed = math.max(
+          hitX ? velocity.dx.abs() : 0.0,
+          hitY ? velocity.dy.abs() : 0.0,
+        );
+        if (speed > 200) {
+          impact = math.max(impact, speed);
+          impactTime = _time;
+          impactPoint = position;
+          _squash = hitX ? -.25 : .25;
+          _spin = _spin * -.7 + (hitX ? velocity.dy : -velocity.dx) / 700;
+        }
+        final rebound = speed < 70 ? 0.0 : -.78;
+        velocity = Offset(
+          hitX ? velocity.dx * rebound : velocity.dx,
+          hitY ? velocity.dy * rebound : velocity.dy,
+        );
+      }
+      _spin *= 1 - dt * .45;
+      turns += _spin * dt;
     }
-    return home;
+    return impact;
   }
 
-  Offset scale(double t) {
+  Offset scale(double t, bool closed) {
     if (t <= _launch) {
       final squeeze = math.sin(math.pi * t / _launch);
       return Offset(1 + .22 * squeeze, 1 - .32 * squeeze);
     }
-    final grow = ((t - _launch) / .09).clamp(0.0, 1.0);
-    final shrink = ((_land - t) / .15).clamp(0.0, 1.0);
+    final grow = ((t - _launch) / .2).clamp(0.0, 1.0);
+    final shrink = (1 - (t - _recall) / .28).clamp(0.0, 1.0);
     final size = 1 + 1.65 * Curves.easeOut.transform(grow) * shrink;
-    var squash = .28 * _rebound(t);
-    for (var i = 1; i < stops.length - 1; i++) {
-      final distance = (t - stops[i].$1).abs() / .024;
-      if (distance < 1) {
-        final sideWall = route[i - 1].x.abs() == 1;
-        squash = (sideWall ? -.27 : .27) * (1 - distance) * (1 - distance);
-      }
-    }
-    return Offset(size * (1 + squash), size * (1 - squash));
+    final squash = _squash * (1 - (t - impactTime) / .14).clamp(0.0, 1.0);
+    final dive = closed
+        ? ((_duration - t) / (_duration - _land)).clamp(0.0, 1.0)
+        : 1.0;
+    return Offset(size * (1 + squash), size * (1 - squash)) * dive;
   }
 }
 
 class _Trail extends CustomPainter {
-  const _Trail(this.path, this.center, this.flight, this.heat);
+  const _Trail(this.flight, this.center, this.heat);
 
-  final _Flight path;
+  final _Flight? flight;
   final Offset center;
-  final double flight;
   final double heat;
 
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()..strokeCap = StrokeCap.round;
-    if (flight > _launch && flight < _land + .04) {
-      var previous = path.position(flight - .04);
-      for (var i = 1; i <= 32; i++) {
-        final strength =
-            i / 32 * ((_land + .04 - flight) / .04).clamp(0.0, 1.0);
-        final point = path.position(flight - .04 + i * .04 / 32);
+    final path = flight;
+    if (path != null) {
+      final trail = path.trail;
+      for (var i = 0; i < trail.length; i++) {
+        final strength = (i + 1) / trail.length;
+        final next = i + 1 == trail.length ? center : trail[i + 1];
+        if ((trail[i] - next).distance < .5) continue;
         paint.color = _gold.withValues(alpha: .16 * strength);
         paint.strokeWidth = 18 * strength;
-        canvas.drawLine(previous, point, paint);
+        canvas.drawLine(trail[i], next, paint);
         paint.color = _gold.withValues(alpha: .82 * strength);
         paint.strokeWidth = 5 * strength;
-        canvas.drawLine(previous, point, paint);
-        previous = point;
+        canvas.drawLine(trail[i], next, paint);
       }
     }
     if (heat <= 0) return;
     paint.color = _gold.withValues(alpha: heat * .45);
     paint.maskFilter = const MaskFilter.blur(BlurStyle.normal, 10);
-    canvas.drawCircle(center, flight > _launch ? 22 : 14, paint);
+    canvas.drawCircle(center, path != null ? 22 : 14, paint);
     paint.maskFilter = null;
     paint.strokeWidth = 2;
-    for (final (time, origin) in path.stops) {
-      final age = (flight - time) / .09;
-      if (age < 0 || age >= 1) continue;
+    if (path != null && path._time > _launch) {
+      final age = (path._time - path.impactTime) / .36;
+      if (age >= 1) return;
       for (var i = 0; i < 16; i++) {
         final ray = Offset.fromDirection(i * 2.4, 32 + 11.0 * (i % 5));
         final tip =
-            origin + ray * (age * (2 - age)) + Offset(0, 32 * age * age);
+            path.impactPoint +
+            ray * (age * (2 - age)) +
+            Offset(0, 32 * age * age);
         paint.color = _gold.withValues(alpha: 1 - age);
         canvas.drawLine(tip, tip - ray * (.18 * (1 - age)), paint);
       }
+      return;
     }
-    if (flight > _launch) return;
     for (var i = 0; i < 10; i++) {
       final phase = (i * .37 + (1 - heat) * 3) % 1;
       paint.color = _gold.withValues(alpha: heat * (1 - phase));

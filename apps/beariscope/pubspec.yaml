@@ -58,6 +58,7 @@ dependencies:
   cupertino_ui: ^1.1.6
   dynamic_color: ^2.1.0
   screen_protector: ^1.5.3
+  sensors_plus: ^7.1.1
 
 dev_dependencies:
   bearimetric:

@@ -44,6 +44,8 @@
 	<true/>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Beariscope needs access to your photo library to upload photos.</string>
+	<key>NSMotionUsageDescription</key>
+	<string>Beariscope uses motion to move the compass when you tilt or flick your device.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Beariscope uses the camera to scan shared deck QR codes and attach photos.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
