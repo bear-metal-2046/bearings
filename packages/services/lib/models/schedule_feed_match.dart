@@ -1,14 +1,14 @@
 import 'package:core/core.dart';
 
 /// A match from the live queue or the competition schedule.
-class UpNextFeedMatch {
-  UpNextFeedMatch.scheduled(CompetitionMatch match)
+class ScheduleFeedMatch {
+  ScheduleFeedMatch.scheduled(CompetitionMatch match)
     : key = match.id,
       schedule = match,
       nexus = null,
       _nexusRef = null;
 
-  UpNextFeedMatch.queued(this.key, QueueMatch match, NexusMatchRef ref)
+  ScheduleFeedMatch.queued(this.key, QueueMatch match, NexusMatchRef ref)
     : schedule = null,
       nexus = match,
       _nexusRef = ref;

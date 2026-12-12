@@ -1,15 +1,15 @@
 import 'package:grove/grove.dart';
 import 'package:core/core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:services/models/up_next_feed_match.dart';
+import 'package:services/models/schedule_feed_match.dart';
 import 'package:services/providers/competition_provider.dart';
 import 'package:services/providers/nexus_provider.dart';
-import 'package:services/providers/up_next_playoffs.dart';
+import 'package:services/providers/schedule_playoffs.dart';
 
-enum UpNextSource { nexus, schedule }
+enum ScheduleSource { nexus, schedule }
 
-class UpNextFeed {
-  const UpNextFeed({
+class ScheduleFeed {
+  const ScheduleFeed({
     required this.source,
     required this.matches,
     this.allMatches = const [],
@@ -19,19 +19,19 @@ class UpNextFeed {
     this.nexusProblem,
   });
 
-  final UpNextSource source;
+  final ScheduleSource source;
 
   /// Unplayed matches to show, or the whole schedule once [eventOver].
-  final List<UpNextFeedMatch> matches;
+  final List<ScheduleFeedMatch> matches;
 
   /// Every match from the same source, played ones included, for working out
   /// playoff alliances and brackets.
-  final List<UpNextFeedMatch> allMatches;
+  final List<ScheduleFeedMatch> allMatches;
 
   /// Whether the playoffs use FRC's 8-alliance double-elimination bracket.
   final bool doubleElimination;
 
-  /// The event has finished, so Up Next shows the TBA schedule without Nexus.
+  /// The event has finished, so Schedule shows the TBA schedule without Nexus.
   final bool eventOver;
 
   /// Event-level Nexus data such as `nowQueuing`, when Honeycomb returned it.
@@ -41,9 +41,9 @@ class UpNextFeed {
   final String? nexusProblem;
 }
 
-/// The comp levels Up Next shows. Practice matches are left out because TBA
+/// The comp levels Schedule shows. Practice matches are left out because TBA
 /// has no match key for them, so the match preview cannot open them.
-bool isUpNextCompLevel(String compLevel) =>
+bool isScheduleCompLevel(String compLevel) =>
     const {'qm', 'sf', 'f'}.contains(compLevel);
 
 /// Drops matches that have already been played. [playOrder] must be in the
@@ -53,14 +53,16 @@ bool isUpNextCompLevel(String compLevel) =>
 /// a later match has gone on field; the latest one on field stays as the
 /// current match. Without Nexus, a match counts as played once TBA has its
 /// result.
-List<UpNextFeedMatch> withoutPlayedMatches(List<UpNextFeedMatch> playOrder) {
-  bool hasGoneOnField(UpNextFeedMatch match) {
+List<ScheduleFeedMatch> withoutPlayedMatches(
+  List<ScheduleFeedMatch> playOrder,
+) {
+  bool hasGoneOnField(ScheduleFeedMatch match) {
     final nexus = match.nexus;
     return nexus?.status?.toLowerCase() == 'on field' ||
         nexus?.times.actualOnFieldTime != null;
   }
 
-  bool hasTbaResult(UpNextFeedMatch match) =>
+  bool hasTbaResult(ScheduleFeedMatch match) =>
       match.schedule?.playedAt != null ||
       (match.schedule?.red?.score ?? -1) >= 0 ||
       (match.schedule?.blue?.score ?? -1) >= 0;
@@ -72,23 +74,23 @@ List<UpNextFeedMatch> withoutPlayedMatches(List<UpNextFeedMatch> playOrder) {
       .toList(growable: false);
 }
 
-List<UpNextFeedMatch> _nexusPlayOrder(
+List<ScheduleFeedMatch> _nexusPlayOrder(
   String eventKey,
   EventStatusSnapshot status,
 ) {
-  final matches = <UpNextFeedMatch>[];
+  final matches = <ScheduleFeedMatch>[];
   for (final match in status.matches) {
     final ref = match.ref;
-    if (ref == null || !isUpNextCompLevel(ref.compLevel)) continue;
+    if (ref == null || !isScheduleCompLevel(ref.compLevel)) continue;
     final key = matchKeyForNexusRef(eventKey, ref);
-    if (key != null) matches.add(UpNextFeedMatch.queued(key, match, ref));
+    if (key != null) matches.add(ScheduleFeedMatch.queued(key, match, ref));
   }
   return matches;
 }
 
 /// One match per TBA match key. A replay replaces the original match.
-List<UpNextFeedMatch> _oneMatchPerKey(Iterable<UpNextFeedMatch> matches) {
-  final byKey = <String, UpNextFeedMatch>{};
+List<ScheduleFeedMatch> _oneMatchPerKey(Iterable<ScheduleFeedMatch> matches) {
+  final byKey = <String, ScheduleFeedMatch>{};
   for (final match in matches) {
     byKey[match.key] = match;
   }
@@ -96,7 +98,7 @@ List<UpNextFeedMatch> _oneMatchPerKey(Iterable<UpNextFeedMatch> matches) {
 }
 
 /// Unplayed Nexus matches, one per TBA match key.
-List<UpNextFeedMatch> _nexusUpNextMatches(
+List<ScheduleFeedMatch> _nexusUpcomingMatches(
   String eventKey,
   EventStatusSnapshot status,
 ) {
@@ -107,7 +109,7 @@ List<UpNextFeedMatch> _nexusUpNextMatches(
 
 bool needsScheduleFallback(String eventKey, NexusFetchResult nexus) {
   return switch (nexus) {
-    NexusAvailable(:final status) => _nexusUpNextMatches(
+    NexusAvailable(:final status) => _nexusUpcomingMatches(
       eventKey,
       status,
     ).isEmpty,
@@ -137,22 +139,22 @@ bool _finalsWon(String eventKey, List<CompetitionMatch> schedule) {
   return wins.values.any((count) => count >= 2);
 }
 
-List<UpNextFeedMatch> _scheduleMatches(
+List<ScheduleFeedMatch> _scheduleMatches(
   String eventKey,
   List<CompetitionMatch> schedule,
 ) {
   return [
     for (final match in schedule)
-      if (match.event.id == eventKey && isUpNextCompLevel(match.level))
-        UpNextFeedMatch.scheduled(match),
+      if (match.event.id == eventKey && isScheduleCompLevel(match.level))
+        ScheduleFeedMatch.scheduled(match),
   ];
 }
 
 /// Every match in the TBA [schedule], played ones included, for after the
 /// event.
-UpNextFeed _eventOverFeed(String eventKey, List<CompetitionMatch> schedule) {
-  return UpNextFeed(
-    source: UpNextSource.schedule,
+ScheduleFeed _eventOverFeed(String eventKey, List<CompetitionMatch> schedule) {
+  return ScheduleFeed(
+    source: ScheduleSource.schedule,
     matches: _scheduleMatches(eventKey, schedule),
     eventOver: true,
   );
@@ -161,7 +163,7 @@ UpNextFeed _eventOverFeed(String eventKey, List<CompetitionMatch> schedule) {
 /// Uses Nexus when it has qualification or playoff matches, otherwise the
 /// TBA [schedule] from Honeycomb `/matches`. Once the finals are won, shows
 /// the whole schedule instead.
-UpNextFeed selectUpNextFeed({
+ScheduleFeed selectScheduleFeed({
   required String eventKey,
   required NexusFetchResult nexus,
   int? playoffType,
@@ -176,11 +178,11 @@ UpNextFeed selectUpNextFeed({
   };
 
   if (status != null && nexus is NexusAvailable) {
-    final matches = _nexusUpNextMatches(eventKey, status);
+    final matches = _nexusUpcomingMatches(eventKey, status);
     if (matches.isNotEmpty) {
       final allMatches = _oneMatchPerKey(_nexusPlayOrder(eventKey, status));
-      return UpNextFeed(
-        source: UpNextSource.nexus,
+      return ScheduleFeed(
+        source: ScheduleSource.nexus,
         matches: matches,
         allMatches: allMatches,
         doubleElimination: isDoubleElimination(playoffType, allMatches),
@@ -190,8 +192,8 @@ UpNextFeed selectUpNextFeed({
   }
 
   final allMatches = _scheduleMatches(eventKey, schedule);
-  return UpNextFeed(
-    source: UpNextSource.schedule,
+  return ScheduleFeed(
+    source: ScheduleSource.schedule,
     matches: withoutPlayedMatches(allMatches),
     allMatches: allMatches,
     doubleElimination: isDoubleElimination(playoffType, allMatches),
@@ -207,11 +209,11 @@ bool _nexusHasFinals(String eventKey, NexusFetchResult nexus) {
       nexus.status.matches.any((match) => match.ref?.compLevel == 'f');
 }
 
-/// Up Next matches for a TBA event key: Nexus when available, otherwise the
+/// Schedule matches for a TBA event key: Nexus when available, otherwise the
 /// schedule, and the whole schedule once the event is over. The mirrored
 /// schedule stays subscribed while Nexus is live so fallback can render at once.
-final upNextFeedProvider = Provider.autoDispose
-    .family<AsyncValue<UpNextFeed>, String>((ref, eventKey) {
+final scheduleFeedProvider = Provider.autoDispose
+    .family<AsyncValue<ScheduleFeed>, String>((ref, eventKey) {
       final event = ref.watch(competitionEventProvider(eventKey));
       final metadata = event.when(
         data: AsyncData<CompetitionEvent?>.new,
@@ -236,7 +238,7 @@ final upNextFeedProvider = Provider.autoDispose
           if (!needsScheduleFallback(eventKey, nexus) &&
               !_nexusHasFinals(eventKey, nexus)) {
             return AsyncData(
-              selectUpNextFeed(
+              selectScheduleFeed(
                 eventKey: eventKey,
                 nexus: nexus,
                 playoffType: event?.playoffType,
@@ -244,7 +246,7 @@ final upNextFeedProvider = Provider.autoDispose
             );
           }
           return watchSchedule().whenData(
-            (result) => selectUpNextFeed(
+            (result) => selectScheduleFeed(
               eventKey: eventKey,
               nexus: nexus,
               playoffType: event?.playoffType,

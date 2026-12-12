@@ -3,8 +3,8 @@ import 'package:services/services.dart';
 
 const bearMetalTeamKey = 'frc2046';
 
-class UpNextMatch {
-  final UpNextFeedMatch match;
+class ScheduleMatch {
+  final ScheduleFeedMatch match;
 
   QueueMatch? get nexus => match.nexus;
 
@@ -18,7 +18,7 @@ class UpNextMatch {
   /// result.
   final PlayoffOutcome? possibleOutcome;
 
-  const UpNextMatch({
+  const ScheduleMatch({
     required this.match,
     this.bracket,
     this.redAllianceNumber,

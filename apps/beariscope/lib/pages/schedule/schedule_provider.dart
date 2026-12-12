@@ -1,11 +1,11 @@
-import 'package:beariscope/models/up_next_match.dart';
+import 'package:beariscope/models/schedule_match.dart';
 import 'package:beariscope/providers/current_event_provider.dart';
 import 'package:core/core.dart' show EventStatusSnapshot;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:services/services.dart';
 
-class UpNextList {
-  const UpNextList({
+class ScheduleData {
+  const ScheduleData({
     required this.matches,
     required this.source,
     this.eventOver = false,
@@ -13,16 +13,16 @@ class UpNextList {
     this.eventContext,
   });
 
-  final List<UpNextMatch> matches;
-  final UpNextSource source;
+  final List<ScheduleMatch> matches;
+  final ScheduleSource source;
   final bool eventOver;
   final String? nexusProblem;
   final EventStatusSnapshot? eventContext;
 }
 
-final upNextProvider = Provider.autoDispose<AsyncValue<UpNextList>>((ref) {
+final scheduleProvider = Provider.autoDispose<AsyncValue<ScheduleData>>((ref) {
   final currentEventKey = ref.watch(currentEventProvider);
-  return ref.watch(upNextFeedProvider(currentEventKey)).whenData((feed) {
+  return ref.watch(scheduleFeedProvider(currentEventKey)).whenData((feed) {
     final alliances = feed.doubleElimination
         ? playoffAllianceNumbers(feed.allMatches)
         : const <String, int>{};
@@ -38,16 +38,16 @@ final upNextProvider = Provider.autoDispose<AsyncValue<UpNextList>>((ref) {
       int? allianceOf(List<String> teams) =>
           match.level == 'qm' ? null : allianceNumberFor(teams, alliances);
 
-      return UpNextMatch(
+      return ScheduleMatch(
         match: match,
         bracket: feed.doubleElimination ? bracketFor(match) : null,
         redAllianceNumber: allianceOf(match.redTeamKeys),
         blueAllianceNumber: allianceOf(match.blueTeamKeys),
         possibleOutcome: possible[match.key],
       );
-    }).toList()..sort((a, b) => compareMatchesForUpNext(a.match, b.match));
+    }).toList()..sort((a, b) => compareScheduleMatches(a.match, b.match));
 
-    return UpNextList(
+    return ScheduleData(
       matches: matches,
       source: feed.source,
       eventOver: feed.eventOver,
@@ -57,14 +57,14 @@ final upNextProvider = Provider.autoDispose<AsyncValue<UpNextList>>((ref) {
   });
 });
 
-int compareMatchesForUpNext(UpNextFeedMatch a, UpNextFeedMatch b) {
+int compareScheduleMatches(ScheduleFeedMatch a, ScheduleFeedMatch b) {
   final level = _levelRank(a.level).compareTo(_levelRank(b.level));
   if (level != 0) return level;
   final order = _sortNumber(a).compareTo(_sortNumber(b));
   return order == 0 ? a.key.compareTo(b.key) : order;
 }
 
-int _sortNumber(UpNextFeedMatch match) => switch (match.level) {
+int _sortNumber(ScheduleFeedMatch match) => switch (match.level) {
   'qm' || 'f' => match.matchNumber,
   'sf' => match.setNumber,
   _ => match.matchNumber,
