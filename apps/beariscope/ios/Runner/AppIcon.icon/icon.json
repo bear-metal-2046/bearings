@@ -1,122 +1,123 @@
 {
-  "fill-specializations" : [
-    {
-      "value" : "system-light"
-    },
-    {
-      "appearance" : "dark",
-      "value" : "system-dark"
-    }
+  "features": [
+    "refractivity",
+    "specular-location"
   ],
-  "groups" : [
+  "fill": "automatic",
+  "groups": [
     {
-      "blur-material" : 0.1,
-      "layers" : [
+      "blur-material": null,
+      "layers": [
         {
-          "fill" : {
-            "solid" : "extended-srgb:1.00000,0.80000,0.00000,1.00000"
-          },
-          "image-name" : "badge.svg",
-          "name" : "2 – Layer"
-        }
-      ],
-      "lighting" : "individual",
-      "position" : {
-        "scale" : 1,
-        "translation-in-points" : [
-          0,
-          0
-        ]
-      },
-      "shadow-specializations" : [
-        {
-          "value" : {
-            "kind" : "layer-color",
-            "opacity" : 0.75
-          }
-        },
-        {
-          "appearance" : "dark",
-          "value" : {
-            "kind" : "neutral",
-            "opacity" : 0.75
-          }
-        },
-        {
-          "appearance" : "tinted",
-          "value" : {
-            "kind" : "neutral",
-            "opacity" : 0.75
-          }
-        }
-      ],
-      "specular" : true,
-      "translucency" : {
-        "enabled" : true,
-        "value" : 0.2
-      }
-    },
-    {
-      "blur-material" : null,
-      "layers" : [
-        {
-          "fill-specializations" : [
+          "image-name": "beariscope-Top.svg",
+          "name": "beariscope-Top",
+          "fill-specializations": [
             {
-              "value" : {
-                "solid" : "extended-gray:0.00000,1.00000"
-              }
-            },
-            {
-              "appearance" : "dark",
-              "value" : {
-                "solid" : "extended-gray:1.00000,1.00000"
-              }
-            },
-            {
-              "appearance" : "tinted",
-              "value" : {
-                "solid" : "extended-gray:1.00000,1.00000"
+              "appearance": "tinted",
+              "value": {
+                "solid": "srgb:0.94901961,0.94901961,0.94901961,1.00000"
               }
             }
+          ]
+        }
+      ],
+      "refractivity": {
+        "depth": 0.06,
+        "enabled": false,
+        "strength": 0.52
+      },
+      "specular": "inside",
+      "translucency": {
+        "enabled": true,
+        "value": 0.16
+      },
+      "shadow-specializations": [
+        {
+          "value": {
+            "kind": "layer-color",
+            "opacity": 0.08
+          }
+        },
+        {
+          "appearance": "dark",
+          "value": {
+            "kind": "neutral",
+            "opacity": 0.08
+          }
+        },
+        {
+          "appearance": "tinted",
+          "value": {
+            "kind": "neutral",
+            "opacity": 0.08
+          }
+        }
+      ]
+    },
+    {
+      "layers": [
+        {
+          "image-name": "beariscope-Bottom.svg",
+          "name": "beariscope-Bottom",
+          "opacity-specializations": [
+            {
+              "appearance": "tinted",
+              "value": 1
+            }
           ],
-          "image-name" : "base.svg",
-          "name" : "1 – Layer"
+          "fill-specializations": [
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "srgb:0.60000000,0.60000000,0.60000000,1.00000"
+              }
+            }
+          ]
         }
       ],
-      "shadow-specializations" : [
+      "opacity-specializations": [
         {
-          "value" : {
-            "kind" : "neutral",
-            "opacity" : 0.5
+          "appearance": "tinted",
+          "value": 0.65
+        }
+      ],
+      "refractivity": {
+        "depth": 0.11,
+        "enabled": true,
+        "strength": 0.3
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.33
+      },
+      "shadow-specializations": [
+        {
+          "value": {
+            "kind": "layer-color",
+            "opacity": 0.4
           }
         },
         {
-          "appearance" : "dark",
-          "value" : {
-            "kind" : "neutral",
-            "opacity" : 0.5
-          }
-        }
-      ],
-      "specular" : true,
-      "translucency-specializations" : [
-        {
-          "value" : {
-            "enabled" : true,
-            "value" : 0.25
+          "appearance": "dark",
+          "value": {
+            "kind": "neutral",
+            "opacity": 0.4
           }
         },
         {
-          "appearance" : "tinted",
-          "value" : {
-            "enabled" : true,
-            "value" : 0.65
+          "appearance": "tinted",
+          "value": {
+            "kind": "neutral",
+            "opacity": 0.4
           }
         }
       ]
     }
   ],
-  "supported-platforms" : {
-    "squares" : "shared"
+  "supported-platforms": {
+    "circles": [
+      "watchOS"
+    ],
+    "squares": "shared"
   }
 }

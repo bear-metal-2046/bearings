@@ -21,7 +21,13 @@ const _androidDensities = <String, int>{
 };
 const _windowsSizes = <int>[16, 24, 32, 48, 64, 128, 256];
 
-typedef SvgPath = ({String data, String color, (double, double)? translation});
+typedef SvgPath = ({
+  String data,
+  String color,
+  bool evenOdd,
+  bool bottom,
+  (double, double)? translation,
+});
 
 void _writeBytes(String path, List<int> bytes) {
   final file = File(path);
@@ -55,7 +61,6 @@ void _validatePaint(Map<String, String> properties) {
     'filter': 'none',
     'display': 'inline',
     'visibility': 'visible',
-    'fill-rule': 'nonzero',
   }.entries) {
     if (properties.containsKey(entry.key) &&
         properties[entry.key] != entry.value) {
@@ -135,12 +140,19 @@ List<SvgPath> _readSvgPaths(XmlElement svg) {
     _validatePaint(properties);
     final data = element.getAttribute('d');
     if (data == null || data.isEmpty) continue;
+    final evenOdd = switch (properties['fill-rule']) {
+      'evenodd' => true,
+      null || 'nonzero' => false,
+      _ => throw const FormatException('Unsupported Android SVG fill rule'),
+    };
     final opacity =
         double.parse(inherited['opacity'] ?? '1') *
         double.parse(local['opacity'] ?? '1') *
         double.parse(properties['fill-opacity'] ?? '1');
     paths.add((
       data: data,
+      evenOdd: evenOdd,
+      bottom: element.getAttribute('id') == 'Bottom',
       color: _argbColor(properties['fill'] ?? '#000000', opacity),
       translation: _translation(local['transform']),
     ));
@@ -171,6 +183,11 @@ String _vectorDrawable(List<SvgPath> paths, {required bool monochrome}) {
           XmlName.fromString('android:fillColor'),
           monochrome ? '#FFFFFFFF' : path.color,
         ),
+        if (path.evenOdd)
+          XmlAttribute(XmlName.fromString('android:fillType'), 'evenOdd'),
+        // Android themed icons use alpha for the depth of the sidewalls.
+        if (monochrome && path.bottom)
+          XmlAttribute(XmlName.fromString('android:fillAlpha'), '0.65'),
         XmlAttribute(XmlName.fromString('android:pathData'), path.data),
       ],
     );
@@ -390,6 +407,13 @@ Future<void> _generateApp(String source, String project, String common) async {
     );
   }
   if (hasPlatform('windows')) _writeWindows('$project/windows', desktop);
+  if (project.endsWith('/bearpath')) {
+    final logo = _png(desktop, 512);
+    _writeBytes('$project/images/icon.png', logo);
+    _writeBytes('$project/windows/icon.png', logo);
+    File('$project/windows/runner/resources/app_icon.ico')
+        .copySync('$project/windows/icon.ico');
+  }
   if (hasPlatform('linux'))
     _writeBytes('$project/linux/icon.png', _png(desktop, 64));
   if (composer != null) {

@@ -1,0 +1,123 @@
+{
+  "features": [
+    "refractivity",
+    "specular-location"
+  ],
+  "fill": "automatic",
+  "groups": [
+    {
+      "blur-material": null,
+      "layers": [
+        {
+          "image-name": "beariscribe-Top.svg",
+          "name": "beariscribe-Top",
+          "fill-specializations": [
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "srgb:0.94901961,0.94901961,0.94901961,1.00000"
+              }
+            }
+          ]
+        }
+      ],
+      "refractivity": {
+        "depth": 0.06,
+        "enabled": false,
+        "strength": 0.52
+      },
+      "specular": "inside",
+      "translucency": {
+        "enabled": true,
+        "value": 0.16
+      },
+      "shadow-specializations": [
+        {
+          "value": {
+            "kind": "layer-color",
+            "opacity": 0.08
+          }
+        },
+        {
+          "appearance": "dark",
+          "value": {
+            "kind": "neutral",
+            "opacity": 0.08
+          }
+        },
+        {
+          "appearance": "tinted",
+          "value": {
+            "kind": "neutral",
+            "opacity": 0.08
+          }
+        }
+      ]
+    },
+    {
+      "layers": [
+        {
+          "image-name": "beariscribe-Bottom.svg",
+          "name": "beariscribe-Bottom",
+          "opacity-specializations": [
+            {
+              "appearance": "tinted",
+              "value": 1
+            }
+          ],
+          "fill-specializations": [
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "srgb:0.60000000,0.60000000,0.60000000,1.00000"
+              }
+            }
+          ]
+        }
+      ],
+      "opacity-specializations": [
+        {
+          "appearance": "tinted",
+          "value": 0.65
+        }
+      ],
+      "refractivity": {
+        "depth": 0.11,
+        "enabled": true,
+        "strength": 0.3
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.33
+      },
+      "shadow-specializations": [
+        {
+          "value": {
+            "kind": "layer-color",
+            "opacity": 0.4
+          }
+        },
+        {
+          "appearance": "dark",
+          "value": {
+            "kind": "neutral",
+            "opacity": 0.4
+          }
+        },
+        {
+          "appearance": "tinted",
+          "value": {
+            "kind": "neutral",
+            "opacity": 0.4
+          }
+        }
+      ]
+    }
+  ],
+  "supported-platforms": {
+    "circles": [
+      "watchOS"
+    ],
+    "squares": "shared"
+  }
+}

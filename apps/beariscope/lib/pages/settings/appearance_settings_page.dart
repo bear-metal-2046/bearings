@@ -20,6 +20,11 @@ enum AppIcon {
     iconName: null,
     assetPath: 'assets/icon/ios_previews/default',
   ),
+  classic(
+    displayName: 'Classic',
+    iconName: 'Classic',
+    assetPath: 'assets/icon/ios_previews/classic',
+  ),
   jester(
     displayName: 'Jester',
     iconName: 'Jester',
