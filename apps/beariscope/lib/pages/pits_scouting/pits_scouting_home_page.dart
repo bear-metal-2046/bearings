@@ -244,6 +244,7 @@ class PitsScoutingHomePageState extends ConsumerState<PitsScoutingHomePage> {
                 padding: EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
                 child: Center(child: LinearProgressIndicator()),
               ),
+              // Default error status view for .when
               error: (err, stack) => BearingsStatusView(
                 icon: LucideIcons.circleAlert,
                 iconColor: Theme.of(context).colorScheme.error,

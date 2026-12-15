@@ -212,6 +212,9 @@ class BearingsScaffold extends StatelessWidget {
             ),
             bottom: tabs == null
                 ? null
+                // PreferredSize is the widget that a TabBar is classified as
+                // Using PreferredSize enables the ability for multiple widgets to
+                // be in the same location and have similar properties to a TabBar
                 : PreferredSize(
                     preferredSize: Size.fromHeight(55),
                     child: Column(
