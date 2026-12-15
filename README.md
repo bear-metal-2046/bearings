@@ -1,6 +1,6 @@
 # Bearings
 
-### FRC scouting and strategy
+### FRC scouting, strategy, and autonomous planning
 
 Bearings is Team 2046's suite of apps that makes our day-to-day team operations easier. Everything is written in Dart and lives in one monorepo so we can share code across apps and the backend.
 
@@ -15,6 +15,10 @@ Our competition strategy app that compiles data into easy to read statistics.
 ### [Bearimetric](apps/bearimetric)
 
 Our competition scouting app that runs on team-issued tablets.
+
+### [Bearpath](apps/bearpath)
+
+Our desktop app for drawing paths and building autonomous routines for FRC robots.
 
 ### [Honeycomb](backend/honeycomb)
 

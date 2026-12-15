@@ -10,7 +10,7 @@ import 'package:beariscope/pages/pits_scouting/pits_scouting_home_page.dart';
 import 'package:beariscope/pages/scout_audit/scout_audit_page.dart';
 import 'package:beariscope/pages/team_lookup/team_model.dart';
 import 'package:beariscope/pages/team_lookup/team_sorting.dart';
-import 'package:beariscope/pages/up_next/match_preview_page.dart';
+import 'package:beariscope/pages/schedule/match_preview_page.dart';
 import 'package:beariscope/providers/current_event_provider.dart';
 import 'package:beariscope/providers/match_preview_layout_provider.dart';
 import 'package:beariscope/providers/shared_preferences_provider.dart';

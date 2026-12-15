@@ -62,7 +62,7 @@ v## v26.6.2
 - ci: Add back autocommitting linter fixes (b13a574)
 - beariscope: Adjust sizing of team cards in match_preview_page in desktop mode (5e3802a)
 - beariscope: Add sorting options and match preview navigation (5dccf8b)
-- bearimetric: Rename pawfinder to bearimetric (9780af9)
+- bearimetric: Rename pawfinder to bearimetric (9780af9) 
 - beariscope: Redesign ui (89d6c98)
 
 
