@@ -38,6 +38,17 @@ class _GamePackTeamReportsState extends ConsumerState<GamePackTeamReports> {
   var _sortOrder = _ReportSortOrder.newestToOldest;
 
   @override
+  void didUpdateWidget(GamePackTeamReports oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // A new team or pack starts with all sources shown
+    if (oldWidget.release.id != widget.release.id ||
+        oldWidget.event != widget.event ||
+        oldWidget.team != widget.team) {
+      _sourceFilter = null;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final definition = widget.release.definition;
     final forms = {
@@ -74,7 +85,11 @@ class _GamePackTeamReportsState extends ConsumerState<GamePackTeamReports> {
                     )
                     .toList()
                   ..sort((a, b) {
-                    final chronological = a.capturedAt.compareTo(b.capturedAt);
+                    final byTime = a.capturedAt.compareTo(b.capturedAt);
+                    /* Same-time notes keep a steady order. */
+                    final chronological = byTime == 0
+                        ? a.id.compareTo(b.id)
+                        : byTime;
                     return switch (_sortOrder) {
                       _ReportSortOrder.oldestToNewest => chronological,
                       _ReportSortOrder.newestToOldest => -chronological,

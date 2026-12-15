@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:grove/grove.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:services/providers/grove_provider.dart';
+import 'package:ui/widgets/bearings_spinner.dart';
 
 void main() {
   const event = '2026demo';
@@ -105,7 +106,7 @@ void main() {
     );
   }
 
-  Future<void> mount(WidgetTester tester) async {
+  Future<void> mount(WidgetTester tester, {bool notesOnly = true}) async {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [bearingsGroveProvider.overrideWithValue(grove)],
@@ -120,20 +121,32 @@ void main() {
                 GamePackFormKind.pit,
                 GamePackFormKind.notes,
               },
-              notesOnly: true,
+              notesOnly: notesOnly,
             ),
           ),
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    /* Grove reads need real time, so wait until the spinner is gone. */
+    for (var attempt = 0; attempt < 50; attempt++) {
+      if (find.byType(BearingsSpinner).evaluate().isEmpty) break;
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+    }
+    await tester.pump();
   }
+
+  /* Grove saves run on real async, which fake test time never advances. */
+  Future<void> seed(WidgetTester tester, {bool includeNotes = true}) =>
+      tester.runAsync(() => seedReports(includeNotes: includeNotes));
 
   double topOf(WidgetTester tester, String title) =>
       tester.getTopLeft(find.text(title)).dy;
 
   testWidgets('defaults to all sources sorted newest first', (tester) async {
-    await seedReports();
+    await seed(tester);
     await mount(tester);
 
     final match = topOf(tester, 'Match scouting · Team 2046');
@@ -144,7 +157,7 @@ void main() {
   });
 
   testWidgets('filters notes by source', (tester) async {
-    await seedReports();
+    await seed(tester);
     await mount(tester);
 
     await tester.tap(find.text('All sources'));
@@ -166,7 +179,7 @@ void main() {
   });
 
   testWidgets('sorts oldest first when selected', (tester) async {
-    await seedReports();
+    await seed(tester);
     await mount(tester);
 
     await tester.tap(find.text('Newest to oldest'));
@@ -181,10 +194,61 @@ void main() {
     expect(pit, lessThan(notes));
   });
 
+  testWidgets('match reports keep their old view without controls', (
+    tester,
+  ) async {
+    await seed(tester);
+    await mount(tester, notesOnly: false);
+
+    expect(find.text('Source'), findsNothing);
+    expect(find.text('Sort'), findsNothing);
+
+    final match = topOf(tester, 'Match scouting · Team 2046');
+    final pit = topOf(tester, 'Pit scouting · Team 2046');
+    final notes = topOf(tester, 'Field notes · Team 2046');
+    expect(notes, lessThan(pit));
+    expect(pit, lessThan(match));
+  });
+
+  testWidgets('same-time notes keep a steady order in both directions', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      final at = DateTime.utc(2026, 3, 1, 12);
+      for (final id in ['note-a', 'note-b']) {
+        await grove.create(
+          GamePackReport(
+            id: id,
+            event: const EntityRef(event),
+            team: const EntityRef(team),
+            gamePack: const EntityRef('notes-pack'),
+            capturedAt: at,
+            form: 'notes',
+            answers: const {'field_note': 'Same time'},
+          ),
+        );
+      }
+    });
+    await mount(tester);
+
+    double top(String id) => tester
+        .getTopLeft(find.byKey(PageStorageKey(('gamepack_report', id))))
+        .dy;
+
+    expect(top('note-b'), lessThan(top('note-a')));
+
+    await tester.tap(find.text('Newest to oldest'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Oldest to newest'));
+    await tester.pumpAndSettle();
+
+    expect(top('note-a'), lessThan(top('note-b')));
+  });
+
   testWidgets('keeps controls and shows an empty message for no matches', (
     tester,
   ) async {
-    await seedReports(includeNotes: false);
+    await seed(tester, includeNotes: false);
     await mount(tester);
 
     await tester.tap(find.text('All sources'));

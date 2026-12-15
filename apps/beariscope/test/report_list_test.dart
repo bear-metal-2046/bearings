@@ -110,17 +110,17 @@ void main() {
     expect(top(pitTitle), lessThan(top(matchTitle)));
     expect(top(matchTitle), lessThan(top(fieldTitle)));
 
-    // Pick "Oldest first" and check the cards actually swapped order.
-    await tester.tap(find.byTooltip('Sort notes by date'));
+    // Pick "Oldest to newest" and check the cards actually swapped order.
+    await tester.tap(find.text('Newest to oldest'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Oldest first'));
+    await tester.tap(find.text('Oldest to newest'));
     await tester.pumpAndSettle();
 
     expect(top(fieldTitle), lessThan(top(matchTitle)));
     expect(top(matchTitle), lessThan(top(pitTitle)));
 
     // Filter to pit only. The other two notes should be gone.
-    await tester.tap(find.byTooltip('Filter notes by source'));
+    await tester.tap(find.text('All sources'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Pit scouting'));
     await tester.pumpAndSettle();
@@ -129,20 +129,20 @@ void main() {
     expect(find.text(matchTitle), findsNothing);
     expect(find.text(fieldTitle), findsNothing);
 
-    // The filter is multi-select, so add Field notes too and expect both.
-    await tester.tap(find.byTooltip('Filter notes by source'));
+    // Switching the source to Field notes replaces the pit notes.
+    await tester.tap(find.text('Pit scouting').first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Field notes'));
     await tester.pumpAndSettle();
 
-    expect(find.text(pitTitle), findsOneWidget);
+    expect(find.text(pitTitle), findsNothing);
     expect(find.text(fieldTitle), findsOneWidget);
     expect(find.text(matchTitle), findsNothing);
 
-    // Clearing the filter should bring all three notes back.
-    await tester.tap(find.byTooltip('Filter notes by source'));
+    // Choosing All sources should bring all three notes back.
+    await tester.tap(find.text('Field notes').first);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Clear filters'));
+    await tester.tap(find.text('All sources'));
     await tester.pumpAndSettle();
 
     expect(find.text(fieldTitle), findsOneWidget);
