@@ -142,9 +142,12 @@ class Picklist {
       eventKey: json['eventKey']?.toString() ?? '',
       title: json['title']?.toString() ?? 'Untitled Picklist',
       emoji: json['emoji'] as String,
-      teamKeys: (json['teamKeys'] as List<dynamic>? ?? const [])
-          .map((value) => value.toString())
-          .toList(growable: false),
+      // Old saved picklists may contain the same team twice.
+      teamKeys: List.unmodifiable(
+        (json['teamKeys'] as List<dynamic>? ?? const [])
+            .map((value) => value.toString())
+            .toSet(),
+      ),
       createdAt:
           DateTime.tryParse(json['createdAt']?.toString() ?? '') ??
           DateTime.now(),

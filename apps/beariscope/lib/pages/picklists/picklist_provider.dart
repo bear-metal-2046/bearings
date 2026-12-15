@@ -111,10 +111,11 @@ class PicklistLibraryNotifier extends Notifier<List<Picklist>> {
     }
   }
 
-  List<Picklist> _library() => [
-    ..._local.where((picklist) => picklist.eventKey == _eventKey),
-    ..._shared.values,
-  ]..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+  List<Picklist> _library() => mergePicklistCopies(
+    local: _local,
+    shared: _shared.values,
+    eventKey: _eventKey,
+  );
 
   Future<Picklist> create({
     required String title,
@@ -305,6 +306,23 @@ class PicklistLibraryNotifier extends Notifier<List<Picklist>> {
 
   static String _title(String value) =>
       value.trim().isEmpty ? 'Untitled Picklist' : value.trim();
+}
+
+/// Lists each picklist once for the event, preferring the shared copy.
+List<Picklist> mergePicklistCopies({
+  required Iterable<Picklist> local,
+  required Iterable<Picklist> shared,
+  required String eventKey,
+}) {
+  final byId = <String, Picklist>{
+    for (final item in local)
+      if (item.eventKey == eventKey) item.id: item,
+  };
+  for (final item in shared) {
+    byId[item.id] = item;
+  }
+  return byId.values.toList()
+    ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
 }
 
 final picklistLibraryProvider =
