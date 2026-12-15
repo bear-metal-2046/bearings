@@ -9,7 +9,7 @@ import 'package:core/core.dart'
         gamePackSubmitPermission;
 import 'package:beariscope/providers/tba_preferences_provider.dart';
 import 'package:beariscope/widgets/team_card.dart';
- import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -468,8 +468,8 @@ class _MatchPreviewPageState extends ConsumerState<MatchPreviewPage> {
                                           horizontal: 2,
                                         ),
                                         child: Semantics(
-                                          selected: page.round() ==
-                                              startIndex + i,
+                                          selected:
+                                              page.round() == startIndex + i,
                                           child: TextButton(
                                             style: TextButton.styleFrom(
                                               foregroundColor: color,
@@ -485,8 +485,8 @@ class _MatchPreviewPageState extends ConsumerState<MatchPreviewPage> {
                                               visualDensity:
                                                   VisualDensity.compact,
                                             ),
-                                            onPressed: () => _pageController
-                                                ?.animateToPage(
+                                            onPressed: () =>
+                                                _pageController?.animateToPage(
                                                   startIndex + i,
                                                   duration: const Duration(
                                                     milliseconds: 250,
