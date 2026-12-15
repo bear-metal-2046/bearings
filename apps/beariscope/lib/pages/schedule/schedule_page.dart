@@ -163,8 +163,7 @@ class _SchedulePageState extends ConsumerState<SchedulePage> {
               matches: _filter == _MatchFilter.all
                   ? value.matches
                   : value.matches.where((match) => match.includes2046).toList(),
-                        .where((match) => match.includes2046)
-                        .toList(),
+              .where((match) => match.includes2046).toList(),
               latestFirst: latestFirst,
               onRefresh: refreshSchedule,
             );
