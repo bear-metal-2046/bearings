@@ -127,6 +127,11 @@ class PitsScoutingHomePageState extends ConsumerState<PitsScoutingHomePage> {
     }
 
     final pitLayout = ref.watch(pitsMapProvider);
+    final pitLayoutAsync = pitLayout.whenData(
+      (snapshot) => snapshot?.requireAvailable().items.singleOrNull,
+    );
+    final mapAvailable =
+        pitLayoutAsync.hasValue && pitLayoutAsync.value?.map != null;
     final teamNameMap = {
       for (final team in teamsAsync.value ?? const <Team>[])
         team.number: team.name,
@@ -151,6 +156,55 @@ class PitsScoutingHomePageState extends ConsumerState<PitsScoutingHomePage> {
         ),
       ),
       data: builder,
+    );
+
+    final progress = teamsAsync.when(
+      loading: () => const Padding(
+        padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: LinearProgressIndicator(),
+      ),
+      error: (_, _) => const SizedBox.shrink(),
+      data: (teams) => PitsProgressBar(
+        numberOfTeams: teams.length,
+        currentScoutedTeams: teams
+            .where((team) => scoutedNums?.contains(team.number) ?? false)
+            .length,
+      ),
+    );
+
+    final listPage = BearingsPage(
+      header: mapAvailable ? null : progress,
+      search: BearingsSearch(
+        controller: searchController,
+        focusNode: searchFocusNode,
+        hintText: 'Team name or number',
+      ),
+      bodyBuilder: (context, layout) => RefreshIndicator(
+        onRefresh: refreshData,
+        child: withTeams(
+          (teams) => _buildTeamList(
+            context,
+            filterPitsTeams(
+              teams: teams,
+              query: searchController.text,
+              scoutedTeamNumbers: scoutedNums ?? const {},
+              statusFilter: scoutedNums == null
+                  ? PitsScoutingFilter.allTeams
+                  : _statusFilter,
+            ),
+            scoutedNums,
+            reports,
+            scoutNames,
+            unavailableMessage: release == null
+                ? 'No GamePack is assigned to this event yet.'
+                : pitForm == null
+                ? 'The assigned GamePack does not include a pit scouting form.'
+                : null,
+            openTeam: canOpen ? openTeam : null,
+            padding: layout.scrollPadding,
+          ),
+        ),
+      ),
     );
 
     return BearingsScaffold(
@@ -182,91 +236,32 @@ class PitsScoutingHomePageState extends ConsumerState<PitsScoutingHomePage> {
           ],
         ),
       ],
-      content: BearingsTabs(
-        tabs: [
-          BearingsTab(
-            id: 'map',
-            label: const Text('Map'),
-            swipeEnabled: false,
-            page: BearingsPage(
-              bodyBuilder: (context, layout) => _buildMapView(
-                context,
-                result: pitLayout,
-                scoutedNums: scoutedNums,
-                teamNameMap: teamNameMap,
-                openTeam: canOpen ? openTeam : null,
-              ),
-            ),
-          ),
-          BearingsTab(
-            id: 'list',
-            label: const Text('List'),
-            page: BearingsPage(
-              search: BearingsSearch(
-                controller: searchController,
-                focusNode: searchFocusNode,
-                hintText: 'Team name or number',
-              ),
-              bodyBuilder: (context, layout) => RefreshIndicator(
-                onRefresh: refreshData,
-                child: withTeams(
-                  (teams) => _buildTeamList(
-                    context,
-                    filterPitsTeams(
-                      teams: teams,
-                      query: searchController.text,
-                      scoutedTeamNumbers: scoutedNums ?? const {},
-                      statusFilter: scoutedNums == null
-                          ? PitsScoutingFilter.allTeams
-                          : _statusFilter,
+      content: mapAvailable
+          ? BearingsTabs(
+              tabs: [
+                BearingsTab(
+                  id: 'map',
+                  label: const Text('Map'),
+                  swipeEnabled: false,
+                  page: BearingsPage(
+                    bodyBuilder: (context, layout) => _buildMapView(
+                      context,
+                      result: pitLayout,
+                      scoutedNums: scoutedNums,
+                      teamNameMap: teamNameMap,
+                      openTeam: canOpen ? openTeam : null,
                     ),
-                    scoutedNums,
-                    reports,
-                    scoutNames,
-                    unavailableMessage: release == null
-                        ? 'No GamePack is assigned to this event yet.'
-                        : pitForm == null
-                        ? 'The assigned GamePack does not include a pit scouting form.'
-                        : null,
-                    openTeam: canOpen ? openTeam : null,
-                    padding: layout.scrollPadding,
                   ),
                 ),
-              ),
-            ),
-          ),
-        ],
-        belowTabs:
-            // Loads all the team data outside of _buildListTab()
-            teamsAsync.when(
-              // Padding prevents "Failed to update ui" error
-              loading: () => const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
-                child: Center(child: LinearProgressIndicator()),
-              ),
-              // Default error status view for .when
-              error: (err, stack) => BearingsStatusView(
-                icon: LucideIcons.circleAlert,
-                iconColor: Theme.of(context).colorScheme.error,
-                title: 'Teams unavailable',
-                subtitle: 'Error loading teams: $err',
-                action: FilledButton.icon(
-                  onPressed: () => ref.invalidate(pitsTeamsProvider),
-                  icon: const Icon(LucideIcons.rotateCw),
-                  label: const Text('Retry'),
+                BearingsTab(
+                  id: 'list',
+                  label: const Text('List'),
+                  page: listPage,
                 ),
-              ),
-              data: (teams) {
-                // Progress bar at the top of the Pits Scouting Page
-                return PitsProgressBar(
-                  numberOfTeams: teams.length,
-                  currentScoutedTeams: teams
-                      .where((t) => scoutedNums?.contains(t.number) ?? false)
-                      .length,
-                );
-              },
-            ),
-      ),
+              ],
+              belowTabs: progress,
+            )
+          : listPage,
     );
   }
 

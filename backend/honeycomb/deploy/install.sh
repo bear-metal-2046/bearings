@@ -70,6 +70,11 @@ if (( ${#packages[@]} )); then
   apt-get install -y "${packages[@]}"
 fi
 
+deploy_dir=$(cd -- "$(dirname -- "$0")" && pwd)
+bash "$deploy_dir/install-backups.sh"
+systemctl start honeycomb-backup@deployment.service ||
+  fail 'Pre-deployment SQLite backup failed. See journalctl -u honeycomb-backup@deployment.service.'
+
 if ! id honeycomb >/dev/null 2>&1; then
   useradd --system --user-group --home-dir /var/lib/honeycomb --shell /usr/sbin/nologin honeycomb
 fi

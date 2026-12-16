@@ -1,0 +1,8 @@
+[Unit]
+Description=Honeycomb SQLite backup (%i)
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/honeycomb.env
+ExecStart=/usr/local/sbin/honeycomb-backup %i
+TimeoutStartSec=10min

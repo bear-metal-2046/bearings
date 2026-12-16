@@ -16,6 +16,7 @@ dependencies:
   riverpod_annotation: ^4.0.8
   http: ^1.6.0
   uuid: ^4.6.0
+  wakelock_plus: ^1.8.2
   flutter:
     sdk: flutter
   cupertino_icons: ^2.0.0

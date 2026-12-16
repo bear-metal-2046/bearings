@@ -56,7 +56,7 @@ class _PostSignInOnboardingPageState
 
     ref.read(postSignInFlowPendingProvider.notifier).clearPending();
     if (mounted) {
-      context.go('/up_next');
+      context.go('/schedule');
     }
   }
 

@@ -38,7 +38,9 @@ if [[ ! $staging =~ ^/tmp/honeycomb-upload\.[A-Za-z0-9]+$ ]]; then
   exit 1
 fi
 trap 'ssh "$ssh_host" "rm -r -- $staging" || true' EXIT
-scp "$deploy_dir/install.sh" "$ssh_host:$staging/install.sh"
+scp "$deploy_dir/install.sh" "$deploy_dir/install-backups.sh" "$deploy_dir/backup.sh" \
+  "$deploy_dir/honeycomb-backup@.service" "$deploy_dir/honeycomb-backup-hourly.timer" \
+  "$deploy_dir/honeycomb-backup-daily.timer" "$ssh_host:$staging/"
 
 if [[ $uploaded == true ]]; then
   remote_bundle='"$HOME/bundle"'

@@ -11,6 +11,7 @@ hooks:
       local_build: true
 
 workspace:
+  - apps/bearpath
   - apps/beariscope
   - apps/bearimetric
   - apps/bearisight
@@ -35,8 +36,18 @@ dev_dependencies:
   melos: ^8.10.1
   xml: ^6.6.1
 
+# PathPlanner's nt4 package has not yet widened its web_socket_channel
+# constraint beyond ^2.4.0. Its API usage remains compatible with 3.x, which
+# is required by the existing grove package.
+dependency_overrides:
+  # Mockito's generator has not yet widened its build constraint to the
+  # version required by the workspace's build_runner.
+  build: ^5.0.0
+  web_socket_channel: ^3.0.3
+
 melos:
   packages:
+    - apps/bearpath
     - apps/beariscope
     - apps/bearimetric
     - apps/bearisight

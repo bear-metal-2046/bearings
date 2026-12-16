@@ -57,13 +57,13 @@ class PitsScoutingTeamCard extends StatelessWidget {
 
 // Progress bar that appears at the top of the Pits Scouting page
 class PitsProgressBar extends StatefulWidget {
-  final int _numberOfTeams;
-  final int _currentScoutedTeams;
+  final int numberOfTeams;
+  final int currentScoutedTeams;
 
   const PitsProgressBar({
     super.key,
-    required this._numberOfTeams,
-    required this._currentScoutedTeams,
+    required this.numberOfTeams,
+    required this.currentScoutedTeams,
   });
 
   @override
@@ -79,8 +79,8 @@ class PitsProgressBarState extends State<PitsProgressBar> {
         progressColor: Theme.of(context).colorScheme.primary,
         backgroundColor: Theme.of(context).colorScheme.primaryContainer,
         // Prevents the maxSteps parameter from being 0 or less
-        maxSteps: widget._numberOfTeams <= 0 ? 1 : widget._numberOfTeams,
-        currentStep: widget._currentScoutedTeams,
+        maxSteps: widget.numberOfTeams <= 0 ? 1 : widget.numberOfTeams,
+        currentStep: widget.currentScoutedTeams,
         labelType: LabelType.percentage,
         labelColor: Theme.of(context).colorScheme.onPrimary,
         labelFontWeight: FontWeight.bold,

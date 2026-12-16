@@ -565,9 +565,11 @@ Widget _answerSlider(
     min: low,
     max: high,
     value: current,
+    // Displays the new value when changed
     onChanged: change == null || low == high
         ? null
-        : (number) => change(isInteger ? number.round() : number),
+        // The number displayed is always a whole number
+        : (number) => change(isInteger ? number : number.round()),
   );
 }
 
