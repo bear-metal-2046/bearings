@@ -33,14 +33,19 @@ class _MatchSelectPageState extends ConsumerState<MatchSelectPage> {
 
   void _jumpToMatch(List<CompetitionMatch> matches, String raw) {
     // Ignore invalid input, then find the matching qualification match number.
-    final number = int.tryParse(raw.trim());
-    if (number == null) return;
+    final number = int.tryParse(raw);
+    if (number == null || number < 1) {
+      setState(() {});
+      return;
+    }
     final target = matches
         .where((m) => m.level == 'qm' && m.matchNumber == number)
         .firstOrNull;
     if (target != null) {
       // Update the preview; the session is committed only after pressing Go.
       _selectMatch(target);
+    } else {
+      setState(() {});
     }
   }
 
@@ -122,11 +127,45 @@ class _MatchSelectPageState extends ConsumerState<MatchSelectPage> {
 
     // Keep only matches this scout can handle, in the order used by the match controls.
     final schedule = ref.watch(matchesProvider(eventKey));
+    // Use the schedule's highest qualification number as the jump field's upper limit.
+    final maxQualificationMatchNumber = (schedule.value ?? [])
+        .where((match) => match.level == 'qm')
+        .map((match) => match.matchNumber)
+        .fold<int?>(
+          null,
+          (largest, number) =>
+              largest == null || number > largest ? number : largest,
+        );
     final matches =
         (schedule.value ?? [])
             .where((match) => canScoutMatch(match, position))
             .toList()
           ..sort(compareScoutingMatches);
+    // Keep the Go action disabled until the entered number is a usable match number.
+    String? matchNumberError;
+    if (matches.length > 1) {
+      final rawNumber = _jumpController.text;
+      final number = int.tryParse(rawNumber);
+      if (rawNumber.isEmpty) {
+        matchNumberError = 'Enter a match number.';
+      } else if (!RegExp(r'^[0-9]+$').hasMatch(rawNumber)) {
+        matchNumberError = 'Use numerals only.';
+      } else if (number == null) {
+        matchNumberError = 'Enter a valid match number.';
+      } else if (number < 1) {
+        matchNumberError = 'Match number must be at least 1.';
+      } else if (maxQualificationMatchNumber == null ||
+          maxQualificationMatchNumber < 1) {
+        matchNumberError = 'No qualification matches are available.';
+      } else if (number > maxQualificationMatchNumber) {
+        matchNumberError =
+            'Match number cannot exceed $maxQualificationMatchNumber.';
+      } else if (!matches.any(
+        (match) => match.level == 'qm' && match.matchNumber == number,
+      )) {
+        matchNumberError = 'That qualification match is unavailable.';
+      }
+    }
     // Prefer the page's temporary selection, then the session selection, then the first match.
     final requestedId = _selectedId ?? session.matchId;
     final selected = matches
@@ -140,7 +179,7 @@ class _MatchSelectPageState extends ConsumerState<MatchSelectPage> {
       final initialMatchNumber = preview.matchNumber.toString();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && _jumpController.text.isEmpty) {
-          _jumpController.text = initialMatchNumber;
+          setState(() => _jumpController.text = initialMatchNumber);
         }
       });
     }
@@ -272,6 +311,17 @@ class _MatchSelectPageState extends ConsumerState<MatchSelectPage> {
                               ),
                             ],
                           ),
+                          if (matchNumberError != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: Text(
+                                matchNumberError,
+                                style: TextStyle(
+                                  color: Theme.of(context).colorScheme.error,
+                                ),
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
                           const SizedBox(height: 8),
                           // The slider selects any match in the filtered schedule.
                           Slider(
@@ -306,7 +356,10 @@ class _MatchSelectPageState extends ConsumerState<MatchSelectPage> {
                           width: double.infinity,
                           height: 56,
                           child: FilledButton.icon(
-                            onPressed: chosen != null && packReady
+                            onPressed:
+                                chosen != null &&
+                                    packReady &&
+                                    matchNumberError == null
                                 ? () {
                                     ref
                                         .read(scoutingSessionProvider.notifier)
