@@ -163,7 +163,6 @@ class _SchedulePageState extends ConsumerState<SchedulePage> {
               matches: _filter == _MatchFilter.all
                   ? value.matches
                   : value.matches.where((match) => match.includes2046).toList(),
-              .where((match) => match.includes2046).toList(),
               latestFirst: latestFirst,
               onRefresh: refreshSchedule,
             );
@@ -172,9 +171,9 @@ class _SchedulePageState extends ConsumerState<SchedulePage> {
             matches: value.matches,
             bearMetalOnly: _filter == _MatchFilter.bearMetal,
             latestFirst: latestFirst,
-            source: upNext.source,
-            nexusProblem: upNext.nexusProblem,
-            eventContext: upNext.eventContext,
+            source: value.source,
+            nexusProblem: value.nexusProblem,
+            eventContext: value.eventContext,
             onRefresh: refreshSchedule,
           );
         },
@@ -238,7 +237,7 @@ class _MatchList extends StatelessWidget {
   final List<ScheduleMatch> matches;
   final bool bearMetalOnly;
   final bool latestFirst;
-  final UpNextSource source;
+  final ScheduleSource source;
   final String? nexusProblem;
   final EventStatusSnapshot? eventContext;
   final Future<void> Function() onRefresh;
@@ -319,7 +318,7 @@ class _ScheduleList extends StatelessWidget {
     required this.onRefresh,
   });
 
-  final List<UpNextMatch> matches;
+  final List<ScheduleMatch> matches;
   final bool latestFirst;
   final Future<void> Function() onRefresh;
 
@@ -343,7 +342,7 @@ class _ScheduleList extends StatelessWidget {
             )
           else
             for (final match in latestFirst ? matches.reversed : matches)
-              UpNextScheduleCard(key: ValueKey(match.key), match: match),
+              ScheduleCard(key: ValueKey(match.key), match: match),
         ],
       ),
     );

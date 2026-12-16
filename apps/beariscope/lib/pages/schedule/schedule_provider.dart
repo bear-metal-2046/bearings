@@ -39,7 +39,7 @@ final scheduleProvider = Provider.autoDispose<AsyncValue<ScheduleData>>((ref) {
           int? allianceOf(List<String> teams) =>
               match.level == 'qm' ? null : allianceNumberFor(teams, alliances);
 
-          return UpNextMatch(
+          return ScheduleMatch(
             match: match,
             bracket: feed.doubleElimination ? bracketFor(match) : null,
             redAllianceNumber: allianceOf(match.redTeamKeys),
@@ -59,7 +59,7 @@ final scheduleProvider = Provider.autoDispose<AsyncValue<ScheduleData>>((ref) {
             return 1;
           }
 
-          return compareMatchesForUpNext(a.match, b.match);
+          return compareScheduleMatches(a.match, b.match);
         });
 
     return ScheduleData(
