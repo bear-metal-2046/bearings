@@ -1,6 +1,6 @@
 name: beariscope
 description: "FRC strategy data viewer developed by Bear Metal, team 2046"
-version: 26.6.3+24
+version: 26.7.0+25
 resolution: workspace
 publish_to: none
 

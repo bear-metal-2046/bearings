@@ -1,5 +1,53 @@
 # Changelog
 
+## v26.7.0
+**Released:** 2026-12-16
+
+### Bug Fixes
+- beariscope: Use bone-fracture icons for robot breakdowns (c8396a0)
+- beariscope: Nexus up next (0cc0ef4)
+- beariscope: Pit scouter names are no longer identifiable in anonymized exports (b1458ab)
+- bearimetric: Stop camera after provision (b8ab267)
+- beariscope: Migrate macOS builds to SwiftPM (ad24052)
+- beariscope: Scout audit match goes to fullscreen (3a7deb2)
+- beariscope: Fixed scout audit so it only flags matches after the latest completed match as incomplete (616594e)
+
+
+### Chores
+- ci: Remove pull request commit lint check (0b5338a)
+- repo: Add issue drafter skill (b3b693a)
+- repo: Update dependencies and flutter to latest (20d5f23)
+- docs: Document the GitHub workflow (cdac5a5)
+- repo: Scaffold new apps (cefbd0b)
+- repo: Add agent config rule files (c327960)
+- honeycomb: Add backup functionality (240e79f)
+- repo: Add pathplanner fork to repo (5cec793)
+
+
+### Features
+- beariscope: Unify event names and icons (8c7946d)
+- beariscope: Copy match strategy messages from Match Preview (f663cd2)
+- beariscope: Add screenshot protection to picklists (84e1fc3)
+- beariscope: Add system accent color support (bdacca6)
+- beariscope: Add flash cards and unified modals throughout app (517d636)
+- beariscope: Add consistency on Y-axis scales for team card graphs (4d1cdd7)
+- beariscope: Jump to a teams details from their card in picklist (adb2472)
+- repo: Unify app icon look and add automatic generation (e9f9849)
+- beariscope: Ignore punctuation when searching for a team (8c29aa8)
+- Feat!(workspace): dart honeycomb, more shared components, switch to grove sync and gamepacks (bb82349)
+- beariscope: Scope everything to current season and allow changing seasons (31b8cc0)
+- bearimetric: Add scouting session resume (5b09622)
+- beariscope: Add demo mode (7e57420)
+- bearimetric: Scouting screen keeps screen on (ba8e549)
+- beariscope: Change up next page to schedule (f7c7c61)
+- ui: Slider display change (b9f2e1a)
+- beariscope: Made PicklistPresenceStack clickable (a0711cb)
+- beariscope: Map tab on Pits page disappears when map in unavailable (a83dba9)
+- beariscope: Add a progress bar to pits scouting list view (db4c350)
+- beariscope: 85 filter and sort team notes (7cf86c6)
+- beariscope: Add a filter up next and remove dates from events without them (391caed)
+
+
 ## v26.6.3
 **Released:** 2026-09-17
 

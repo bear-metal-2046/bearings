@@ -1,6 +1,6 @@
 name: grove
 description: Typed shared entities, reactive queries and synchronization for Bearings.
-version: 26.6.3+24
+version: 26.7.0+25
 publish_to: none
 resolution: workspace
 environment:
