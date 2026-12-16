@@ -126,7 +126,9 @@ void main() {
 
       try {
         await mount(const PitsScoutingHomePage());
-        await tap('List');
+        expect(find.text('Map'), findsNothing);
+        expect(find.text('List'), findsNothing);
+        expect(find.text('Cybercats'), findsOneWidget);
         await tap('Cybercats');
         expect(find.byType(GamePackReportPage), findsOneWidget);
         await tester.enterText(input('Hopper Size (Max. Fuel Quantity)'), '20');

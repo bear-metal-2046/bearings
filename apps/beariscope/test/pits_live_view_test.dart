@@ -131,6 +131,8 @@ void main() {
     }
 
     await pumpUpdates(expectMap: false);
+    expect(find.text('Map'), findsOneWidget);
+    expect(find.text('List'), findsOneWidget);
     final viewer = tester.widget<InteractiveViewer>(map);
     final controller = viewer.transformationController!;
     final zoomed = Matrix4.identity()
