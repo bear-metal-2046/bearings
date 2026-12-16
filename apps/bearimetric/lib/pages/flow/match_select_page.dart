@@ -227,7 +227,10 @@ class _MatchSelectPageState extends ConsumerState<MatchSelectPage> {
                       const SizedBox(height: 8),
                       Text(
                             'Position: ${position.displayName}',
-                            style: TextStyle(color: Colors.black54, fontSize: 25),
+                            style: TextStyle(
+                              color: Colors.black54,
+                              fontSize: 25,
+                            ),
                           )
                           .animate()
                           .fadeIn(delay: 100.ms, duration: 500.ms)
@@ -240,7 +243,10 @@ class _MatchSelectPageState extends ConsumerState<MatchSelectPage> {
                           ),
                       Text(
                             'Scout: ${session.scout?.name ?? "—"}',
-                            style: TextStyle(color: Colors.black54, fontSize: 25),//Theme.of(context).textTheme.headlineSmall,
+                            style: TextStyle(
+                              color: Colors.black54,
+                              fontSize: 25,
+                            ), //Theme.of(context).textTheme.headlineSmall,
                           )
                           .animate()
                           .fadeIn(delay: 150.ms, duration: 500.ms)
