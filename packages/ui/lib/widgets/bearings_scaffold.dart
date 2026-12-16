@@ -216,7 +216,11 @@ class BearingsScaffold extends StatelessWidget {
                 // Using PreferredSize enables the ability for multiple widgets to
                 // be in the same location and have similar properties to a TabBar
                 : PreferredSize(
-                    preferredSize: Size.fromHeight(55),
+                    // The size of the PitsProgressBar and TabBar fit within
+                    // this preferredSize Size.fromHeight()
+                    // If a change in the size of bottom for BearingsScaffold,
+                    // please modify this number
+                    preferredSize: Size.fromHeight(66),
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       // Prevents the Column from taking up the whole screen
