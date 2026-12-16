@@ -130,9 +130,8 @@ class PitsScoutingHomePageState extends ConsumerState<PitsScoutingHomePage> {
     final pitLayoutAsync = pitLayout.whenData(
       (snapshot) => snapshot?.requireAvailable().items.singleOrNull,
     );
-    final showMapTab =
-        pitLayoutAsync.isLoading ||
-        (pitLayoutAsync.hasValue && pitLayoutAsync.value?.map != null);
+    final mapAvailable =
+        pitLayoutAsync.hasValue && pitLayoutAsync.value?.map != null;
     final teamNameMap = {
       for (final team in teamsAsync.value ?? const <Team>[])
         team.number: team.name,
@@ -157,6 +156,40 @@ class PitsScoutingHomePageState extends ConsumerState<PitsScoutingHomePage> {
         ),
       ),
       data: builder,
+    );
+
+    final listPage = BearingsPage(
+      search: BearingsSearch(
+        controller: searchController,
+        focusNode: searchFocusNode,
+        hintText: 'Team name or number',
+      ),
+      bodyBuilder: (context, layout) => RefreshIndicator(
+        onRefresh: refreshData,
+        child: withTeams(
+          (teams) => _buildTeamList(
+            context,
+            filterPitsTeams(
+              teams: teams,
+              query: searchController.text,
+              scoutedTeamNumbers: scoutedNums ?? const {},
+              statusFilter: scoutedNums == null
+                  ? PitsScoutingFilter.allTeams
+                  : _statusFilter,
+            ),
+            scoutedNums,
+            reports,
+            scoutNames,
+            unavailableMessage: release == null
+                ? 'No GamePack is assigned to this event yet.'
+                : pitForm == null
+                ? 'The assigned GamePack does not include a pit scouting form.'
+                : null,
+            openTeam: canOpen ? openTeam : null,
+            padding: layout.scrollPadding,
+          ),
+        ),
+      ),
     );
 
     return BearingsScaffold(
@@ -188,62 +221,31 @@ class PitsScoutingHomePageState extends ConsumerState<PitsScoutingHomePage> {
           ],
         ),
       ],
-      content: BearingsTabs(
-        tabs: [
-          if (showMapTab)
-            BearingsTab(
-              id: 'map',
-              label: const Text('Map'),
-              swipeEnabled: false,
-              page: BearingsPage(
-                bodyBuilder: (context, layout) => _buildMapView(
-                  context,
-                  result: pitLayout,
-                  scoutedNums: scoutedNums,
-                  teamNameMap: teamNameMap,
-                  openTeam: canOpen ? openTeam : null,
-                ),
-              ),
-            ),
-          BearingsTab(
-            id: 'list',
-            label: const Text('List'),
-            page: BearingsPage(
-              search: BearingsSearch(
-                controller: searchController,
-                focusNode: searchFocusNode,
-                hintText: 'Team name or number',
-              ),
-              bodyBuilder: (context, layout) => RefreshIndicator(
-                onRefresh: refreshData,
-                child: withTeams(
-                  (teams) => _buildTeamList(
-                    context,
-                    filterPitsTeams(
-                      teams: teams,
-                      query: searchController.text,
-                      scoutedTeamNumbers: scoutedNums ?? const {},
-                      statusFilter: scoutedNums == null
-                          ? PitsScoutingFilter.allTeams
-                          : _statusFilter,
+      content: mapAvailable
+          ? BearingsTabs(
+              tabs: [
+                BearingsTab(
+                  id: 'map',
+                  label: const Text('Map'),
+                  swipeEnabled: false,
+                  page: BearingsPage(
+                    bodyBuilder: (context, layout) => _buildMapView(
+                      context,
+                      result: pitLayout,
+                      scoutedNums: scoutedNums,
+                      teamNameMap: teamNameMap,
+                      openTeam: canOpen ? openTeam : null,
                     ),
-                    scoutedNums,
-                    reports,
-                    scoutNames,
-                    unavailableMessage: release == null
-                        ? 'No GamePack is assigned to this event yet.'
-                        : pitForm == null
-                        ? 'The assigned GamePack does not include a pit scouting form.'
-                        : null,
-                    openTeam: canOpen ? openTeam : null,
-                    padding: layout.scrollPadding,
                   ),
                 ),
-              ),
-            ),
-          ),
-        ],
-      ),
+                BearingsTab(
+                  id: 'list',
+                  label: const Text('List'),
+                  page: listPage,
+                ),
+              ],
+            )
+          : listPage,
     );
   }
 
