@@ -508,13 +508,21 @@ class _PicklistEditorPageState extends ConsumerState<PicklistEditorPage>
     if (!_isDesktopLayout && _isDraggingTeam) _mobileLibraryExpanded = false;
     _setTeamDragging(null);
     HapticFeedback.mediumImpact();
+
+    final isNoteTemplate = teamKey.startsWith('note-template:');
+    final itemKey = isNoteTemplate
+        ? 'note-${DateTime.now().microsecondsSinceEpoch}'
+        : teamKey;
+
     final teams = [...picklist.teamKeys];
-    final previous = teams.indexOf(teamKey);
-    if (previous >= 0) {
-      teams.removeAt(previous);
-      if (previous < index) index--;
+    if (!isNoteTemplate) {
+      final previous = teams.indexOf(itemKey);
+      if (previous >= 0) {
+        teams.removeAt(previous);
+        if (previous < index) index--;
+      }
     }
-    teams.insert(index.clamp(0, teams.length), teamKey);
+    teams.insert(index.clamp(0, teams.length), itemKey);
     unawaited(_setTeams(picklist, teams));
   }
 
@@ -735,6 +743,10 @@ class _TeamLibraryState extends ConsumerState<_TeamLibrary> {
   Set<String> _filterIds = {};
   bool _metricAscending = false;
 
+  final _noteControllers = <String, TextEditingController>{};
+  TextEditingController _controllerFor(String key) =>
+      _noteControllers.putIfAbsent(key, () => TextEditingController());
+
   @override
   void initState() {
     super.initState();
@@ -757,6 +769,10 @@ class _TeamLibraryState extends ConsumerState<_TeamLibrary> {
       ..removeListener(_searchChanged)
       ..dispose();
     _searchFocusNode.dispose();
+    for (final controller in _noteControllers.values) {
+      controller.dispose();
+    }
+    _noteControllers.clear();
     super.dispose();
   }
 
@@ -899,34 +915,39 @@ class _TeamLibraryState extends ConsumerState<_TeamLibrary> {
                     return ListView.separated(
                       padding: const EdgeInsets.all(12),
                       itemCount: teams.length,
-                      separatorBuilder: (context, index) =>
-                          const SizedBox(height: 8),
-                      itemBuilder: (context, index) => Center(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 600),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              _draggableTeam(
-                                teams[index],
-                                avatarByTeam[teams[index].key],
-                              ),
-                              if (values[teams[index].key] case final value?)
-                                Padding(
-                                  padding: const EdgeInsets.fromLTRB(
-                                    12,
-                                    0,
-                                    12,
-                                    4,
-                                  ),
-                                  child: Text(
-                                    '${selectedMetric!.label} · ${formatGamePackValue(value)}',
-                                  ),
+                      separatorBuilder: (context, index) => const SizedBox(height: 8),
+                      itemBuilder: (context, index) {
+                        final team = teams[index];
+                        final templateKey = 'note-template:${team.key}';
+                        return Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 600),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                _draggableTeam(team, avatarByTeam[team.key]),
+                                const SizedBox(height: 6),
+                                _EditorNoteTile(
+                                  noteId: templateKey,
+                                  noteController: _controllerFor(templateKey),
+                                  hintText: 'Note for team ${team.number}',
+                                  draggable: true,
+                                  onDraggingChanged: widget.onDraggingChanged,
+                                  onDragUpdate: widget.onDragUpdate,
+                                  action: const SizedBox.shrink(),
                                 ),
-                            ],
+                                if (values[team.key] case final value?)
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+                                    child: Text(
+                                      '${selectedMetric!.label} · ${formatGamePackValue(value)}',
+                                    ),
+                                  ),
+                              ],
+                            ),
                           ),
-                        ),
-                      ),
+                        );
+                      },
                     );
                   },
                 ),
@@ -1274,6 +1295,178 @@ class _EditorTeamTile extends StatelessWidget {
   );
 }
 
+//note cards
+class _EditorNoteTile extends StatelessWidget {
+  final String noteId;
+  final TextEditingController? noteController;
+  final String hintText;
+  final bool selected;
+  final bool draggable;
+  final int? rank;
+  final Widget action;
+  final ValueChanged<String?> onDraggingChanged;
+  final ValueChanged<Offset> onDragUpdate;
+
+  const _EditorNoteTile({
+    required this.noteId,
+    required this.action,
+    required this.onDraggingChanged,
+    required this.onDragUpdate,
+    this.noteController,
+    this.hintText = 'Write a note',
+    this.selected = false,
+    this.draggable = true,
+    this.rank,
+  });
+
+  Widget _noteContent(
+      BuildContext context,
+      {int? landingRank,
+        bool isFeedback = false,
+      }) {
+    final rank = landingRank ?? this.rank;
+    final currentText = noteController?.text ?? '';
+    return Row(
+      children: [
+        if (rank != null)
+          SizedBox(
+            width: 28,
+            child: AnimatedSwitcher(
+              duration: _motionDuration(context),
+              child: Text(
+                '$rank',
+                key: ValueKey(rank),
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.labelLarge,
+              ),
+            ),
+          ),
+        const SizedBox (width: 12,),
+        Expanded(
+          child: isFeedback
+              ? Text(
+            currentText.trim().isEmpty ? hintText : currentText.trim(),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.bodyMedium,
+          )
+              : Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: TextField(
+              controller: noteController,
+              maxLines: null,
+              decoration: InputDecoration.collapsed(hintText: hintText),
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          ),
+        )
+      ],
+    );
+  }
+
+  Widget _card(
+      BuildContext context, {
+        int? landingRank,
+        bool placeholder = false,
+        bool isFeedback = false,
+      }) {
+    final content = _noteContent(context, landingRank: landingRank, isFeedback: isFeedback);
+    return Material(
+      color: Theme.of(context).colorScheme.surfaceContainer,
+      borderRadius: BorderRadius.circular(12),
+      clipBehavior: Clip.antiAlias,
+      child: Row(
+        children: [
+          Expanded(
+            child: placeholder ? Opacity(opacity: .2, child: content) : content,
+          ),
+          if (landingRank == null)
+            action
+          else
+            const SizedBox(
+              width: 48,
+              height: 48,
+              child: Icon(LucideIcons.gripVertical, size: 20),
+            ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final presentation = _DragPresentationScope.of(context);
+
+      Widget present(Widget child) => AnimatedSize(
+        duration: _motionDuration(context),
+        curve: Curves.easeOutCubic,
+        alignment: Alignment.topCenter,
+        child: AnimatedOpacity(
+          opacity: selected ? .5 : 1,
+          duration: _motionDuration(context),
+          child: child,
+        ),
+      );
+
+      final card = _card(context);
+      if (selected || !draggable) {
+        return present(card);
+      }
+
+      final feedbackCard = _card(context, isFeedback: true);
+      final feedback = SizedBox(
+        width: constraints.maxWidth,
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0, end: 1),
+          duration: _motionDuration(context),
+          curve: Curves.easeOutCubic,
+          builder: (context, value, child) => Transform.scale(
+            scale: 1 + .025 * value,
+            child: Material(
+              key: presentation.feedbackKey,
+              animationDuration: Duration.zero,
+              elevation: 12 * value,
+              borderRadius: BorderRadius.circular(12),
+              child: child,
+            ),
+          ),
+          child: feedbackCard,
+        ),
+      );
+
+      void start() {
+        presentation.cardBuilder = (rank) => _card(context, landingRank: rank);
+        HapticFeedback.selectionClick();
+        onDraggingChanged(noteId);
+      }
+
+      void finish() {
+        presentation.cardBuilder = null;
+        onDraggingChanged(null);
+      }
+
+      return present(
+        MouseRegion(
+          cursor: SystemMouseCursors.grab,
+          child: EditorDraggable<String>(
+            data: noteId,
+            canStart: () => presentation.cardBuilder == null,
+            feedback: feedback,
+            childWhenDragging: _card(context, placeholder: true),
+            onDragStarted: start,
+            onDragUpdate: (details) => onDragUpdate(details.globalPosition),
+            onDragCompleted: finish,
+            onDraggableCanceled: (_, _) => finish(),
+            child: card,
+          ),
+        ),
+      );
+    },
+  );
+}
+
+
 class _PicklistSurface extends ConsumerStatefulWidget {
   final Picklist picklist;
   final bool canEdit;
@@ -1298,6 +1491,10 @@ class _PicklistSurface extends ConsumerStatefulWidget {
 }
 
 class _PicklistSurfaceState extends ConsumerState<_PicklistSurface> {
+  final _noteControllers = <String, TextEditingController>{};
+
+  TextEditingController _controllerForNote(String noteId) =>
+      _noteControllers.putIfAbsent(noteId, () => TextEditingController());
   final _scrollController = ScrollController();
   Timer? _scrollTimer;
   double _scrollStep = 0;
@@ -1424,6 +1621,10 @@ class _PicklistSurfaceState extends ConsumerState<_PicklistSurface> {
     _stopScrolling();
     widget.dragPosition.removeListener(_dragMoved);
     _scrollController.dispose();
+    for (final controller in _noteControllers.values) {
+      controller.dispose();
+    }
+    _noteControllers.clear();
     super.dispose();
   }
 
@@ -1453,17 +1654,21 @@ class _PicklistSurfaceState extends ConsumerState<_PicklistSurface> {
             constraints: const BoxConstraints(maxWidth: 720),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
-              child: _EditorTeamTile(
-                teamKey: teams[index],
-                team: resolvedTeams[teams[index]],
-                avatarBytes: avatarByTeam[teams[index]],
-                rank: index + 1,
-                draggable: false,
-                onDraggingChanged: widget.onDraggingChanged,
-                onDragUpdate: (position) =>
+              child: Column(
+                children: [
+                  _EditorTeamTile(
+                    teamKey: teams[index],
+                    team: resolvedTeams[teams[index]],
+                    avatarBytes: avatarByTeam[teams[index]],
+                    rank: index + 1,
+                    draggable: false,
+                    onDraggingChanged: widget.onDraggingChanged,
+                    onDragUpdate: (position) =>
                     widget.dragPosition.value = position,
-                action: const SizedBox.shrink(),
-              ),
+                    action: const SizedBox.shrink(),
+                  ),
+                ],
+              )
             ),
           ),
         ),
