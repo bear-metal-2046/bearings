@@ -1495,6 +1495,10 @@ class _PicklistSurfaceState extends ConsumerState<_PicklistSurface> {
 
   TextEditingController _controllerForNote(String noteId) =>
       _noteControllers.putIfAbsent(noteId, () => TextEditingController());
+  bool _isNote(String key) => key.startsWith('note-');
+
+  int get _teamCount =>
+      widget.picklist.teamKeys.where((key) => !_isNote(key)).length;
   final _scrollController = ScrollController();
   Timer? _scrollTimer;
   double _scrollStep = 0;
@@ -1656,17 +1660,28 @@ class _PicklistSurfaceState extends ConsumerState<_PicklistSurface> {
               padding: const EdgeInsets.symmetric(vertical: 4),
               child: Column(
                 children: [
-                  _EditorTeamTile(
-                    teamKey: teams[index],
-                    team: resolvedTeams[teams[index]],
-                    avatarBytes: avatarByTeam[teams[index]],
-                    rank: index + 1,
-                    draggable: false,
-                    onDraggingChanged: widget.onDraggingChanged,
-                    onDragUpdate: (position) =>
-                    widget.dragPosition.value = position,
-                    action: const SizedBox.shrink(),
-                  ),
+                  if (_isNote(teams[index]))
+                    _EditorNoteTile(
+                      noteId: teams[index],
+                      noteController: _controllerForNote(teams[index]),
+                      rank: index + 1,
+                      draggable: false,
+                      onDraggingChanged: widget.onDraggingChanged,
+                      onDragUpdate: (position) =>
+                      widget.dragPosition.value = position,
+                      action: const SizedBox.shrink(),
+                    )
+                  else
+                    _EditorTeamTile(
+                      teamKey: teams[index],
+                      team: resolvedTeams[teams[index]],
+                      avatarBytes: avatarByTeam[teams[index]],
+                      rank: index + 1,
+                      onDraggingChanged: widget.onDraggingChanged,
+                      onDragUpdate: (position) =>
+                      widget.dragPosition.value = position,
+                      action: const SizedBox.shrink(),
+                    ),
                 ],
               )
             ),
