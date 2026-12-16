@@ -9,7 +9,6 @@ import 'package:core/core.dart'
         gamePackSubmitPermission;
 import 'package:beariscope/providers/tba_preferences_provider.dart';
 import 'package:beariscope/widgets/team_card.dart';
-import 'package:dots_indicator/dots_indicator.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
@@ -440,51 +439,93 @@ class _MatchPreviewPageState extends ConsumerState<MatchPreviewPage> {
                       ),
                     );
 
-                    Widget buildDotsIndicator(double page) {
-                      return FlutterMaterialScope(
-                        child: DotsIndicator(
-                          dotsCount: cards.length,
-                          position: page.clamp(0, cards.length - 1).toDouble(),
-                          axis: scrollVertical
-                              ? Axis.vertical
-                              : Axis.horizontal,
-                          onTap: (position) {
-                            _pageController?.animateToPage(
-                              position.toInt(),
-                              duration: const Duration(milliseconds: 250),
-                              curve: Curves.easeInOut,
-                            );
-                          },
-                          decorator: DotsDecorator(
-                            activeColor: Theme.of(context).colorScheme.primary,
-                            color: Theme.of(context)
-                                .colorScheme
-                                .surfaceContainerHighest,
-                            colors: cards
-                                .map((c) => c.color.withValues(alpha: 0.4))
-                                .toList(),
-                            activeColors: cards.map((c) => c.color).toList(),
-                            spacing: const EdgeInsets.symmetric(
-                              horizontal: 4,
-                              vertical: 8,
+                    Widget buildTeamNavigation(double page) {
+                      Widget allianceRow(
+                        List<String> teams,
+                        int startIndex,
+                        String label,
+                        Color color,
+                      ) {
+                        if (teams.isEmpty) return const SizedBox.shrink();
+                        return Row(
+                          children: [
+                            SizedBox(
+                              width: 42,
+                              child: Text(
+                                label,
+                                style: Theme.of(context).textTheme.labelSmall,
+                              ),
                             ),
-                            size: const Size.square(8.0),
-                            activeSize: const Size(24.0, 8.0),
-                            activeShape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(4.0),
+                            Expanded(
+                              child: SingleChildScrollView(
+                                scrollDirection: Axis.horizontal,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    for (var i = 0; i < teams.length; i++)
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 2,
+                                        ),
+                                        child: Semantics(
+                                          selected:
+                                              page.round() == startIndex + i,
+                                          child: TextButton(
+                                            style: TextButton.styleFrom(
+                                              foregroundColor: color,
+                                              backgroundColor:
+                                                  page.round() == startIndex + i
+                                                  ? color.withValues(alpha: .16)
+                                                  : Colors.transparent,
+                                              minimumSize: const Size(44, 36),
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 8,
+                                                  ),
+                                              visualDensity:
+                                                  VisualDensity.compact,
+                                            ),
+                                            onPressed: () =>
+                                                _pageController?.animateToPage(
+                                                  startIndex + i,
+                                                  duration: const Duration(
+                                                    milliseconds: 250,
+                                                  ),
+                                                  curve: Curves.easeInOut,
+                                                ),
+                                            child: Text(
+                                              teams[i].replaceFirst(
+                                                RegExp(r'^frc'),
+                                                '',
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
                             ),
-                          ),
+                          ],
+                        );
+                      }
+
+                      return Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            allianceRow(redTeams, 0, 'Red', Colors.red),
+                            allianceRow(
+                              blueTeams,
+                              redTeams.length,
+                              'Blue',
+                              Colors.blue,
+                            ),
+                          ],
                         ),
                       );
                     }
-
-                    Widget dots = cards.length > 1
-                        ? ValueListenableBuilder<double>(
-                            valueListenable: _currentPageNotifier,
-                            builder: (context, page, _) =>
-                                buildDotsIndicator(page),
-                          )
-                        : const SizedBox.shrink();
 
                     // horizontal layout
                     return Column(
@@ -559,7 +600,11 @@ class _MatchPreviewPageState extends ConsumerState<MatchPreviewPage> {
                           ),
                         ),
 
-                        dots,
+                        ValueListenableBuilder<double>(
+                          valueListenable: _currentPageNotifier,
+                          builder: (context, page, _) =>
+                              buildTeamNavigation(page),
+                        ),
                         if (canAddNotes)
                           Padding(
                             padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
