@@ -9,12 +9,14 @@ import 'package:core/core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:grove/grove.dart';
 import 'package:services/providers/auth_provider.dart';
+import 'package:services/providers/demo_mode_provider.dart';
 import 'package:services/providers/grove_provider.dart';
 import 'package:services/providers/permissions_provider.dart';
 import 'package:uuid/uuid.dart';
 
 final sharedPicklistsProvider =
     Provider<AsyncValue<QueryResult<GrovePicklist>>?>((ref) {
+      if (ref.watch(isDemoModeProvider)) return null;
       final authenticated =
           ref.watch(authStatusProvider) == AuthStatus.authenticated;
       final access = ref.watch(permissionCheckerProvider);
@@ -37,6 +39,30 @@ final sharedPicklistsOfflineProvider = Provider<bool>((ref) {
   return ref.watch(sharedPicklistsProvider)?.value?.offline ?? false;
 });
 
+// Rebuilt on demo entry, reset, and exit. The demo library never reads or
+// writes the device's real offline picklists and never joins a shared room.
+final _demoPicklistsProvider = Provider<List<Picklist>?>((ref) {
+  final demo = ref.watch(demoModeProvider);
+  final snapshot = demo.snapshot;
+  if (!demo.active || snapshot == null) return null;
+
+  return [
+    for (final record in snapshot.records)
+      if (record.type == grovePicklistEntity.type && !record.deleted)
+        _demoPicklist(grovePicklistEntity.read(record)),
+  ];
+});
+
+Picklist _demoPicklist(GrovePicklist record) => Picklist(
+  id: record.id,
+  eventKey: record.eventKey,
+  title: record.title,
+  emoji: record.emoji,
+  teamKeys: record.teamKeys,
+  createdAt: record.createdAt,
+  updatedAt: record.updatedAt,
+);
+
 class PicklistLibraryNotifier extends Notifier<List<Picklist>> {
   static const storageKey = 'offline_picklists_v1';
   late String _eventKey;
@@ -44,12 +70,15 @@ class PicklistLibraryNotifier extends Notifier<List<Picklist>> {
   final _presence = <String, PicklistPresence>{};
   final _shared = <String, Picklist>{};
   late List<Picklist> _local;
+  List<Picklist>? _demoPicklists;
 
   @override
   List<Picklist> build() {
     _eventKey = ref.watch(currentEventProvider);
     _grove = ref.watch(bearingsGroveProvider);
-    _local = _readLocal();
+    final demoPicklists = ref.watch(_demoPicklistsProvider);
+    _demoPicklists = demoPicklists;
+    _local = demoPicklists == null ? _readLocal() : [...demoPicklists];
     ref.onDispose(() {
       for (final room in _presence.values) {
         room.dispose();
@@ -212,6 +241,14 @@ class PicklistLibraryNotifier extends Notifier<List<Picklist>> {
   }
 
   Future<void> _saveLocal() async {
+    final demoPicklists = _demoPicklists;
+    if (demoPicklists != null) {
+      demoPicklists
+        ..clear()
+        ..addAll(_local);
+      state = _library();
+      return;
+    }
     state = _library();
     await ref
         .read(sharedPreferencesProvider)
@@ -233,6 +270,7 @@ class PicklistLibraryNotifier extends Notifier<List<Picklist>> {
   }
 
   bool get _canReadRemotely =>
+      !ref.read(isDemoModeProvider) &&
       ref.read(authStatusProvider) == AuthStatus.authenticated &&
       (ref
               .read(permissionCheckerProvider)

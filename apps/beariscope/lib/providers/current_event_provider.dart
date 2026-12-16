@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:services/providers/competition_provider.dart';
+import 'package:services/providers/demo_mode_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'shared_preferences_provider.dart';
@@ -65,6 +66,8 @@ class SeasonOverrideNotifier extends Notifier<int?> {
 /// The active Beariscope season (defaults to the current calendar year unless
 /// overridden in Advanced Settings).
 final currentSeasonProvider = Provider<int>((ref) {
+  final demo = ref.watch(demoModeProvider);
+  if (demo.active && demo.snapshot != null) return demo.snapshot!.season;
   final calendarYear = ref.watch(currentCalendarYearProvider);
   return ref.watch(seasonOverrideProvider) ?? calendarYear;
 });
@@ -101,6 +104,11 @@ class CurrentEvent extends _$CurrentEvent {
 
   @override
   String build() {
+    final demo = ref.watch(demoModeProvider);
+    if (demo.active && demo.snapshot != null) {
+      return demo.snapshot!.eventKey;
+    }
+
     final prefs = ref.watch(sharedPreferencesProvider);
     final season = ref.watch(currentSeasonProvider);
     final savedKey = prefs.getString(_storageKey)?.trim() ?? '';
@@ -127,6 +135,7 @@ class CurrentEvent extends _$CurrentEvent {
     final value = eventKey?.trim() ?? '';
     if (value.isEmpty) return;
     state = value;
+    if (ref.read(isDemoModeProvider)) return;
     await ref.read(sharedPreferencesProvider).setString(_storageKey, value);
   }
 }

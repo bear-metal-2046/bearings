@@ -1,0 +1,11 @@
+[Unit]
+Description=Hourly Honeycomb SQLite backup
+
+[Timer]
+OnCalendar=hourly
+AccuracySec=1s
+Persistent=true
+Unit=honeycomb-backup@hourly.service
+
+[Install]
+WantedBy=timers.target

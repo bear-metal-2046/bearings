@@ -9,7 +9,7 @@ import 'package:grove/grove.dart';
 import 'package:services/providers/competition_provider.dart';
 import 'package:services/providers/grove_provider.dart';
 import 'package:services/providers/nexus_provider.dart';
-import 'package:services/providers/up_next_feed_provider.dart';
+import 'package:services/providers/schedule_feed_provider.dart';
 
 class _Event extends CurrentEvent {
   @override
@@ -64,7 +64,7 @@ void main() {
     },
   );
 
-  test('Up Next and pit map react to direct Nexus Grove entities', () async {
+  test('Schedule and pit map react to direct Nexus Grove entities', () async {
     final registry = bearingsEntityRegistry();
     final grove = Grove(
       registry: registry,
@@ -97,16 +97,16 @@ void main() {
     );
     addTearDown(container.dispose);
     final status = nexusEventStatusProvider('2026test');
-    final feed = upNextFeedProvider('2026test');
+    final feed = scheduleFeedProvider('2026test');
     final schedule = await waitForValue(container, feed);
-    expect(schedule.source, UpNextSource.schedule);
+    expect(schedule.source, ScheduleSource.schedule);
     expect(schedule.doubleElimination, isTrue);
     expect(schedule.matches.single.schedule?.id, '2026test_qm1');
-    final liveFeed = Completer<UpNextFeed>();
+    final liveFeed = Completer<ScheduleFeed>();
     final feedSubscription = container.listen(feed, (previous, next) {
       if (previous?.hasValue == true) expect(next.isLoading, isFalse);
       if (next.value case final value?
-          when value.source == UpNextSource.nexus) {
+          when value.source == ScheduleSource.nexus) {
         if (!liveFeed.isCompleted) liveFeed.complete(value);
       }
     });
@@ -163,10 +163,11 @@ void main() {
     expect(replay.nexus?.replayOf, 'Qualification 1');
     expect(replay.nexus?.times.estimatedQueueTime, estimatedQueueTime);
 
-    final fallback = Completer<UpNextFeed>();
+    final fallback = Completer<ScheduleFeed>();
     final fallbackSubscription = container.listen(feed, (_, next) {
       if (next.value case final value?
-          when value.source == UpNextSource.schedule && !fallback.isCompleted) {
+          when value.source == ScheduleSource.schedule &&
+              !fallback.isCompleted) {
         fallback.complete(value);
       }
     });

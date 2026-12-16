@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:services/providers/demo_mode_provider.dart';
 import 'package:services/providers/permissions_provider.dart';
 
 class SettingsPage extends ConsumerStatefulWidget {
@@ -18,6 +19,7 @@ class SettingsPage extends ConsumerStatefulWidget {
 class _SettingsPageState extends ConsumerState<SettingsPage> {
   @override
   Widget build(BuildContext context) {
+    final isDemo = ref.watch(isDemoModeProvider);
     final permissionChecker = ref.watch(permissionCheckerProvider);
     final canViewScouts =
         permissionChecker?.hasAnyPermission([PermissionKey.scoutsRead]) ??
@@ -42,6 +44,35 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.symmetric(horizontal: 16),
         children: [
+          if (isDemo) ...[
+            BearingsSettingGroup(
+              title: 'Demo Sandbox',
+              children: [
+                ListTile(
+                  leading: const Icon(LucideIcons.rotateCcw),
+                  title: const Text('Reset Demo Data'),
+                  subtitle: const Text(
+                    'Restore to original demo data and discard local edits',
+                  ),
+                  onTap: () {
+                    ref.read(demoModeProvider.notifier).reset();
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Demo data reset to Newton snapshot.'),
+                      ),
+                    );
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(LucideIcons.logOut),
+                  title: const Text('Exit Demo Mode'),
+                  subtitle: const Text('Return to the sign-in screen'),
+                  onTap: () => ref.read(demoModeProvider.notifier).exit(),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+          ],
           BearingsSettingGroup(
             title: 'General',
             children: [
