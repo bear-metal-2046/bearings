@@ -106,7 +106,12 @@ void main() {
     );
   }
 
-  Future<void> mount(WidgetTester tester, {bool notesOnly = true}) async {
+  Future<void> mount(
+    WidgetTester tester, {
+    bool notesOnly = true,
+    Set<GamePackFormKind> sourceFilter = const {},
+    ReportSortOrder sortOrder = ReportSortOrder.newestToOldest,
+  }) async {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [bearingsGroveProvider.overrideWithValue(grove)],
@@ -122,6 +127,8 @@ void main() {
                 GamePackFormKind.notes,
               },
               notesOnly: notesOnly,
+              sourceFilter: sourceFilter,
+              sortOrder: sortOrder,
             ),
           ),
         ),
@@ -138,7 +145,7 @@ void main() {
     await tester.pump();
   }
 
-  /* Grove saves run on real async, which fake test time never advances. */
+  // Grove saves run on real async, which fake test time never advances.
   Future<void> seed(WidgetTester tester, {bool includeNotes = true}) =>
       tester.runAsync(() => seedReports(includeNotes: includeNotes));
 
@@ -156,36 +163,29 @@ void main() {
     expect(pit, lessThan(match));
   });
 
-  testWidgets('filters notes by source', (tester) async {
+  testWidgets('filters notes by one or more sources', (tester) async {
     await seed(tester);
-    await mount(tester);
 
-    await tester.tap(find.text('All sources'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Match scouting'));
-    await tester.pumpAndSettle();
+    await mount(tester, sourceFilter: {GamePackFormKind.match});
 
     expect(find.text('Match scouting · Team 2046'), findsOneWidget);
     expect(find.text('Pit scouting · Team 2046'), findsNothing);
     expect(find.text('Field notes · Team 2046'), findsNothing);
 
-    await tester.tap(find.text('Match scouting').first);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Pit scouting'));
-    await tester.pumpAndSettle();
+    // Several sources can be shown at once.
+    await mount(
+      tester,
+      sourceFilter: {GamePackFormKind.match, GamePackFormKind.pit},
+    );
 
+    expect(find.text('Match scouting · Team 2046'), findsOneWidget);
     expect(find.text('Pit scouting · Team 2046'), findsOneWidget);
-    expect(find.text('Match scouting · Team 2046'), findsNothing);
+    expect(find.text('Field notes · Team 2046'), findsNothing);
   });
 
   testWidgets('sorts oldest first when selected', (tester) async {
     await seed(tester);
-    await mount(tester);
-
-    await tester.tap(find.text('Newest to oldest'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Oldest to newest'));
-    await tester.pumpAndSettle();
+    await mount(tester, sortOrder: ReportSortOrder.oldestToNewest);
 
     final match = topOf(tester, 'Match scouting · Team 2046');
     final pit = topOf(tester, 'Pit scouting · Team 2046');
@@ -199,9 +199,6 @@ void main() {
   ) async {
     await seed(tester);
     await mount(tester, notesOnly: false);
-
-    expect(find.text('Source'), findsNothing);
-    expect(find.text('Sort'), findsNothing);
 
     final match = topOf(tester, 'Match scouting · Team 2046');
     final pit = topOf(tester, 'Pit scouting · Team 2046');
@@ -237,27 +234,71 @@ void main() {
 
     expect(top('note-b'), lessThan(top('note-a')));
 
-    await tester.tap(find.text('Newest to oldest'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Oldest to newest'));
-    await tester.pumpAndSettle();
+    await mount(tester, sortOrder: ReportSortOrder.oldestToNewest);
 
     expect(top('note-a'), lessThan(top('note-b')));
   });
 
-  testWidgets('keeps controls and shows an empty message for no matches', (
+  testWidgets('shows an empty message for a source with no notes', (
     tester,
   ) async {
     await seed(tester, includeNotes: false);
-    await mount(tester);
-
-    await tester.tap(find.text('All sources'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Field notes'));
-    await tester.pumpAndSettle();
+    await mount(tester, sourceFilter: {GamePackFormKind.notes});
 
     expect(find.text('No notes for this source'), findsOneWidget);
-    expect(find.text('Field notes'), findsWidgets);
-    expect(find.text('Newest to oldest'), findsOneWidget);
+  });
+
+  testWidgets('filter menu toggles sources and picks one sort', (tester) async {
+    var filter = const NoteFilterState();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StatefulBuilder(
+          builder: (context, setState) => Scaffold(
+            appBar: AppBar(
+              actions: [
+                NoteFilterMenu(
+                  availableSources: const {
+                    GamePackFormKind.match,
+                    GamePackFormKind.pit,
+                    GamePackFormKind.notes,
+                  },
+                  filter: filter,
+                  onChanged: (value) => setState(() => filter = value),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    Future<void> pick(String label) async {
+      await tester.tap(find.byTooltip('Filter notes'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+
+    await pick('Match scouting');
+    expect(filter.sources, {GamePackFormKind.match});
+
+    await pick('Pit scouting');
+    expect(filter.sources, {GamePackFormKind.match, GamePackFormKind.pit});
+
+    // Picking every source falls back to all sources.
+    await pick('Field notes');
+    expect(filter.sources, isEmpty);
+
+    // Tapping a chosen source again removes it.
+    await pick('Match scouting');
+    await pick('Match scouting');
+    expect(filter.sources, isEmpty);
+
+    // Sort stays a single choice.
+    await pick('Oldest to newest');
+    expect(filter.sortOrder, ReportSortOrder.oldestToNewest);
+
+    await pick('Newest to oldest');
+    expect(filter.sortOrder, ReportSortOrder.newestToOldest);
   });
 }

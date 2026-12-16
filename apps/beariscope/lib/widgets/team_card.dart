@@ -248,7 +248,7 @@ class _TeamCardHeader extends StatelessWidget {
   }
 }
 
-class TeamDetailsPage extends ConsumerWidget {
+class TeamDetailsPage extends ConsumerStatefulWidget {
   final String teamName;
   final int teamNumber;
   final String? teamWebsite;
@@ -263,9 +263,23 @@ class TeamDetailsPage extends ConsumerWidget {
   });
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<TeamDetailsPage> createState() => _TeamDetailsPageState();
+}
+
+class _TeamDetailsPageState extends ConsumerState<TeamDetailsPage> {
+  static const _noteKinds = {
+    GamePackFormKind.notes,
+    GamePackFormKind.match,
+    GamePackFormKind.pit,
+  };
+
+  // Kept here so the filter icon can sit in the app bar.
+  var _noteFilter = const NoteFilterState();
+
+  @override
+  Widget build(BuildContext context) {
     final permission = ref.watch(permissionCheckerProvider);
-    final event = eventKey ?? ref.watch<String>(currentEventProvider);
+    final event = widget.eventKey ?? ref.watch<String>(currentEventProvider);
     final assigned = permission?.hasPermission(gamePackReadPermission) == true
         ? ref.watch(eventGamePackProvider(event)).value
         : null;
@@ -276,15 +290,21 @@ class TeamDetailsPage extends ConsumerWidget {
         showReports &&
         pack.definition.formFor(GamePackFormKind.notes) != null &&
         permission?.hasPermission(gamePackSubmitPermission) == true;
-    final mediaAsync = ref.watch(teamMediaProvider(teamNumber));
+    final mediaAsync = ref.watch(teamMediaProvider(widget.teamNumber));
     final hasMedia =
         mediaAsync.value?.any(
           (record) =>
               record.hasRenderableMedia && record.openUrl?.isNotEmpty == true,
         ) ??
         false;
-    final hasWebsite = teamWebsite?.isNotEmpty == true;
+    final hasWebsite = widget.teamWebsite?.isNotEmpty == true;
     final hasMediaTabContent = hasMedia || hasWebsite;
+    final noteSources =
+        pack?.definition.forms
+            .where((form) => _noteKinds.contains(form.kind))
+            .map((form) => form.kind)
+            .toSet() ??
+        const <GamePackFormKind>{};
 
     return DefaultTabController(
       key: ValueKey('$showReports-$hasMediaTabContent'),
@@ -310,11 +330,11 @@ class TeamDetailsPage extends ConsumerWidget {
                               ).push<bool>(
                                 MaterialPageRoute(
                                   builder: (_) => GamePackReportPage(
-                                    title: 'Notes · $teamName',
+                                    title: 'Notes · ${widget.teamName}',
                                     event: event,
                                     release: pack,
                                     kind: GamePackFormKind.notes,
-                                    team: 'frc$teamNumber',
+                                    team: 'frc${widget.teamNumber}',
                                   ),
                                 ),
                               );
@@ -329,8 +349,15 @@ class TeamDetailsPage extends ConsumerWidget {
                       )
                     : null,
                 appBar: AppBar(
-                  title: Text('$teamName — $teamNumber'),
+                  title: Text('${widget.teamName} — ${widget.teamNumber}'),
                   actions: [
+                    if (showReports && tabController.index == 1)
+                      NoteFilterMenu(
+                        availableSources: noteSources,
+                        filter: _noteFilter,
+                        onChanged: (value) =>
+                            setState(() => _noteFilter = value),
+                      ),
                     BearingsPopupMenu.overflow(
                       tooltip: 'More options',
                       menuChildren: [
@@ -386,7 +413,7 @@ class TeamDetailsPage extends ConsumerWidget {
                   children: [
                     GamePackTeamCardStatistics(
                       event: event,
-                      team: 'frc$teamNumber',
+                      team: 'frc${widget.teamNumber}',
                       kind: GamePackTeamCardKind.details,
                       scrollable: true,
                       fallback: const Center(
@@ -396,19 +423,17 @@ class TeamDetailsPage extends ConsumerWidget {
                     if (showReports)
                       GamePackTeamReports(
                         event: event,
-                        team: 'frc$teamNumber',
+                        team: 'frc${widget.teamNumber}',
                         release: pack,
                         notesOnly: true,
-                        kinds: const {
-                          GamePackFormKind.notes,
-                          GamePackFormKind.match,
-                          GamePackFormKind.pit,
-                        },
+                        kinds: _noteKinds,
+                        sourceFilter: _noteFilter.sources,
+                        sortOrder: _noteFilter.sortOrder,
                       ),
                     if (showReports) ...[
                       GamePackTeamReports(
                         event: event,
-                        team: 'frc$teamNumber',
+                        team: 'frc${widget.teamNumber}',
                         release: pack,
                         kinds: const {GamePackFormKind.match},
                       ),
@@ -421,8 +446,8 @@ class TeamDetailsPage extends ConsumerWidget {
                     ],
                     if (hasMediaTabContent)
                       MediaTab(
-                        teamNumber: teamNumber,
-                        teamWebsite: teamWebsite,
+                        teamNumber: widget.teamNumber,
+                        teamWebsite: widget.teamWebsite,
                       ),
                   ],
                 ),
@@ -435,6 +460,7 @@ class TeamDetailsPage extends ConsumerWidget {
   }
 
   void _handleAction(BuildContext context, _TeamAction action, WidgetRef ref) {
+    final teamNumber = widget.teamNumber;
     switch (action) {
       case _TeamAction.openTba:
         launchUrl(

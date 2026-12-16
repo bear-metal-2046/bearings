@@ -7,9 +7,30 @@ import 'package:services/providers/gamepack_analysis_provider.dart';
 import 'package:services/providers/grove_provider.dart';
 import 'package:ui/ui.dart';
 
-enum _ReportSortOrder { oldestToNewest, newestToOldest }
+enum ReportSortOrder {
+  oldestToNewest('Oldest to newest'),
+  newestToOldest('Newest to oldest');
 
-class GamePackTeamReports extends ConsumerStatefulWidget {
+  const ReportSortOrder(this.label);
+
+  final String label;
+}
+
+// What the notes filter menu is currently showing.
+class NoteFilterState {
+  const NoteFilterState({
+    this.sources = const <GamePackFormKind>{},
+    this.sortOrder = ReportSortOrder.newestToOldest,
+  });
+
+  final Set<GamePackFormKind> sources;
+  final ReportSortOrder sortOrder;
+
+  bool get isActive =>
+      sources.isNotEmpty || sortOrder != ReportSortOrder.newestToOldest;
+}
+
+class GamePackTeamReports extends ConsumerWidget {
   const GamePackTeamReports({
     super.key,
     required this.event,
@@ -17,6 +38,8 @@ class GamePackTeamReports extends ConsumerStatefulWidget {
     required this.release,
     required this.kinds,
     this.notesOnly = false,
+    this.sourceFilter = const <GamePackFormKind>{},
+    this.sortOrder = ReportSortOrder.newestToOldest,
   });
 
   final String event;
@@ -24,43 +47,22 @@ class GamePackTeamReports extends ConsumerStatefulWidget {
   final GamePack release;
   final Set<GamePackFormKind> kinds;
   final bool notesOnly;
+  final Set<GamePackFormKind> sourceFilter;
+  final ReportSortOrder sortOrder;
 
   @override
-  ConsumerState<GamePackTeamReports> createState() =>
-      _GamePackTeamReportsState();
-}
-
-class _GamePackTeamReportsState extends ConsumerState<GamePackTeamReports> {
-  // Lets users choose which note sources to see
-  GamePackFormKind? _sourceFilter;
-
-  // Controls whether notes appear oldest or newest first
-  var _sortOrder = _ReportSortOrder.newestToOldest;
-
-  @override
-  void didUpdateWidget(GamePackTeamReports oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    // A new team or pack starts with all sources shown
-    if (oldWidget.release.id != widget.release.id ||
-        oldWidget.event != widget.event ||
-        oldWidget.team != widget.team) {
-      _sourceFilter = null;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final definition = widget.release.definition;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final definition = release.definition;
     final forms = {
       for (final form in definition.forms.where(
-        (form) => widget.kinds.contains(form.kind),
+        (form) => kinds.contains(form.kind),
       ))
         form.id: form,
     };
     final scouts = ref.watch(scoutRosterProvider).value ?? const <Scout>[];
     final scoutNames = {for (final scout in scouts) scout.uuid: scout.name};
     return ref
-        .watch(activeGamePackReportsProvider(widget.event))
+        .watch(activeGamePackReportsProvider(event))
         .when(
           loading: () => const Center(child: BearingsSpinner()),
           error: (error, _) => BearingsStatusView(
@@ -73,33 +75,33 @@ class _GamePackTeamReportsState extends ConsumerState<GamePackTeamReports> {
                 active
                     .where(
                       (row) =>
-                          row.team?.id == widget.team &&
-                          row.gamePack.id == widget.release.id &&
+                          row.team?.id == team &&
+                          row.gamePack.id == release.id &&
                           forms.containsKey(row.formId),
                     )
-                    /* Hides note sources the user did not select. */
+                    // Hides note sources the user did not select.
                     .where(
                       (row) =>
-                          _sourceFilter == null ||
-                          forms[row.formId]?.kind == _sourceFilter,
+                          sourceFilter.isEmpty ||
+                          sourceFilter.contains(forms[row.formId]?.kind),
                     )
                     .toList()
                   ..sort((a, b) {
                     final byTime = a.capturedAt.compareTo(b.capturedAt);
-                    /* Same-time notes keep a steady order. */
+                    // Same-time notes keep a steady order.
                     final chronological = byTime == 0
                         ? a.id.compareTo(b.id)
                         : byTime;
-                    return switch (_sortOrder) {
-                      _ReportSortOrder.oldestToNewest => chronological,
-                      _ReportSortOrder.newestToOldest => -chronological,
+                    return switch (sortOrder) {
+                      ReportSortOrder.oldestToNewest => chronological,
+                      ReportSortOrder.newestToOldest => -chronological,
                     };
                   });
             final cards = <Widget>[];
             for (final row in matching) {
               final form = forms[row.formId]!;
               final noteFields =
-                  widget.notesOnly &&
+                  notesOnly &&
                       (form.kind == GamePackFormKind.match ||
                           form.kind == GamePackFormKind.pit)
                   ? form.controls
@@ -121,7 +123,7 @@ class _GamePackTeamReportsState extends ConsumerState<GamePackTeamReports> {
               cards.add(
                 GamePackReportCard(
                   report: row,
-                  release: widget.release,
+                  release: release,
                   fields: noteFields,
                   scoutName: row.scout == null
                       ? null
@@ -129,78 +131,77 @@ class _GamePackTeamReportsState extends ConsumerState<GamePackTeamReports> {
                 ),
               );
             }
-            final result = cards.isEmpty
+            return cards.isEmpty
                 ? BearingsStatusView(
                     icon: LucideIcons.fileText,
-                    title: _sourceFilter == null
+                    title: sourceFilter.isEmpty
                         ? 'No reports recorded'
                         : 'No notes for this source',
                   )
                 : BearingsCardList(children: cards);
-            if (!widget.notesOnly) return result;
-
-            final availableSources = forms.values
-                .map((form) => form.kind)
-                .toSet();
-            return Column(
-              children: [
-                _noteControls(availableSources),
-                Expanded(child: result),
-              ],
-            );
           },
         );
   }
+}
 
-  /* Shows source choices and chronological sorting. */
-  Widget _noteControls(Set<GamePackFormKind> availableSources) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-      child: Wrap(
-        spacing: 12,
-        runSpacing: 8,
-        children: [
-          SizedBox(
-            width: 220,
-            child: BearingsSelect<GamePackFormKind>(
-              value: _sourceFilter,
-              decoration: const InputDecoration(labelText: 'Source'),
-              items: [
-                const BearingsSelectItem<GamePackFormKind>(
-                  value: null,
-                  child: Text('All sources'),
-                ),
-                for (final source in availableSources)
-                  BearingsSelectItem<GamePackFormKind>(
-                    value: source,
-                    child: Text(source.label),
-                  ),
-              ],
-              onChanged: (value) => setState(() => _sourceFilter = value),
-            ),
-          ),
-          SizedBox(
-            width: 220,
-            child: BearingsSelect<_ReportSortOrder>(
-              value: _sortOrder,
-              decoration: const InputDecoration(labelText: 'Sort'),
-              items: const [
-                BearingsSelectItem<_ReportSortOrder>(
-                  value: _ReportSortOrder.oldestToNewest,
-                  child: Text('Oldest to newest'),
-                ),
-                BearingsSelectItem<_ReportSortOrder>(
-                  value: _ReportSortOrder.newestToOldest,
-                  child: Text('Newest to oldest'),
-                ),
-              ],
-              onChanged: (value) => setState(
-                () => _sortOrder = value ?? _ReportSortOrder.newestToOldest,
-              ),
-            ),
-          ),
-        ],
+//Source and date choices for the notes list, shown as one small icon.
+class NoteFilterMenu extends StatelessWidget {
+  const NoteFilterMenu({
+    super.key,
+    required this.availableSources,
+    required this.filter,
+    required this.onChanged,
+  });
+
+  final Set<GamePackFormKind> availableSources;
+  final NoteFilterState filter;
+  final ValueChanged<NoteFilterState> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final sources = availableSources.toList()
+      ..sort((a, b) => a.index.compareTo(b.index));
+    return BearingsPopupMenu.icon(
+      icon: Icon(
+        filter.isActive ? LucideIcons.listFilterPlus : LucideIcons.listFilter,
       ),
+      tooltip: 'Filter notes',
+      menuChildren: [
+        const BearingsMenuItem(onPressed: null, child: Text('Source')),
+        BearingsMenuItem(
+          selected: filter.sources.isEmpty,
+          onPressed: () =>
+              onChanged(NoteFilterState(sortOrder: filter.sortOrder)),
+          child: const Text('All sources'),
+        ),
+        for (final source in sources)
+          BearingsMenuItem(
+            selected: filter.sources.contains(source),
+            onPressed: () {
+              final next = {...filter.sources};
+              if (!next.remove(source)) next.add(source);
+              // Picking every source is the same as all sources.
+              if (next.length == sources.length) next.clear();
+              onChanged(
+                NoteFilterState(
+                  sources: Set.unmodifiable(next),
+                  sortOrder: filter.sortOrder,
+                ),
+              );
+            },
+            child: Text(source.label),
+          ),
+        const Divider(height: 16),
+        const BearingsMenuItem(onPressed: null, child: Text('Sort')),
+        for (final order in ReportSortOrder.values)
+          BearingsMenuItem(
+            selected: filter.sortOrder == order,
+            onPressed: () => onChanged(
+              NoteFilterState(sources: filter.sources, sortOrder: order),
+            ),
+            child: Text(order.label),
+          ),
+      ],
     );
   }
 }

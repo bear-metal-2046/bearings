@@ -20,8 +20,8 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     const event = '2026marea';
-    // Load a real example game pack so the form ids and labels in the test
-    // match what production actually uses.
+    /* Load a real example game pack so the form ids and labels in the test
+       match what production actually uses. */
     final release = GamePack(
       id: 'rebuilt-2026',
       document: jsonDecode(
@@ -31,8 +31,8 @@ void main() {
       ) as Json,
     );
 
-    // Helper that builds one saved report: this team answered this form at
-    // this time. The widget reads exactly these fields.
+    /* Helper that builds one saved report: this team answered this form at
+       this time. The widget reads exactly these fields. */
     GamePackReport report({
       required String id,
       required String form,
@@ -48,8 +48,8 @@ void main() {
       answers: answers,
     );
 
-    // Three notes, one per source, saved a day apart. That gap makes the
-    // expected order obvious: field (Mar 1), match (Mar 2), pit (Mar 3).
+    /* Three notes, one per source, saved a day apart. That gap makes the
+       expected order obvious: field (Mar 1), match (Mar 2), pit (Mar 3).*/
     final reports = [
       report(
         id: 'field',
@@ -71,31 +71,40 @@ void main() {
       ),
     ];
 
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          activeGamePackReportsProvider(event)
-              .overrideWithValue(AsyncData(reports)),
-          scoutRosterProvider.overrideWithValue(const AsyncData(<Scout>[])),
-        ],
-        child: MaterialApp(
-          home: Scaffold(
-            body: GamePackTeamReports(
-              event: event,
-              team: 'frc2877',
-              release: release,
-              kinds: const {
-                GamePackFormKind.notes,
-                GamePackFormKind.match,
-                GamePackFormKind.pit,
-              },
-              notesOnly: true,
+    Future<void> mount({
+      Set<GamePackFormKind> sourceFilter = const {},
+      ReportSortOrder sortOrder = ReportSortOrder.newestToOldest,
+    }) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            activeGamePackReportsProvider(event)
+                .overrideWithValue(AsyncData(reports)),
+            scoutRosterProvider.overrideWithValue(const AsyncData(<Scout>[])),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: GamePackTeamReports(
+                event: event,
+                team: 'frc2877',
+                release: release,
+                kinds: const {
+                  GamePackFormKind.notes,
+                  GamePackFormKind.match,
+                  GamePackFormKind.pit,
+                },
+                notesOnly: true,
+                sourceFilter: sourceFilter,
+                sortOrder: sortOrder,
+              ),
             ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await mount();
 
     const fieldTitle = 'Field notes · Team 2877';
     const matchTitle = 'Match scouting · Team 2877';
@@ -110,43 +119,24 @@ void main() {
     expect(top(pitTitle), lessThan(top(matchTitle)));
     expect(top(matchTitle), lessThan(top(fieldTitle)));
 
-    // Pick "Oldest to newest" and check the cards actually swapped order.
-    await tester.tap(find.text('Newest to oldest'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Oldest to newest'));
-    await tester.pumpAndSettle();
+    // Oldest first reverses the cards.
+    await mount(sortOrder: ReportSortOrder.oldestToNewest);
 
     expect(top(fieldTitle), lessThan(top(matchTitle)));
     expect(top(matchTitle), lessThan(top(pitTitle)));
 
     // Filter to pit only. The other two notes should be gone.
-    await tester.tap(find.text('All sources'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Pit scouting'));
-    await tester.pumpAndSettle();
+    await mount(sourceFilter: {GamePackFormKind.pit});
 
     expect(find.text(pitTitle), findsOneWidget);
     expect(find.text(matchTitle), findsNothing);
     expect(find.text(fieldTitle), findsNothing);
 
-    // Switching the source to Field notes replaces the pit notes.
-    await tester.tap(find.text('Pit scouting').first);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Field notes'));
-    await tester.pumpAndSettle();
+    // Pit plus Field notes shows both and hides match notes.
+    await mount(sourceFilter: {GamePackFormKind.pit, GamePackFormKind.notes});
 
-    expect(find.text(pitTitle), findsNothing);
+    expect(find.text(pitTitle), findsOneWidget);
     expect(find.text(fieldTitle), findsOneWidget);
     expect(find.text(matchTitle), findsNothing);
-
-    // Choosing All sources should bring all three notes back.
-    await tester.tap(find.text('Field notes').first);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('All sources'));
-    await tester.pumpAndSettle();
-
-    expect(find.text(fieldTitle), findsOneWidget);
-    expect(find.text(matchTitle), findsOneWidget);
-    expect(find.text(pitTitle), findsOneWidget);
   });
 }
