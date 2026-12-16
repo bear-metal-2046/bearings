@@ -213,21 +213,8 @@ GamePackAuditSnapshot buildGamePackAuditSnapshot(
           .toList()
         ..sort((a, b) => a.matchNumber.compareTo(b.matchNumber));
 
-  // Track latest scouted or officially played qualification match per form kind.
+  // Start checking each form kind only after its first qualification report.
   final furthest = <GamePackFormKind, int>{};
-  for (final match in qualMatches) {
-    final played =
-        (match.red?.score ?? -1) >= 0 && (match.blue?.score ?? -1) >= 0;
-    if (!played) continue;
-    if (hasMatchForm &&
-        match.matchNumber > (furthest[GamePackFormKind.match] ?? 0)) {
-      furthest[GamePackFormKind.match] = match.matchNumber;
-    }
-    if (hasStrategyForm &&
-        match.matchNumber > (furthest[GamePackFormKind.strategy] ?? 0)) {
-      furthest[GamePackFormKind.strategy] = match.matchNumber;
-    }
-  }
 
   final reportedBySlot =
       <(String, GamePackFormKind, int?, String?), List<GamePackReport>>{};
