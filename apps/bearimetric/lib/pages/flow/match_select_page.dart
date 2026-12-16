@@ -19,33 +19,52 @@ class MatchSelectPage extends ConsumerStatefulWidget {
 }
 
 class _MatchSelectPageState extends ConsumerState<MatchSelectPage> {
+  // Keep a page-local choice so browsing matches does not change the session yet.
   String? _selectedId;
+  // Reuse the input controller while the scout jumps to a qualification match.
   final _jumpController = TextEditingController();
 
   @override
   void dispose() {
+    // Release the controller when this page leaves the widget tree.
     _jumpController.dispose();
     super.dispose();
   }
 
   void _jumpToMatch(List<CompetitionMatch> matches, String raw) {
+    // Ignore invalid input, then find the matching qualification match number.
     final number = int.tryParse(raw.trim());
     if (number == null) return;
     final target = matches
         .where((m) => m.level == 'qm' && m.matchNumber == number)
         .firstOrNull;
     if (target != null) {
-      setState(() => _selectedId = target.id);
+      // Update the preview; the session is committed only after pressing Go.
+      _selectMatch(target);
     }
+  }
+
+  void _selectMatch(CompetitionMatch match) {
+    // Keep the match number field in sync with every match selection control.
+    setState(() {
+      _selectedId = match.id;
+      final number = match.matchNumber.toString();
+      if (_jumpController.text != number) {
+        _jumpController.text = number;
+      }
+    });
   }
 
   @override
   Widget build(BuildContext context) {
+    // Watch the current scouting setup so this page reacts to session changes.
     final session = ref.watch(scoutingSessionProvider);
 
+    // A match cannot be chosen until the event, position, and scout are set.
     if (session.event == null ||
         session.position == null ||
         session.scout == null) {
+      // Return the user to setup after this frame, then show a loading state.
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) context.go('/config');
       });
@@ -55,10 +74,12 @@ class _MatchSelectPageState extends ConsumerState<MatchSelectPage> {
     final position = session.position!;
     final eventKey = session.event!.key;
     final permissions = ref.watch(permissionCheckerProvider);
+    // Practice sessions use a locally assigned schedule; other sessions use the event key.
     final practice = eventKey == practiceEventKey;
     final source = practice
         ? ref.watch(practiceScheduleProvider).value
         : eventKey;
+    // Reading is required for every pack; submitting is also required for event scouting.
     final canOpen =
         permissions?.hasPermission(gamePackReadPermission) == true &&
         (practice ||
@@ -70,17 +91,20 @@ class _MatchSelectPageState extends ConsumerState<MatchSelectPage> {
                 : eventGamePackProvider(source),
           )
         : null;
+    // Strategy positions need the strategy form; all other positions use the match form.
     final form = position.isStrategy
         ? GamePackFormKind.strategy
         : GamePackFormKind.match;
     GamePackDefinition? definition;
     var packMalformed = false;
     try {
+      // Reading the definition can fail when the downloaded pack has invalid data.
       definition = pack?.value?.definition;
     } on FormatException {
       packMalformed = true;
     }
     final packReady = definition?.formFor(form) != null;
+    // Pick the most useful status message for the current schedule, permissions, and pack state.
     final packStatus = switch (pack) {
       _ when source == null => 'No event schedule is available for practice.',
       _ when !canOpen => 'This device needs GamePack scouting access.',
@@ -96,12 +120,14 @@ class _MatchSelectPageState extends ConsumerState<MatchSelectPage> {
       _ => null,
     };
 
+    // Keep only matches this scout can handle, in the order used by the match controls.
     final schedule = ref.watch(matchesProvider(eventKey));
     final matches =
         (schedule.value ?? [])
             .where((match) => canScoutMatch(match, position))
             .toList()
           ..sort(compareScoutingMatches);
+    // Prefer the page's temporary selection, then the session selection, then the first match.
     final requestedId = _selectedId ?? session.matchId;
     final selected = matches
         .where((match) => match.id == requestedId)
@@ -109,6 +135,16 @@ class _MatchSelectPageState extends ConsumerState<MatchSelectPage> {
     final index = selected == null ? 0 : matches.indexOf(selected);
     final preview = matches.isEmpty ? null : matches[index];
     final chosen = selected ?? (requestedId == null ? preview : null);
+    // Seed the jump field with the initial preview after the first frame.
+    if (preview != null && _jumpController.text.isEmpty) {
+      final initialMatchNumber = preview.matchNumber.toString();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _jumpController.text.isEmpty) {
+          _jumpController.text = initialMatchNumber;
+        }
+      });
+    }
+    // Show the scout's assigned team, or the full alliance for strategy scouting.
     final team = preview?.teamNumberAt(position);
     final allianceTeams =
         (position.isRed ? preview?.red : preview?.blue)?.teams ?? const [];
@@ -128,12 +164,14 @@ class _MatchSelectPageState extends ConsumerState<MatchSelectPage> {
           constraints: const BoxConstraints(maxWidth: 600),
           child: Column(
             children: [
+              // The scrollable area contains the session summary and match picker.
               Expanded(
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.all(32.0),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
+                      // Introduce the event, the scout's position, and their name.
                       Text(
                             session.event?.name ?? '',
                             style: Theme.of(context).textTheme.headlineMedium,
@@ -150,7 +188,7 @@ class _MatchSelectPageState extends ConsumerState<MatchSelectPage> {
                       const SizedBox(height: 8),
                       Text(
                             'Position: ${position.displayName}',
-                            style: Theme.of(context).textTheme.headlineSmall,
+                            style: TextStyle(color: Colors.black54, fontSize: 25),
                           )
                           .animate()
                           .fadeIn(delay: 100.ms, duration: 500.ms)
@@ -163,7 +201,7 @@ class _MatchSelectPageState extends ConsumerState<MatchSelectPage> {
                           ),
                       Text(
                             'Scout: ${session.scout?.name ?? "—"}',
-                            style: Theme.of(context).textTheme.headlineSmall,
+                            style: TextStyle(color: Colors.black54, fontSize: 25),//Theme.of(context).textTheme.headlineSmall,
                           )
                           .animate()
                           .fadeIn(delay: 150.ms, duration: 500.ms)
@@ -176,9 +214,11 @@ class _MatchSelectPageState extends ConsumerState<MatchSelectPage> {
                           ),
 
                       const SizedBox(height: 16),
+                      // Explain why the assigned GamePack cannot currently be used, when applicable.
                       if (packStatus != null)
                         Text(packStatus, textAlign: TextAlign.center),
                       const SizedBox(height: 32),
+                      // Show schedule state and team details for the current selection.
                       if (schedule.isLoading && matches.isEmpty)
                         const BearingsSpinner()
                       else if (matches.isEmpty)
@@ -188,10 +228,6 @@ class _MatchSelectPageState extends ConsumerState<MatchSelectPage> {
                           const Text(
                             'The selected match is unavailable. Choose another match.',
                           ),
-                        Text(
-                          scoutingMatchLabel(preview!),
-                          style: Theme.of(context).textTheme.headlineMedium,
-                        ),
                         if (team != null)
                           Text('Team $team')
                         else if (position.isStrategy &&
@@ -201,6 +237,7 @@ class _MatchSelectPageState extends ConsumerState<MatchSelectPage> {
                           ),
                         if (matches.length > 1) ...[
                           const SizedBox(height: 16),
+                          // Let the scout move one match at a time or jump by qualification number.
                           Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             spacing: 12,
@@ -208,10 +245,7 @@ class _MatchSelectPageState extends ConsumerState<MatchSelectPage> {
                               IconButton.outlined(
                                 tooltip: 'Previous match',
                                 onPressed: index > 0
-                                    ? () => setState(
-                                        () =>
-                                            _selectedId = matches[index - 1].id,
-                                      )
+                                    ? () => _selectMatch(matches[index - 1])
                                     : null,
                                 icon: const Icon(LucideIcons.minus),
                               ),
@@ -222,45 +256,41 @@ class _MatchSelectPageState extends ConsumerState<MatchSelectPage> {
                                   keyboardType: TextInputType.number,
                                   textAlign: TextAlign.center,
                                   decoration: const InputDecoration(
-                                    labelText: 'Qual #',
                                     isDense: true,
                                     border: OutlineInputBorder(),
                                   ),
-                                  onSubmitted: (value) =>
+                                  onChanged: (value) =>
                                       _jumpToMatch(matches, value),
                                 ),
                               ),
                               IconButton.outlined(
                                 tooltip: 'Next match',
                                 onPressed: index + 1 < matches.length
-                                    ? () => setState(
-                                        () =>
-                                            _selectedId = matches[index + 1].id,
-                                      )
+                                    ? () => _selectMatch(matches[index + 1])
                                     : null,
                                 icon: const Icon(LucideIcons.plus),
                               ),
                             ],
                           ),
                           const SizedBox(height: 8),
+                          // The slider selects any match in the filtered schedule.
                           Slider(
                             value: index.toDouble(),
                             max: (matches.length - 1).toDouble(),
                             divisions: matches.length - 1,
-                            label: scoutingMatchLabel(preview),
+                            label: scoutingMatchLabel(preview!),
                             semanticFormatterCallback: (value) =>
                                 scoutingMatchLabel(matches[value.round()]),
-                            onChanged: (value) => setState(() {
-                              _selectedId = matches[value.round()].id;
-                            }),
+                            onChanged: (value) =>
+                                _selectMatch(matches[value.round()]),
                           ),
                         ],
                         if (chosen == null)
+                          // Restore a sensible choice if the prior selection is no longer available.
                           TextButton(
-                            onPressed: () =>
-                                setState(() => _selectedId = preview.id),
+                            onPressed: () => _selectMatch(preview),
                             child: Text(
-                              'Select ${scoutingMatchLabel(preview)}',
+                              'Select ${scoutingMatchLabel(preview!)}',
                             ),
                           ),
                       ],
@@ -268,6 +298,7 @@ class _MatchSelectPageState extends ConsumerState<MatchSelectPage> {
                   ),
                 ),
               ),
+              // Commit the selected match to the session and open its GamePack form.
               Padding(
                 padding: const EdgeInsets.all(32.0),
                 child:
