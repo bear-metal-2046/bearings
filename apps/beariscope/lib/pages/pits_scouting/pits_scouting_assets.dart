@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:ui/widgets/bearings_card.dart';
+import 'package:linear_progress_bar/linear_progress_bar.dart';
 
 class PitsScoutingTeamCard extends StatelessWidget {
   final String teamName;
@@ -50,6 +51,44 @@ class PitsScoutingTeamCard extends StatelessWidget {
         ],
       ),
       onTap: onTap,
+    );
+  }
+}
+
+// Progress bar that appears at the top of the Pits Scouting page
+class PitsProgressBar extends StatefulWidget {
+  final int numberOfTeams;
+  final int currentScoutedTeams;
+
+  const PitsProgressBar({
+    super.key,
+    required this.numberOfTeams,
+    required this.currentScoutedTeams,
+  });
+
+  @override
+  State<PitsProgressBar> createState() => PitsProgressBarState();
+}
+
+class PitsProgressBarState extends State<PitsProgressBar> {
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsetsGeometry.all(4),
+      child: TitledProgressBar(
+        progressColor: Theme.of(context).colorScheme.primary,
+        backgroundColor: Theme.of(context).colorScheme.primaryContainer,
+        // Prevents the maxSteps parameter from being 0 or less
+        maxSteps: widget.numberOfTeams <= 0 ? 1 : widget.numberOfTeams,
+        currentStep: widget.currentScoutedTeams,
+        labelType: LabelType.percentage,
+        labelColor: Theme.of(context).colorScheme.onPrimary,
+        labelFontWeight: FontWeight.bold,
+        // Rounded border
+        borderRadius: BorderRadiusGeometry.all(Radius.circular(14)),
+        minHeight: 24,
+        percentageDecimals: 2,
+      ),
     );
   }
 }

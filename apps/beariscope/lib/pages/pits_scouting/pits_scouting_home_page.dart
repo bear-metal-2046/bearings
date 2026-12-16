@@ -158,7 +158,22 @@ class PitsScoutingHomePageState extends ConsumerState<PitsScoutingHomePage> {
       data: builder,
     );
 
+    final progress = teamsAsync.when(
+      loading: () => const Padding(
+        padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: LinearProgressIndicator(),
+      ),
+      error: (_, _) => const SizedBox.shrink(),
+      data: (teams) => PitsProgressBar(
+        numberOfTeams: teams.length,
+        currentScoutedTeams: teams
+            .where((team) => scoutedNums?.contains(team.number) ?? false)
+            .length,
+      ),
+    );
+
     final listPage = BearingsPage(
+      header: mapAvailable ? null : progress,
       search: BearingsSearch(
         controller: searchController,
         focusNode: searchFocusNode,
@@ -244,6 +259,7 @@ class PitsScoutingHomePageState extends ConsumerState<PitsScoutingHomePage> {
                   page: listPage,
                 ),
               ],
+              belowTabs: progress,
             )
           : listPage,
     );

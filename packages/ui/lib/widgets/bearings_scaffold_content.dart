@@ -102,6 +102,7 @@ class BearingsTabs extends BearingsContent {
     this.controller,
     this.initialTabId,
     this.onChanged,
+    this.belowTabs,
   }) : assert(controller == null || initialTabId == null);
 
   final List<BearingsTab> tabs;
@@ -116,4 +117,7 @@ class BearingsTabs extends BearingsContent {
 
   /// Reports the selected tab's ID for taps, swipes, and controller changes.
   final ValueChanged<Object>? onChanged;
+
+  /// A widget that displays below the tabs if a Widget is passed as an argument
+  final Widget? belowTabs;
 }
