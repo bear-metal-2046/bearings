@@ -3,6 +3,7 @@ set -euo pipefail
 
 usage() {
   printf 'Usage: %s [--uploaded] SSH_HOST [PUBLIC_HOSTNAME]\n' "$0"
+  printf 'Set INSTANCE to prod, dev (default), or pr-1 through pr-9999. PUBLIC_HOSTNAME is prod only.\n'
   printf 'Use --uploaded to install ~/bundle already on the VM. Omit it to build and upload a new release.\n'
 }
 
@@ -15,6 +16,15 @@ ssh_host=${1:-}
 domain=${2:-}
 if [[ $# -lt 1 || $# -gt 2 || ! $ssh_host =~ ^[A-Za-z0-9][A-Za-z0-9_.@-]*$ || ! $domain =~ ^[A-Za-z0-9.-]*$ ]]; then
   usage >&2
+  exit 1
+fi
+instance=${INSTANCE-dev}
+if [[ $instance != prod && $instance != dev && ! $instance =~ ^pr-[1-9][0-9]{0,3}$ ]]; then
+  printf 'INSTANCE must be prod, dev, or pr-1 through pr-9999.\n' >&2
+  exit 1
+fi
+if [[ $instance != prod && $# -eq 2 ]]; then
+  printf 'PUBLIC_HOSTNAME is only supported for INSTANCE=prod.\n' >&2
   exit 1
 fi
 
@@ -38,9 +48,13 @@ if [[ ! $staging =~ ^/tmp/honeycomb-upload\.[A-Za-z0-9]+$ ]]; then
   exit 1
 fi
 trap 'ssh "$ssh_host" "rm -r -- $staging" || true' EXIT
-scp "$deploy_dir/install.sh" "$deploy_dir/install-backups.sh" "$deploy_dir/backup.sh" \
-  "$deploy_dir/honeycomb-backup@.service" "$deploy_dir/honeycomb-backup-hourly.timer" \
-  "$deploy_dir/honeycomb-backup-daily.timer" "$ssh_host:$staging/"
+deploy_files=("$deploy_dir/install.sh")
+if [[ $instance == prod ]]; then
+  deploy_files+=("$deploy_dir/install-backups.sh" "$deploy_dir/backup.sh"
+    "$deploy_dir/honeycomb-backup@.service" "$deploy_dir/honeycomb-backup-hourly.timer"
+    "$deploy_dir/honeycomb-backup-daily.timer")
+fi
+scp "${deploy_files[@]}" "$ssh_host:$staging/"
 
 if [[ $uploaded == true ]]; then
   remote_bundle='"$HOME/bundle"'
@@ -48,4 +62,8 @@ else
   scp -r "$honeycomb_dir/build/release/bundle" "$ssh_host:$staging/bundle"
   remote_bundle="'$staging/bundle'"
 fi
-ssh -t "$ssh_host" "sudo bash '$staging/install.sh' $remote_bundle '$domain'"
+remote_command="sudo INSTANCE='$instance' bash '$staging/install.sh' $remote_bundle"
+if [[ $# -eq 2 ]]; then
+  remote_command+=" '$domain'"
+fi
+ssh -t "$ssh_host" "$remote_command"

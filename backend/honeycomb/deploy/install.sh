@@ -5,7 +5,15 @@ fail() { printf '%s\n' "$*" >&2; exit 1; }
 
 bundle=${1:-}
 domain=${2:-}
-[[ $# -ge 1 && $# -le 2 ]] || fail 'Usage: sudo bash install.sh BUNDLE_DIR [PUBLIC_HOSTNAME]'
+[[ $# -ge 1 && $# -le 2 ]] || fail 'Usage: sudo [INSTANCE=prod|dev|pr-N] bash install.sh BUNDLE_DIR [PUBLIC_HOSTNAME]'
+instance=${INSTANCE-dev}
+case $instance in
+  prod) name=honeycomb; port=8080 ;;
+  dev)  name=honeycomb-dev; port=8081 ;;
+  *) [[ $instance =~ ^pr-([1-9][0-9]{0,3})$ ]] || fail 'INSTANCE must be prod, dev, or pr-1 through pr-9999.'
+     name=honeycomb-$instance; port=$((9000 + BASH_REMATCH[1])) ;;
+esac
+[[ $instance == prod || $# -eq 1 ]] || fail 'PUBLIC_HOSTNAME is only supported for INSTANCE=prod.'
 [[ $(id -u) == 0 ]] || fail 'Run this installer with sudo on the Honeycomb VM.'
 [[ -x "$bundle/bin/server" && -f "$bundle/lib/libdartaotserver.so" ]] ||
   fail "Expected the compiled Linux bundle (bin/server and lib/) in $bundle."
@@ -14,19 +22,21 @@ if [[ -n $domain && ! $domain =~ ^([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-
 fi
 
 umask 022
-base=/opt/honeycomb
+base=/opt/$name
 current=$base/current
-env_file=/etc/honeycomb.env
-exec 9>/run/lock/honeycomb-deploy.lock
-flock -n 9 || fail 'Another Honeycomb install is running.'
+env_file=/etc/$name.env
+state_dir=/var/lib/$name
+service=$name.service
+exec 9>"/run/lock/$name-deploy.lock"
+flock -n 9 || fail "Another $name install is running."
 
 if [[ ! -e $env_file ]]; then
   install -m 600 /dev/null "$env_file"
-  cat > "$env_file" <<'ENV'
+  cat > "$env_file" <<ENV
 AUTH0_ISSUER=
 AUTH0_AUDIENCE=
 HONEYCOMB_BOOTSTRAP_SUBJECT=
-HONEYCOMB_DATABASE=/var/lib/honeycomb/honeycomb.sqlite
+HONEYCOMB_DATABASE=$state_dir/honeycomb.sqlite
 
 # Set the credentials for any integrations you use.
 # TBA_API_KEY=
@@ -40,7 +50,7 @@ HONEYCOMB_DATABASE=/var/lib/honeycomb/honeycomb.sqlite
 ENV
   if [[ -n $domain ]]; then
     printf 'HONEYCOMB_PUBLIC_API_URL=https://%s/api/\n' "$domain" >> "$env_file"
-  else
+  elif [[ $instance == prod ]]; then
     printf '# HONEYCOMB_PUBLIC_API_URL=https://your-hostname/api/\n' >> "$env_file"
   fi
 fi
@@ -70,32 +80,38 @@ if (( ${#packages[@]} )); then
   apt-get install -y "${packages[@]}"
 fi
 
-deploy_dir=$(cd -- "$(dirname -- "$0")" && pwd)
-bash "$deploy_dir/install-backups.sh"
-systemctl start honeycomb-backup@deployment.service ||
-  fail 'Pre-deployment SQLite backup failed. See journalctl -u honeycomb-backup@deployment.service.'
+if [[ $instance == prod ]]; then
+  deploy_dir=$(cd -- "$(dirname -- "$0")" && pwd)
+  bash "$deploy_dir/install-backups.sh"
+  systemctl start honeycomb-backup@deployment.service ||
+    fail 'Pre-deployment SQLite backup failed. See journalctl -u honeycomb-backup@deployment.service.'
+fi
 
-if ! id honeycomb >/dev/null 2>&1; then
-  useradd --system --user-group --home-dir /var/lib/honeycomb --shell /usr/sbin/nologin honeycomb
+if ! id "$name" >/dev/null 2>&1; then
+  useradd --system --user-group --home-dir "$state_dir" --shell /usr/sbin/nologin "$name"
 fi
 install -d -m 755 "$base/releases"
 
-cat > /etc/systemd/system/honeycomb.service <<'UNIT'
+# Apply fixed settings after systemd reads EnvironmentFile.
+server_env="PORT=$port"
+if [[ $instance != prod ]]; then
+  server_env+=" HOST=127.0.0.1 HONEYCOMB_DATABASE=$state_dir/honeycomb.sqlite"
+fi
+cat > "/etc/systemd/system/$service" <<UNIT
 [Unit]
 Description=Honeycomb Grove server
 After=network-online.target
 Wants=network-online.target
 
 [Service]
-User=honeycomb
-Group=honeycomb
-StateDirectory=honeycomb
+User=$name
+Group=$name
+StateDirectory=$name
 StateDirectoryMode=0750
-WorkingDirectory=/var/lib/honeycomb
+WorkingDirectory=$state_dir
 Environment=HOST=127.0.0.1
-Environment=PORT=8080
-EnvironmentFile=/etc/honeycomb.env
-ExecStart=/opt/honeycomb/current/bin/server
+EnvironmentFile=$env_file
+ExecStart=/usr/bin/env $server_env $current/bin/server
 Restart=on-failure
 RestartSec=2
 LimitNOFILE=65536
@@ -108,7 +124,7 @@ ProtectKernelModules=yes
 ProtectKernelTunables=yes
 RestrictSUIDSGID=yes
 LockPersonality=yes
-ReadWritePaths=/var/lib/honeycomb
+ReadWritePaths=$state_dir
 
 [Install]
 WantedBy=multi-user.target
@@ -155,7 +171,7 @@ grove_ready() {
     status=$(curl --silent --noproxy '*' --http1.1 --max-time 1 --output /dev/null --write-out '%{http_code}' \
       -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
       -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==' \
-      http://127.0.0.1:8080/api/grove/ws || true)
+      "http://127.0.0.1:$port/api/grove/ws" || true)
     if [[ $status == 101 ]]; then return 0; fi
     sleep 1
   done
@@ -164,18 +180,18 @@ grove_ready() {
 
 systemctl daemon-reload
 activate "$release"
-if systemctl restart honeycomb && grove_ready; then
-  systemctl enable honeycomb
-  printf 'Honeycomb is running from %s.\n' "$release"
+if systemctl restart "$service" && grove_ready; then
+  systemctl enable "$service"
+  printf '%s is running from %s.\n' "$service" "$release"
   if [[ -n $domain ]]; then printf 'Public URL: https://%s\n' "$domain"; fi
 else
-  journalctl -u honeycomb -n 20 --no-pager >&2 || true
+  journalctl -u "$service" -n 20 --no-pager >&2 || true
   if [[ -n $previous ]]; then
     activate "$previous"
-    systemctl restart honeycomb
+    systemctl restart "$service"
     fail "The new release failed its Grove check. Restarted $previous."
   fi
-  systemctl stop honeycomb || true
+  systemctl stop "$service" || true
   rm -f "$current"
   fail "Honeycomb failed its Grove check. Review $env_file and run the install again."
 fi
