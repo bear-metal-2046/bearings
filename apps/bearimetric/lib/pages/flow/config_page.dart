@@ -58,19 +58,6 @@ class _ConfigPageState extends ConsumerState<ConfigPage> {
     super.dispose();
   }
 
-  void _applyCustomKey() {
-    final raw = _customKeyController.text.trim();
-    if (raw.isEmpty) return;
-
-    final year = raw.length >= 4
-        ? (int.tryParse(raw.substring(0, 4)) ?? DateTime.now().year)
-        : DateTime.now().year;
-
-    final customEvent = ScoutingEventSelection(key: raw, name: raw, year: year);
-    setState(() => _selectedEvent = customEvent);
-    ref.read(scoutingSessionProvider.notifier).setEvent(customEvent);
-  }
-
   @override
   Widget build(BuildContext context) {
     final eventsAsync = ref.watch(eventsProvider);
@@ -272,55 +259,7 @@ class _ConfigPageState extends ConsumerState<ConfigPage> {
                       ),
 
                       const SizedBox(height: 16),
-                      Text(
-                            'Or enter event key manually',
-                            style: Theme.of(context).textTheme.titleMedium,
-                          )
-                          .animate()
-                          .fadeIn(delay: 400.ms, duration: 500.ms)
-                          .slideX(
-                            begin: -0.2,
-                            end: 0,
-                            delay: 400.ms,
-                            duration: 500.ms,
-                          ),
                       const SizedBox(height: 8),
-                      Row(
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            children: [
-                              Expanded(
-                                child: TextField(
-                                  controller: _customKeyController,
-                                  decoration: InputDecoration(
-                                    border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(50),
-                                    ),
-                                    hintText: 'e.g. 2026waahs',
-                                    contentPadding: const EdgeInsets.symmetric(
-                                      horizontal: 20,
-                                      vertical: 14,
-                                    ),
-                                  ),
-                                  textInputAction: TextInputAction.done,
-                                  onSubmitted: (_) => _applyCustomKey(),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              FilledButton.tonal(
-                                onPressed: _applyCustomKey,
-                                child: const Text('Apply'),
-                              ),
-                            ],
-                          )
-                          .animate()
-                          .fadeIn(delay: 500.ms, duration: 500.ms)
-                          .slideY(
-                            begin: 0.2,
-                            end: 0,
-                            delay: 500.ms,
-                            duration: 500.ms,
-                          ),
-
                       if (_selectedEvent != null) ...[
                         const SizedBox(height: 16),
                         if (_selectedEvent?.key == practiceEventKey)
