@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart'
         listEquals,
         mapEquals,
         precisionErrorTolerance;
+import 'package:flutter/rendering.dart' show RenderProxyBox;
 import 'package:material_ui/material_ui.dart';
 
 import 'bearings_scaffold_content.dart';
@@ -55,6 +56,8 @@ class BearingsScaffold extends StatelessWidget {
     BearingsTabs? tabs,
     TabController? controller,
     Map<Object, GlobalKey>? bodyKeys,
+    double belowTabsHeight = 0,
+    ValueChanged<double>? onBelowTabsHeightChanged,
   }) {
     assert(() {
       final sharedSearches = <Object, BearingsSearch>{};
@@ -180,6 +183,12 @@ class BearingsScaffold extends StatelessWidget {
         final platformCentersTitle =
             theme.platform == TargetPlatform.iOS ||
             theme.platform == TargetPlatform.macOS;
+        final tabBar = tabs == null
+            ? null
+            : TabBar(
+                controller: controller,
+                tabs: [for (final tab in tabs.tabs) Tab(child: tab.label)],
+              );
         return Scaffold(
           appBar: AppBar(
             leading: leading,
@@ -212,30 +221,24 @@ class BearingsScaffold extends StatelessWidget {
             ),
             bottom: tabs == null
                 ? null
-                // PreferredSize is the widget that a TabBar is classified as
-                // Using PreferredSize enables the ability for multiple widgets to
-                // be in the same location and have similar properties to a TabBar
                 : PreferredSize(
-                    // The size of the PitsProgressBar and TabBar fit within
-                    // this preferredSize Size.fromHeight()
-                    // If a change in the size of bottom for BearingsScaffold,
-                    // please modify this number
-                    preferredSize: Size.fromHeight(66),
+                    preferredSize: Size.fromHeight(
+                      math.max(
+                        66,
+                        tabBar!.preferredSize.height +
+                            (tabs.belowTabs == null ? 0 : belowTabsHeight),
+                      ),
+                    ),
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
-                      // Prevents the Column from taking up the whole screen
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        // The TabBar
-                        TabBar(
-                          controller: controller,
-                          tabs: [
-                            for (final tab in tabs.tabs) Tab(child: tab.label),
-                          ],
-                        ),
-                        // Any widget found below the tab bar
-                        // If belowTabs is not defined, then show nothing below the tabs
-                        tabs.belowTabs ?? SizedBox(),
+                        tabBar!,
+                        if (tabs.belowTabs case final belowTabs?)
+                          _MeasureChildSize(
+                            onSizeChanged: onBelowTabsHeightChanged,
+                            child: belowTabs,
+                          ),
                       ],
                     ),
                   ),
@@ -456,6 +459,61 @@ class _ManagedTabsState extends State<_ManagedTabs>
       controller: _controller,
       motion: _motion,
       bodyKeys: _bodyKeys,
+      belowTabsHeight: _belowTabsHeight,
+      onBelowTabsHeightChanged: _handleBelowTabsHeightChanged,
     );
+  }
+
+  double _belowTabsHeight = 0;
+
+  void _handleBelowTabsHeightChanged(double height) {
+    if (!mounted) return;
+    if ((height - _belowTabsHeight).abs() < precisionErrorTolerance) return;
+    setState(() => _belowTabsHeight = height);
+  }
+}
+
+class _MeasureChildSize extends SingleChildRenderObjectWidget {
+  const _MeasureChildSize({required this.onSizeChanged, required super.child});
+
+  final ValueChanged<double>? onSizeChanged;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderMeasureChildSize(onSizeChanged);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderMeasureChildSize renderObject,
+  ) {
+    renderObject.onSizeChanged = onSizeChanged;
+  }
+}
+
+class _RenderMeasureChildSize extends RenderProxyBox {
+  _RenderMeasureChildSize(this.onSizeChanged);
+
+  ValueChanged<double>? onSizeChanged;
+  double? _reportedHeight;
+
+  @override
+  void performLayout() {
+    final child = this.child;
+    if (child == null) {
+      size = constraints.smallest;
+      return;
+    }
+    child.layout(
+      constraints.loosen().copyWith(maxHeight: double.infinity),
+      parentUsesSize: true,
+    );
+    size = constraints.constrain(child.size);
+    final height = child.size.height;
+    if (_reportedHeight == height) return;
+    _reportedHeight = height;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      onSizeChanged?.call(height);
+    });
   }
 }

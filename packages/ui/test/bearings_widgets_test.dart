@@ -145,6 +145,36 @@ void main() {
     },
   );
 
+  testWidgets('BearingsScaffold sizes tab bottom to fit belowTabs', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: BearingsScaffold(
+          title: const Text('Tabs'),
+          content: BearingsTabs(
+            tabs: [
+              BearingsTab(
+                id: 'one',
+                label: const Text('One'),
+                page: BearingsPage(
+                  bodyBuilder: (context, layout) => const SizedBox.expand(),
+                ),
+              ),
+            ],
+            belowTabs: const SizedBox(height: 80),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final appBar = tester.widget<AppBar>(find.byType(AppBar));
+    final tabBar = tester.widget<TabBar>(find.byType(TabBar));
+    final bottom = appBar.bottom! as PreferredSizeWidget;
+    expect(bottom.preferredSize.height, tabBar.preferredSize.height + 80);
+  });
+
   testWidgets('BearingsModal preserves loading primary action width', (
     tester,
   ) async {
