@@ -1295,7 +1295,7 @@ class _EditorTeamTile extends StatelessWidget {
   );
 }
 
-//note cards
+//note cards stuff
 class _EditorNoteTile extends StatelessWidget {
   final String noteId;
   final TextEditingController? noteController;
