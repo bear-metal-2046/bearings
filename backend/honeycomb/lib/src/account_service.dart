@@ -244,7 +244,7 @@ CREATE TABLE IF NOT EXISTS auth0_user_profiles (
             'include_totals': 'true',
             'fields': 'user_id,updated_at',
             'include_fields': 'true',
-            if (query != null) 'q': query,
+            'q': ?query,
           },
         );
     return _request('GET', url, token: await _token());

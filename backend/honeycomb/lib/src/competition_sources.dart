@@ -192,8 +192,7 @@ class CompetitionSources {
       ...item,
       'colors': {
         'primaryHex': colors.primaryHex,
-        if (colors.secondaryHex case final secondary?)
-          'secondaryHex': secondary,
+        'secondaryHex': ?colors.secondaryHex,
         'verified': colors.verified,
       },
     };

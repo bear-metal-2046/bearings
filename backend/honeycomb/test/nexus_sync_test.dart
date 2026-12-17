@@ -77,7 +77,7 @@ void main() {
       Future<int> postBody(String body, {String? token = 'test-token'}) async =>
           (await http.post(
             url,
-            headers: {if (token != null) 'Nexus-Token': token},
+            headers: {'Nexus-Token': ?token},
             body: body,
           )).statusCode;
       Future<int> post(Object? payload, {String? token = 'test-token'}) =>

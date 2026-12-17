@@ -3,17 +3,13 @@ import 'dart:async';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mockito/annotations.dart';
-import 'package:mockito/mockito.dart';
 import 'package:bearpath/pages/telemetry_page.dart';
-import 'package:bearpath/services/pplib_telemetry.dart';
 import 'package:bearpath/util/wpimath/geometry.dart';
 import 'package:bearpath/widgets/field_image.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'telemetry_page_test.mocks.dart';
+import '../fakes.dart';
 
-@GenerateNiceMocks([MockSpec<PPLibTelemetry>()])
 void main() {
   late SharedPreferences prefs;
 
@@ -23,16 +19,10 @@ void main() {
   });
 
   testWidgets('loading when not connected', (widgetTester) async {
-    var telemetry = MockPPLibTelemetry();
-
     final connectionStatusController = StreamController<bool>();
-    when(telemetry.connectionStatusStream())
-        .thenAnswer((_) => connectionStatusController.stream);
-    when(telemetry.getServerAddress()).thenReturn('localhost:5811');
-    when(telemetry.velocitiesStream()).thenAnswer((_) => const Stream.empty());
-    when(telemetry.currentPoseStream()).thenAnswer((_) => Stream.value(null));
-    when(telemetry.targetPoseStream()).thenAnswer((_) => Stream.value(null));
-    when(telemetry.currentPathStream()).thenAnswer((_) => Stream.value(null));
+    final telemetry = FakePPLibTelemetry(
+      connectionStatuses: connectionStatusController.stream,
+    );
 
     connectionStatusController.add(false);
     addTearDown(connectionStatusController.close);
@@ -60,8 +50,6 @@ void main() {
   });
 
   testWidgets('displays data when connected', (widgetTester) async {
-    var telemetry = MockPPLibTelemetry();
-
     final connectionStatusController = StreamController<bool>();
     final velocitiesController = StreamController<List<num>>();
     final currentPoseController = StreamController<Pose2d?>();
@@ -76,17 +64,13 @@ void main() {
       currentPathController.close();
     });
 
-    when(telemetry.getServerAddress()).thenReturn('localhost:5811');
-    when(telemetry.connectionStatusStream())
-        .thenAnswer((_) => connectionStatusController.stream);
-    when(telemetry.velocitiesStream())
-        .thenAnswer((_) => velocitiesController.stream);
-    when(telemetry.currentPoseStream())
-        .thenAnswer((_) => currentPoseController.stream);
-    when(telemetry.targetPoseStream())
-        .thenAnswer((_) => targetPoseController.stream);
-    when(telemetry.currentPathStream())
-        .thenAnswer((_) => currentPathController.stream);
+    final telemetry = FakePPLibTelemetry(
+      connectionStatuses: connectionStatusController.stream,
+      velocities: velocitiesController.stream,
+      currentPoses: currentPoseController.stream,
+      targetPoses: targetPoseController.stream,
+      currentPaths: currentPathController.stream,
+    );
 
     connectionStatusController.add(true);
 
@@ -131,8 +115,6 @@ void main() {
   testWidgets('TelemetryPage handles connection status changes', (
     WidgetTester tester,
   ) async {
-    var telemetry = MockPPLibTelemetry();
-
     final connectionStatusController = StreamController<bool>.broadcast();
     final velocitiesController = StreamController<List<num>>();
     final currentPoseController = StreamController<Pose2d?>();
@@ -147,17 +129,13 @@ void main() {
       currentPathController.close();
     });
 
-    when(telemetry.connectionStatusStream())
-        .thenAnswer((_) => connectionStatusController.stream);
-    when(telemetry.velocitiesStream())
-        .thenAnswer((_) => velocitiesController.stream);
-    when(telemetry.currentPoseStream())
-        .thenAnswer((_) => currentPoseController.stream);
-    when(telemetry.targetPoseStream())
-        .thenAnswer((_) => targetPoseController.stream);
-    when(telemetry.currentPathStream())
-        .thenAnswer((_) => currentPathController.stream);
-    when(telemetry.getServerAddress()).thenReturn('localhost:5811');
+    final telemetry = FakePPLibTelemetry(
+      connectionStatuses: connectionStatusController.stream,
+      velocities: velocitiesController.stream,
+      currentPoses: currentPoseController.stream,
+      targetPoses: targetPoseController.stream,
+      currentPaths: currentPathController.stream,
+    );
 
     await tester.binding.setSurfaceSize(const Size(1280, 720));
 
@@ -199,16 +177,11 @@ void main() {
   });
 
   testWidgets('sim/robot selection', (widgetTester) async {
-    var telemetry = MockPPLibTelemetry();
-
     final connectionStatusController = StreamController<bool>();
-    when(telemetry.connectionStatusStream())
-        .thenAnswer((_) => connectionStatusController.stream);
-    when(telemetry.getServerAddress()).thenReturn('127.0.0.1');
-    when(telemetry.velocitiesStream()).thenAnswer((_) => const Stream.empty());
-    when(telemetry.currentPoseStream()).thenAnswer((_) => Stream.value(null));
-    when(telemetry.targetPoseStream()).thenAnswer((_) => Stream.value(null));
-    when(telemetry.currentPathStream()).thenAnswer((_) => Stream.value(null));
+    final telemetry = FakePPLibTelemetry(
+      serverAddress: '127.0.0.1',
+      connectionStatuses: connectionStatusController.stream,
+    );
 
     connectionStatusController.add(false);
     addTearDown(connectionStatusController.close);
