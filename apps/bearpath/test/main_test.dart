@@ -1,36 +1,22 @@
 import 'package:file/memory.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mockito/mockito.dart';
 import 'package:bearpath/main.dart';
-import 'package:bearpath/services/pplib_telemetry.dart';
-import 'package:bearpath/services/update_checker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:undo/undo.dart';
-import 'package:mockito/annotations.dart';
+import 'fakes.dart';
 
-import 'main_test.mocks.dart';
-
-@GenerateNiceMocks([MockSpec<PPLibTelemetry>(), MockSpec<UpdateChecker>()])
 void main() {
   testWidgets('Full app test', (widgetTester) async {
     var fs = MemoryFileSystem();
     var undoStack = ChangeStack();
-    var telemetry = MockPPLibTelemetry();
-    var updateChecker = MockUpdateChecker();
+    var telemetry = FakePPLibTelemetry(
+      connected: true,
+      connectionStatuses: Stream.value(true),
+    );
+    var updateChecker = FakeUpdateChecker(false);
 
     SharedPreferences.setMockInitialValues({});
     var prefs = await SharedPreferences.getInstance();
-
-    when(telemetry.isConnected).thenReturn(true);
-    when(telemetry.connectionStatusStream())
-        .thenAnswer((_) => Stream.value(true));
-
-    when(
-      updateChecker.isPPLibUpdateAvailable(
-        projectDir: anyNamed('projectDir'),
-        fs: anyNamed('fs'),
-      ),
-    ).thenAnswer((_) => Future.value(false));
 
     await widgetTester.pumpWidget(
       PathPlanner(
