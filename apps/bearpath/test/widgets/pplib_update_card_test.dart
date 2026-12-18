@@ -1,29 +1,18 @@
 import 'package:file/memory.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mockito/annotations.dart';
-import 'package:mockito/mockito.dart';
-import 'package:bearpath/services/update_checker.dart';
 import 'package:bearpath/widgets/pplib_update_card.dart';
 
+import '../fakes.dart';
 import '../test_helpers.dart';
-import 'pplib_update_card_test.mocks.dart';
 
-@GenerateNiceMocks([MockSpec<UpdateChecker>()])
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets('pplib update card', (widgetTester) async {
     FlutterError.onError = ignoreOverflowErrors;
 
-    var updateChecker = MockUpdateChecker();
-
-    when(
-      updateChecker.isPPLibUpdateAvailable(
-        projectDir: anyNamed('projectDir'),
-        fs: anyNamed('fs'),
-      ),
-    ).thenAnswer((realInvocation) => Future.value(true));
+    var updateChecker = FakeUpdateChecker(true);
 
     var fs = MemoryFileSystem();
 
