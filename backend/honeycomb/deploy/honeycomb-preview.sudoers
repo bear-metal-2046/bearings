@@ -1,0 +1,3 @@
+# Install with visudo under /etc/sudoers.d/honeycomb-preview (mode 0440).
+# The command also checks its arguments before doing any privileged work.
+honeycomb-preview ALL=(root) NOPASSWD: /usr/local/libexec/honeycomb-preview/preview-command.sh ^deploy pr-[1-9][0-9]?[0-9]?[0-9]?$, /usr/local/libexec/honeycomb-preview/preview-command.sh ^remove pr-[1-9][0-9]?[0-9]?[0-9]?$
