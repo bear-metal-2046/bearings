@@ -233,7 +233,7 @@ class BearingsScaffold extends StatelessWidget {
                       mainAxisAlignment: MainAxisAlignment.center,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        tabBar!,
+                        tabBar,
                         if (tabs.belowTabs case final belowTabs?)
                           _MeasureChildSize(
                             onSizeChanged: onBelowTabsHeightChanged,

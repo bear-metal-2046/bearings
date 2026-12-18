@@ -171,7 +171,7 @@ void main() {
 
     final appBar = tester.widget<AppBar>(find.byType(AppBar));
     final tabBar = tester.widget<TabBar>(find.byType(TabBar));
-    final bottom = appBar.bottom! as PreferredSizeWidget;
+    final bottom = appBar.bottom!;
     expect(bottom.preferredSize.height, tabBar.preferredSize.height + 80);
   });
 
