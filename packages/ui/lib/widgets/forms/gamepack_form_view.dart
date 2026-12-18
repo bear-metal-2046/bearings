@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:core/core.dart';
+import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -445,7 +446,10 @@ class _GamePackFieldView extends StatelessWidget {
           children: [
             for (final step in _counterSteps(control))
               OutlinedButton(
-                onPressed: _counterAction(field, value, step, change),
+                onPressed: () async {
+                  _counterAction(field, value, step, change);
+                  await HapticFeedback.lightImpact();
+                },
                 child: Text(_stepLabel(step)),
               ),
           ],
@@ -565,11 +569,15 @@ Widget _answerSlider(
     min: low,
     max: high,
     value: current,
-    // Displays the new value when changed
+    divisions: (high - low).toInt(),
     onChanged: change == null || low == high
         ? null
-        // The number displayed is always a whole number
-        : (number) => change(isInteger ? number : number.round()),
+        : (number) async {
+            //slider haptics
+            await HapticFeedback.selectionClick();
+
+            change(isInteger ? number : number.round());
+          },
   );
 }
 
