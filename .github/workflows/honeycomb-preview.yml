@@ -1,0 +1,155 @@
+name: Honeycomb PR preview
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: honeycomb-preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  scope:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.paths.outputs.changed }}
+    steps:
+      # Check paths here so closing a PR still cleans up a preview if its
+      # Honeycomb changes have since been reverted.
+      - name: Find Honeycomb changes
+        id: paths
+        if: github.event.action != 'closed'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" \
+            --jq '.[] | select((.filename | startswith("backend/honeycomb/")) or ((.previous_filename // "") | startswith("backend/honeycomb/"))) | .filename' > "$RUNNER_TEMP/honeycomb-paths"
+          if [[ -s $RUNNER_TEMP/honeycomb-paths ]]; then
+            echo changed=true >> "$GITHUB_OUTPUT"
+          else
+            echo changed=false >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    needs: scope
+    if: needs.scope.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2.23.0
+        with:
+          channel: stable
+      - name: Build Honeycomb
+        run: |
+          set -euo pipefail
+          dart pub get
+          dart pub global activate dart_frog_cli 1.2.14
+          cd backend/honeycomb
+          dart pub global run dart_frog_cli:dart_frog build
+          cd build
+          dart build cli --target bin/server.dart --output release
+          tar -cf "$RUNNER_TEMP/honeycomb.tar" -C release/bundle .
+      - uses: actions/upload-artifact@v4.6.2
+        with:
+          name: honeycomb-preview
+          path: ${{ runner.temp }}/honeycomb.tar
+          if-no-files-found: error
+          retention-days: 1
+
+  preview:
+    needs: [scope, build]
+    if: >-
+      always() && needs.scope.result == 'success' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (github.event.action == 'closed' || needs.build.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: honeycomb-preview
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      PR_SHA: ${{ github.event.pull_request.head.sha }}
+      PR_ACTION: ${{ github.event.action }}
+      BASE_DOMAIN: ${{ vars.BASE_DOMAIN || 'bearings-honeycomb.westus2.cloudapp.azure.com' }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check current PR state
+        id: current
+        run: |
+          set -euo pipefail
+          [[ $PR_NUMBER =~ ^[1-9][0-9]{0,3}$ ]]
+          current=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '[.state, .head.sha] | @tsv')
+          IFS=$'\t' read -r state sha <<< "$current"
+          if [[ $state == closed ]]; then
+            echo operation=remove >> "$GITHUB_OUTPUT"
+          elif [[ $PR_ACTION != closed && $state == open && $sha == "$PR_SHA" ]]; then
+            echo operation=deploy >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/download-artifact@v4.3.0
+        if: steps.current.outputs.operation == 'deploy'
+        with:
+          name: honeycomb-preview
+          path: ${{ runner.temp }}/honeycomb-preview
+      - name: Deploy or remove preview
+        id: server
+        if: steps.current.outputs.operation != ''
+        env:
+          OPERATION: ${{ steps.current.outputs.operation }}
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          [[ $SSH_HOST =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ && $SSH_USER =~ ^[a-z_][a-z0-9_-]*$ ]]
+          [[ -n $SSH_KEY && -n $SSH_KNOWN_HOSTS ]]
+          umask 077
+          ssh_dir=$(mktemp -d)
+          trap 'rm -r -- "$ssh_dir"' EXIT
+          printf '%s\n' "$SSH_KEY" > "$ssh_dir/key"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          ssh_args=(-T -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes
+            -o GlobalKnownHostsFile=/dev/null -o "UserKnownHostsFile=$ssh_dir/known_hosts"
+            -i "$ssh_dir/key" "$SSH_USER@$SSH_HOST")
+          if [[ $OPERATION == remove ]]; then
+            ssh "${ssh_args[@]}" "remove pr-$PR_NUMBER"
+          else
+            [[ $BASE_DOMAIN =~ ^[a-z0-9-]+(\.[a-z0-9-]+)+$ ]]
+            { printf '%s\n' "$BASE_DOMAIN"; cat "$RUNNER_TEMP/honeycomb-preview/honeycomb.tar"; } |
+              ssh "${ssh_args[@]}" "deploy pr-$PR_NUMBER"
+            printf 'url=https://%s/pr-%s/api/\n' "$BASE_DOMAIN" "$PR_NUMBER" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Update preview comment
+        if: steps.current.outputs.operation != '' && steps.server.outcome == 'success'
+        env:
+          OPERATION: ${{ steps.current.outputs.operation }}
+          PREVIEW_URL: ${{ steps.server.outputs.url }}
+        run: |
+          set -euo pipefail
+          marker='<!-- honeycomb-pr-preview -->'
+          endpoint="repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments"
+          id=$(gh api --paginate "$endpoint" --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | contains("<!-- honeycomb-pr-preview -->"))) | .id' | tail -n 1)
+          if [[ $OPERATION == remove ]]; then
+            [[ -n $id ]] || exit 0
+            body="$marker"$'\nHoneycomb preview was removed.'
+          else
+            body="$marker"$'\nHoneycomb preview: '"$PREVIEW_URL"
+          fi
+          if [[ -n $id ]]; then
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f body="$body" --silent
+          else
+            gh api --method POST "$endpoint" -f body="$body" --silent
+          fi

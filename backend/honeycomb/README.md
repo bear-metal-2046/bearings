@@ -11,7 +11,7 @@ Run `dart pub get` from the repository root and make sure system SQLite is insta
 From a Linux x64 checkout with Flutter/Dart on `PATH`:
 
 ```sh
-./backend/honeycomb/deploy/deploy.sh honeycomb [honeycomb.example.org]
+INSTANCE=prod ./backend/honeycomb/deploy/deploy.sh honeycomb [honeycomb.example.org]
 ```
 
 Pass `--uploaded` if you already copied the compiled bundle to `~/bundle` on the VM.
@@ -27,6 +27,15 @@ Local snapshots live in `/var/backups/honeycomb/`. The `hourly/` directory retai
 Check the timers with `systemctl list-timers 'honeycomb-backup-*'` and backup logs with `sudo journalctl -u 'honeycomb-backup@*'`. To take an on-demand snapshot in the daily tier, run `sudo systemctl start honeycomb-backup@daily.service`.
 
 To inspect a backup, copy the `.sqlite` snapshot to a private temporary directory and run `sqlite3 -readonly /path/to/copied.sqlite 'PRAGMA quick_check;'`. To restore to the live path, stop Honeycomb first, move the current database and any `-wal` and `-shm` sidecar files aside, and install the selected snapshot at `HONEYCOMB_DATABASE` with owner and group `honeycomb` and mode `0600`. Start Honeycomb and verify the API before removing the old files.
+
+### PR previews (one-time setup)
+
+- Use the existing production hostname (defaults to `bearings-honeycomb.westus2.cloudapp.azure.com`) as `BASE_DOMAIN` and put the same lowercase hostname in root-owned `/etc/honeycomb-preview-domain`. Preview URLs are `https://<base-domain>/pr-N/api/`; no extra DNS records or certificates are required. The installer adds path routes to the generated production Caddy site, preserving its existing fallback to port 8080. It refuses unexpected site layouts or legacy top-level preview imports for manual review.
+- Set up dev with a separate Auth0 test tenant. In `/etc/honeycomb-dev.env`, set plain, nonempty `AUTH0_ISSUER` (HTTPS, trailing slash), `AUTH0_AUDIENCE`, and `HONEYCOMB_BOOTSTRAP_SUBJECT`. PRs inherit only these three settings; each gets an empty local database. Ensure curl, sqlite3, Caddy (running), Python 3 and sudo are installed on the VM.
+- Create the dedicated SSH login `honeycomb-preview`. Manually install the reviewed `install.sh`, `remove.sh`, `preview-common.sh`, `preview-command.sh`, and `preview-ssh.sh` under root-owned, non-writable `/usr/local/libexec/honeycomb-preview/` (scripts mode 0755). Install the reviewed `honeycomb-preview.sudoers` using visudo under `/etc/sudoers.d/honeycomb-preview` (mode 0440, sudo 1.9.10+). Set the dedicated public key's authorized_keys options to `restrict,command="/usr/local/libexec/honeycomb-preview/preview-ssh.sh"`; allow no other SSH access or sudo privileges for this account.
+- Create the GitHub environment `honeycomb-preview`, restrict access to trusted contributors/branches, and configure its secrets `SSH_KEY`, `SSH_HOST`, `SSH_USER` (the dedicated login), and `SSH_KNOWN_HOSTS` (verified VM host key). Set repository variable `BASE_DOMAIN` to match the server. Review changes to the preview workflow and server scripts before enabling access.
+
+Same-repo PRs touching Honeycomb get a preview URL in a maintained PR comment. Closing a PR removes its instance. At most five previews can exist at once. Preview bundles run as dedicated unprivileged system users on the **production VM**; the forced command limits privileged operations but does not turn arbitrary PR code into trusted code. Auth0 verification requires network access; PR code could still make network calls, contact local services or exhaust shared VM resources. Path previews also share production's browser origin, so untrusted preview responses may access same-origin data and APIs. Use only trusted PRs and test credentials; use a separate preview VM and origin for stronger isolation.
 
 ## Configuration
 
