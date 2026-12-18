@@ -446,8 +446,10 @@ class _GamePackFieldView extends StatelessWidget {
           children: [
             for (final step in _counterSteps(control))
               OutlinedButton(
-                onPressed: ()async { _counterAction(field, value, step, change);
-                await HapticFeedback.lightImpact();},
+                onPressed: () async {
+                  _counterAction(field, value, step, change);
+                  await HapticFeedback.lightImpact();
+                },
                 child: Text(_stepLabel(step)),
               ),
           ],
@@ -571,13 +573,11 @@ Widget _answerSlider(
     onChanged: change == null || low == high
         ? null
         : (number) async {
-      //slider haptics
-      await HapticFeedback.selectionClick();
+            //slider haptics
+            await HapticFeedback.selectionClick();
 
-      change(isInteger ? number : number.round());
-    },
-
-
+            change(isInteger ? number : number.round());
+          },
   );
 }
 
